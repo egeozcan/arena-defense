@@ -597,6 +597,7 @@ function ActiveVehicle({
       }}
     >
       <VehicleModel
+        grounded
         kind={v.kind}
         vehicle={v}
         sim={sim}
@@ -674,7 +675,7 @@ function Confetti({ sim }: { sim: SimView }) {
 function PlacementGhost({ vehicle }: { vehicle: OwnedVehicle }) {
   const ref = useRef<Group>(null);
   useLayoutEffect(() => {
-    ref.current?.traverse((object) => {
+    ref.current?.traverseVisible((object) => {
       if (object instanceof Mesh) {
         const materials = Array.isArray(object.material) ? object.material : [object.material];
         for (const material of materials) {
@@ -834,7 +835,7 @@ function Scene(props: Props) {
                     props.onVehicle(v.id);
                   }}
                 >
-                  <VehicleModel kind={v.kind} upgrades={v.upgrades} />
+                  <VehicleModel grounded kind={v.kind} upgrades={v.upgrades} />
                   {v.id === selected && <Selection range={vehicleStats(v).range} />}
                 </group>
               );

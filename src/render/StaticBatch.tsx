@@ -23,6 +23,13 @@ function materialKey(m: Batchable) {
   return [
     m.type,
     m.map?.uuid,
+    physical ? m.clearcoatRoughnessMap?.uuid : '',
+    lit ? m.roughnessMap?.uuid : '',
+    lit ? m.normalMap?.uuid : '',
+    lit ? m.metalnessMap?.uuid : '',
+    lit ? m.bumpMap?.uuid : '',
+    lit ? m.bumpScale : '',
+    lit ? m.emissiveMap?.uuid : '',
     m.side,
     m.alphaTest,
     m instanceof MeshBasicMaterial ? '' : m.emissive.getHexString() + m.emissiveIntensity,
@@ -50,74 +57,108 @@ const FLAT = 0.05;
 // Meshes under an object with userData.dynamic (animated parts), instanced
 // meshes and transparent materials are left as they are. `deps` must change
 // whenever the rendered children change so the batch is rebuilt.
-export function StaticBatch({ children, deps }: { children: ReactNode; deps: readonly unknown[] }) {
+// In articulated models each moving group is a new local batch root. A
+// moving mesh or a light with a changing material remains entirely independent.
+export function StaticBatch({
+  children,
+  deps,
+  articulated = false,
+}: {
+  children: ReactNode;
+  deps: readonly unknown[];
+  articulated?: boolean;
+}) {
   const root = useRef<Group>(null);
   useLayoutEffect(() => {
     const group = root.current;
-    if (!group) return;
-    group.updateWorldMatrix(true, true);
-    const toLocal = new Matrix4().copy(group.matrixWorld).invert();
-    const buckets = new Map<
-      string,
-      { material: Batchable; cast: boolean; receive: boolean; parts: BufferGeometry[] }
-    >();
-    const hidden: Mesh[] = [];
-    const visit = (object: Object3D) => {
-      if (object.userData.dynamic || !object.visible) return;
-      const material = object instanceof Mesh ? object.material : null;
-      if (object instanceof Mesh && !(object instanceof InstancedMesh) && batchable(material)) {
-        const source: BufferGeometry = object.geometry;
-        const part = source.index ? source.toNonIndexed() : source.clone();
-        for (const name of Object.keys(part.attributes))
-          if (name !== 'position' && name !== 'normal' && name !== 'uv') part.deleteAttribute(name);
-        const count = part.attributes.position.count;
-        if (!part.attributes.normal) part.computeVertexNormals();
-        if (!part.attributes.uv)
-          part.setAttribute('uv', new BufferAttribute(new Float32Array(count * 2), 2));
-        part.applyMatrix4(new Matrix4().multiplyMatrices(toLocal, object.matrixWorld));
-        const colors = new Float32Array(count * 3);
-        for (let i = 0; i < count; i++) material.color.toArray(colors, i * 3);
-        part.setAttribute('color', new BufferAttribute(colors, 3));
-        part.computeBoundingBox();
-        const box = part.boundingBox!;
-        const cast = object.castShadow && box.max.y - box.min.y > FLAT;
-        const key = `${materialKey(material)}|${cast}|${object.receiveShadow}`;
-        let bucket = buckets.get(key);
-        if (!bucket) {
-          bucket = { material, cast, receive: object.receiveShadow, parts: [] };
-          buckets.set(key, bucket);
-        }
-        bucket.parts.push(part);
-        object.visible = false;
-        hidden.push(object);
-        return;
-      }
-      for (const child of object.children) visit(child);
-    };
-    for (const child of group.children) visit(child);
-    const merged: Mesh[] = [];
-    for (const bucket of buckets.values()) {
-      const geometry = mergeGeometries(bucket.parts);
-      for (const part of bucket.parts) part.dispose();
-      if (!geometry) continue;
-      const material = bucket.material.clone();
-      material.vertexColors = true;
-      material.color.set(0xffffff);
-      const mesh = new Mesh(geometry, material);
-      mesh.castShadow = bucket.cast;
-      mesh.receiveShadow = bucket.receive;
-      mesh.matrixAutoUpdate = false;
-      group.add(mesh);
-      merged.push(mesh);
-    }
-    return () => {
-      for (const mesh of merged) {
-        group.remove(mesh);
-        mesh.geometry.dispose();
-        (mesh.material as Batchable).dispose();
-      }
-      for (const mesh of hidden) mesh.visible = true;
-    };
+    if (group) return batchMeshes(group, articulated);
   }, deps);
   return <group ref={root}>{children}</group>;
+}
+
+export function batchMeshes(group: Group, articulated = false) {
+  group.updateWorldMatrix(true, true);
+  const buckets = new Map<
+    string,
+    {
+      parent: Object3D;
+      material: Batchable;
+      cast: boolean;
+      receive: boolean;
+      parts: BufferGeometry[];
+    }
+  >();
+  const hidden = new Map<Mesh, Mesh['raycast']>();
+  const skipRaycast = () => {};
+  const visit = (object: Object3D, parent: Object3D, toLocal: Matrix4) => {
+    if (!object.visible) return;
+    if (object.userData.dynamic) {
+      if (!articulated || !(object instanceof Group)) return;
+      parent = object;
+      toLocal = new Matrix4().copy(parent.matrixWorld).invert();
+    }
+    const material = object instanceof Mesh ? object.material : null;
+    if (object instanceof Mesh && !(object instanceof InstancedMesh) && batchable(material)) {
+      const source: BufferGeometry = object.geometry;
+      const part = source.index ? source.toNonIndexed() : source.clone();
+      for (const name of Object.keys(part.attributes))
+        if (name !== 'position' && name !== 'normal' && name !== 'uv') part.deleteAttribute(name);
+      const count = part.attributes.position.count;
+      if (!part.attributes.normal) part.computeVertexNormals();
+      if (!part.attributes.uv)
+        part.setAttribute('uv', new BufferAttribute(new Float32Array(count * 2), 2));
+      part.applyMatrix4(new Matrix4().multiplyMatrices(toLocal, object.matrixWorld));
+      const colors = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) material.color.toArray(colors, i * 3);
+      part.setAttribute('color', new BufferAttribute(colors, 3));
+      part.computeBoundingBox();
+      const box = part.boundingBox!;
+      const cast = object.castShadow && box.max.y - box.min.y > FLAT;
+      const key =
+        `${parent.id}|${materialKey(material)}` +
+        (articulated ? '' : `|${cast}|${object.receiveShadow}`);
+      let bucket = buckets.get(key);
+      if (!bucket) {
+        bucket = { parent, material, cast, receive: object.receiveShadow, parts: [] };
+        buckets.set(key, bucket);
+      }
+      bucket.cast ||= cast;
+      bucket.receive ||= object.receiveShadow;
+      bucket.parts.push(part);
+      object.visible = false;
+      // Raycaster visits invisible children too. Only the merged surface
+      // should participate in picking, including through a moving joint.
+      hidden.set(object, object.raycast);
+      object.raycast = skipRaycast;
+      return;
+    }
+    for (const child of object.children) visit(child, parent, toLocal);
+  };
+  visit(group, group, new Matrix4().copy(group.matrixWorld).invert());
+  const merged: Mesh[] = [];
+  for (const bucket of buckets.values()) {
+    const geometry = mergeGeometries(bucket.parts);
+    for (const part of bucket.parts) part.dispose();
+    if (!geometry) continue;
+    const material = bucket.material.clone();
+    material.vertexColors = true;
+    material.color.set(0xffffff);
+    const mesh = new Mesh(geometry, material);
+    mesh.castShadow = bucket.cast;
+    mesh.receiveShadow = bucket.receive;
+    mesh.matrixAutoUpdate = false;
+    bucket.parent.add(mesh);
+    merged.push(mesh);
+  }
+  return () => {
+    for (const mesh of merged) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+      (mesh.material as Batchable).dispose();
+    }
+    for (const [mesh, raycast] of hidden) {
+      mesh.visible = true;
+      mesh.raycast = raycast;
+    }
+  };
 }

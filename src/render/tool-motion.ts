@@ -18,3 +18,16 @@ export function toolPulse(kind: VehicleKind, ticks: number) {
   const t = ticks / duration;
   return power * Math.sin(t * Math.PI * 2) * (1 - t) ** 2 * 1.65;
 }
+
+// Integrate the speed of a powered reel, rather than snapping it between two
+// speeds. The exact exponential integral keeps the same phase at 30 and 144 Hz.
+export function stepRotor(
+  rotor: { speed: number; angle: number },
+  target: number,
+  seconds: number,
+) {
+  const lag = Math.abs(target) > Math.abs(rotor.speed) ? 0.095 : 0.19;
+  const response = -Math.expm1(-seconds / lag);
+  rotor.angle += target * seconds + (rotor.speed - target) * lag * response;
+  rotor.speed += (target - rotor.speed) * response;
+}

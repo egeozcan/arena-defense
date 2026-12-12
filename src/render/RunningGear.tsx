@@ -1,0 +1,240 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import {
+  CanvasTexture,
+  type Group,
+  type InstancedMesh,
+  Object3D,
+  Sphere,
+  SRGBColorSpace,
+  Vector3,
+} from 'three';
+import type { VehicleKind } from '../sim/data';
+import type { SimVehicle } from '../sim/engine';
+import { wheelSteering } from '../sim/vehicle-motion';
+import { UPGRADE_COLORS } from './vehicle-appearance';
+import { TRACK_HALF_LENGTH, TRACK_LINK_COUNT, trackLinkPose } from './running-gear';
+import {
+  carrierGeometry,
+  hubGeometry,
+  rollerGeometry,
+  tireGeometry,
+  trackShoeGeometry,
+  wheelGeometry,
+} from './gear-geometry';
+
+// One rubber map for every wheel, including the lettering on both sidewalls.
+function rubberMap() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 512;
+  const g = canvas.getContext('2d')!;
+  g.translate(256, 256);
+  const compound = g.createRadialGradient(0, 0, 0, 0, 0, 256);
+  compound.addColorStop(0.48, '#ffffff');
+  compound.addColorStop(0.5, '#14191f');
+  compound.addColorStop(0.64, '#30383f');
+  compound.addColorStop(0.8, '#262f36');
+  compound.addColorStop(0.91, '#141e26');
+  g.fillStyle = compound;
+  g.fillRect(-256, -256, 512, 512);
+
+  function rib(radius: number, width: number, color: string) {
+    g.beginPath();
+    g.arc(0, 0, radius, 0, Math.PI * 2);
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    g.stroke();
+  }
+  rib(151, 3, '#4d5354');
+  rib(160, 4, '#192127');
+  rib(163, 2, '#4c5556');
+  rib(207, 3, '#131c23');
+  rib(210, 2, '#515956');
+  g.setLineDash([3, 10.5]);
+  rib(215, 8, '#3c4448');
+  g.setLineDash([]);
+  for (const word of ['TERRA', 'GRIP']) {
+    g.font = '900 30px sans-serif';
+    g.textAlign = 'center';
+    for (let i = 0; i < word.length; i++) {
+      g.save();
+      g.rotate((i - (word.length - 1) / 2) * 0.135);
+      g.fillStyle = '#141b20';
+      g.fillText(word[i], 0, -172);
+      g.fillStyle = '#b9b8a6';
+      g.fillText(word[i], 0, -174);
+      g.restore();
+    }
+    for (let i = -4; i <= 4; i++) {
+      g.save();
+      g.rotate(Math.PI / 2 + i * 0.12);
+      g.transform(1, 0, -0.37, 1, -69, 0);
+      g.fillStyle = i === 4 ? '#db903a' : '#465056';
+      g.fillRect(-5, -196, 10, 21);
+      g.restore();
+    }
+    g.rotate(Math.PI);
+  }
+  // Seed the rubber grain so every preview and baked icon uses the same finish.
+  const pixels = g.getImageData(0, 0, 512, 512);
+  let seed = 41;
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const grit = (seed >>> 28) - 8;
+    for (let c = 0; c < 3; c++) pixels.data[i + c] += grit;
+  }
+  g.putImageData(pixels, 0, 0);
+  const map = new CanvasTexture(canvas);
+  map.colorSpace = SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
+}
+
+// Fixed set of shared shapes; tintable hub caps keep the cache independent of paint combinations.
+const hub = hubGeometry();
+function wheelSet(radius: number) {
+  return {
+    tire: tireGeometry(radius),
+    rim: wheelGeometry(radius, false),
+    cleated: wheelGeometry(radius, true),
+  };
+}
+const front = wheelSet(0.58);
+const back = wheelSet(0.43);
+let rubber: CanvasTexture | undefined;
+
+interface RunningGearProps {
+  x: number;
+  kind: VehicleKind;
+  paint: string;
+  vehicle?: SimVehicle;
+  interpolation?: { current: number };
+  traction?: number;
+}
+
+function travelAt(vehicle: SimVehicle | undefined, x: number, alpha: number) {
+  if (!vehicle) return 0;
+  return x < 0
+    ? vehicle.pleftTravel + (vehicle.leftTravel - vehicle.pleftTravel) * alpha
+    : vehicle.prightTravel + (vehicle.rightTravel - vehicle.prightTravel) * alpha;
+}
+
+export function Wheel({
+  x,
+  z,
+  big = false,
+  tireScale = 1,
+  traction = 0,
+  steering = false,
+  rear = false,
+  paint,
+  kind,
+  vehicle,
+  interpolation,
+}: RunningGearProps & {
+  z: number;
+  big?: boolean;
+  tireScale?: number;
+  steering?: boolean;
+  rear?: boolean;
+}) {
+  const knuckle = useRef<Group>(null),
+    rotor = useRef<Group>(null);
+  const radius = big ? 0.58 : 0.43;
+  const r = radius * tireScale;
+  const shape = big ? front : back;
+  useFrame(() => {
+    const alpha = interpolation?.current ?? 1;
+    const steer = vehicle ? vehicle.psteer + (vehicle.steer - vehicle.psteer) * alpha : 0;
+    if (knuckle.current) knuckle.current.rotation.y = steering ? wheelSteering(steer, x, rear) : 0;
+    // The local axle points toward -X; negative rotation rolls toward +Z.
+    if (rotor.current) rotor.current.rotation.y = -travelAt(vehicle, x, alpha) / r;
+  });
+  return (
+    <group position={[x, r, z]} ref={knuckle} name={kind + '-wheel'}>
+      <group rotation={[0, 0, Math.PI / 2]} scale={[tireScale, 1, tireScale]}>
+        <group ref={rotor}>
+          <mesh geometry={shape.tire} castShadow receiveShadow>
+            <meshStandardMaterial map={(rubber ??= rubberMap())} vertexColors roughness={0.88} />
+          </mesh>
+          <group scale={[1, x > 0 ? -1 : 1, 1]}>
+            <mesh geometry={traction >= 2 ? shape.cleated : shape.rim} receiveShadow>
+              <meshStandardMaterial vertexColors metalness={0.38} roughness={0.42} />
+            </mesh>
+            <mesh geometry={hub} scale={[radius, 1, radius]} receiveShadow>
+              <meshStandardMaterial
+                vertexColors
+                color={traction >= 1 ? UPGRADE_COLORS.traction : paint}
+                metalness={0.26}
+                roughness={0.29}
+              />
+            </mesh>
+          </group>
+        </group>
+      </group>
+    </group>
+  );
+}
+
+const rollers = rollerGeometry();
+const shoes = trackShoeGeometry(false);
+const wideShoes = trackShoeGeometry(true);
+const beltBounds = new Sphere(new Vector3(0, 0.39, 0), 1.5);
+
+export function Track({ x, vehicle, interpolation, traction = 0, paint, kind }: RunningGearProps) {
+  const color = traction >= 1 ? UPGRADE_COLORS.traction : paint;
+  const carrier = useMemo(() => carrierGeometry(color), [color]);
+  useEffect(() => () => carrier.dispose(), [carrier]);
+  const links = useRef<InstancedMesh>(null),
+    wheels = useRef<InstancedMesh>(null);
+  const object = useMemo(() => new Object3D(), []);
+  const pose = useMemo(() => ({ y: 0, z: 0, tilt: 0 }), []);
+  const lastTravel = useRef<number | null>(null);
+  useFrame(() => {
+    const travel = travelAt(vehicle, x, interpolation?.current ?? 1);
+    if (!links.current || !wheels.current || travel === lastTravel.current) return;
+    object.scale.setScalar(1);
+    for (let i = 0; i < TRACK_LINK_COUNT; i++) {
+      trackLinkPose(i, travel, pose);
+      object.position.set(0, 0.39 + pose.y, pose.z);
+      object.rotation.x = pose.tilt;
+      object.updateMatrix();
+      links.current.setMatrixAt(i, object.matrix);
+    }
+    for (let i = 0; i < 4; i++) {
+      const radius = i === 0 || i === 3 ? 0.292 : 0.249;
+      object.position.set(0, 0.098 + radius, TRACK_HALF_LENGTH * (i / 1.5 - 1));
+      object.scale.set(1, radius, radius);
+      object.rotation.x = travel / radius;
+      object.updateMatrix();
+      wheels.current.setMatrixAt(i, object.matrix);
+    }
+    links.current.instanceMatrix.needsUpdate = wheels.current.instanceMatrix.needsUpdate = true;
+    lastTravel.current = travel;
+  });
+  return (
+    <group position={[x, 0, 0]} scale={[Math.sign(x), 1, 1]} name={kind + '-crawler'}>
+      <mesh geometry={carrier} receiveShadow>
+        <meshStandardMaterial vertexColors metalness={0.28} roughness={0.43} />
+      </mesh>
+      <instancedMesh
+        ref={wheels}
+        args={[rollers, undefined, 4]}
+        boundingSphere={beltBounds}
+        receiveShadow
+      >
+        <meshStandardMaterial vertexColors metalness={0.4} roughness={0.46} />
+      </instancedMesh>
+      <instancedMesh
+        ref={links}
+        args={[undefined, undefined, TRACK_LINK_COUNT]}
+        geometry={traction >= 2 ? wideShoes : shoes}
+        boundingSphere={beltBounds}
+        castShadow
+        receiveShadow
+      >
+        <meshStandardMaterial vertexColors metalness={0.29} roughness={0.66} />
+      </instancedMesh>
+    </group>
+  );
+}

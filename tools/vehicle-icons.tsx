@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Canvas } from '@react-three/fiber';
 import { Bounds } from '@react-three/drei';
 import type { WebGLRenderer } from 'three';
+import { VehicleLighting } from '../src/render/VehicleLighting';
 import { VehicleModel } from '../src/render/models';
 import { PATHS, VEHICLES, type VehicleKind, type PathName } from '../src/sim/data';
 import { STOCK_UPGRADES, type VehicleUpgrades } from '../src/render/vehicle-appearance';
@@ -65,29 +66,23 @@ function IconPreview({ kind, upgrades }: { kind: VehicleKind; upgrades: VehicleU
         <Canvas
           shadows
           orthographic
-          dpr={2}
-          camera={{ position: [10, 8, 12], zoom: 35, near: 0.1, far: 100 }}
+          frameloop="demand"
+          dpr={3}
+          camera={{
+            // Keep the inward-facing bucket teeth clear of the tracks in silhouette.
+            position: kind === 'excavator' ? [14, 8, 7.5] : [10, 8, 12],
+            zoom: 35,
+            near: 0.1,
+            far: 100,
+          }}
           gl={{ alpha: true, antialias: true, preserveDrawingBuffer: true }}
           onCreated={({ gl }) => {
             renderer.current = gl;
             gl.setClearColor(0x000000, 0);
           }}
         >
-          <ambientLight intensity={1.15} />
-          <hemisphereLight args={['#e3f4ff', '#8d7657', 1.4]} />
-          <directionalLight
-            position={[-5, 10, 8]}
-            intensity={3.2}
-            castShadow
-            shadow-mapSize={[1024, 1024]}
-            shadow-camera-left={-8}
-            shadow-camera-right={8}
-            shadow-camera-top={10}
-            shadow-camera-bottom={-8}
-            shadow-normalBias={0.035}
-          />
-          <directionalLight position={[6, 4, -5]} intensity={1} color="#c9eaff" />
-          <Bounds key={JSON.stringify(upgrades)} fit clip margin={1.16} maxDuration={0}>
+          <VehicleLighting shadows />
+          <Bounds key={JSON.stringify(upgrades)} fit clip margin={1.02} maxDuration={0}>
             <VehicleModel kind={kind} upgrades={upgrades} />
           </Bounds>
         </Canvas>

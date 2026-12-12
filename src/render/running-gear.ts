@@ -14,7 +14,7 @@ export interface TrackLinkPose {
 // Write into a reusable pose so animating the belt does not allocate per link.
 export function trackLinkPose(index: number, travel: number, pose: TrackLinkPose) {
   let t =
-    ((((index * TRACK_PERIMETER) / TRACK_LINK_COUNT - travel) % TRACK_PERIMETER) +
+    ((((index * TRACK_PERIMETER) / TRACK_LINK_COUNT + travel) % TRACK_PERIMETER) +
       TRACK_PERIMETER) %
     TRACK_PERIMETER;
   pose.y = TRACK_RADIUS;

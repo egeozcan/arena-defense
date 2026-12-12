@@ -91,7 +91,7 @@ function toolOrigin(v: SimVehicle, angle: number, rear: boolean): Point {
   const port = (d: number, y: number, heading = angle) => offsetPoint(v.x, v.z, heading, d, y);
   switch (v.kind) {
     case 'sprayer':
-      return v.upgrades.unique === 5 ? port(0.65, 2.7, v.angle) : port(1.14, 0.93, v.angle);
+      return v.upgrades.unique === 5 ? port(0.65, 2.7, v.angle) : port(1.64, 0.93, v.angle);
     case 'blower': {
       const pivot = port(0.65, 2.2, v.angle);
       return offsetPoint(pivot[0], pivot[2], v.toolAngle, 0.6, pivot[1]);
@@ -103,7 +103,8 @@ function toolOrigin(v: SimVehicle, angle: number, rear: boolean): Point {
     case 'crane':
       return port(0.5 + 3.58 * reach, v.upgrades.unique >= 5 ? 2.95 : 2.7, v.toolAngle);
     case 'excavator': {
-      const tip = port(0.3 + 3.8 * reach, 1.64, v.toolAngle);
+      // The teeth point back toward the cab from the bucket pin.
+      const tip = port(0.3 + (3.25 - 0.65) * reach, 1.64, v.toolAngle);
       return offsetPoint(tip[0], tip[2], v.toolAngle + Math.PI / 2, 0.4, tip[1]);
     }
     default:

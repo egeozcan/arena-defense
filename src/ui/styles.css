@@ -5131,3 +5131,81 @@ kbd {
 .garage-panel .upgrade-card.path-locked {
   opacity: 0.6;
 }
+
+.vehicle-profile-art {
+  position: relative;
+  padding: 0;
+  cursor: zoom-in;
+}
+.vehicle-profile-art .inspect-icon {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 3px;
+  color: #fff3cc;
+  background: #193021d9;
+  border-radius: 6px;
+}
+.inspect-vehicle {
+  padding: 0;
+  width: min(840px, 94vw);
+  border: 2px solid #799666;
+  border-radius: 22px;
+  background: #304934;
+  color: var(--cream);
+  box-shadow: 0 24px 80px #10201588;
+  overflow: hidden;
+}
+.inspect-vehicle::backdrop {
+  background: #0c190fab;
+  backdrop-filter: blur(6px);
+}
+.inspect-vehicle header,
+.inspect-vehicle footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+}
+.inspect-vehicle header h3 {
+  font:
+    600 23px 'Fredoka',
+    sans-serif;
+  color: var(--cream);
+}
+.inspect-vehicle small {
+  color: #afc39a;
+}
+.inspect-stage {
+  height: clamp(150px, calc(91dvh - 136px), 580px);
+  background: radial-gradient(ellipse at 49% 55%, #cbd9a7, #89a978 63%, #5e815c);
+  cursor: grab;
+}
+.inspect-stage:active {
+  cursor: grabbing;
+}
+.inspect-vehicle footer span,
+.inspect-vehicle footer button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 900;
+}
+.inspect-vehicle footer button {
+  background: var(--gold);
+  color: var(--ink);
+  padding: 8px 14px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+@media (max-width: 460px) {
+  .inspect-vehicle footer,
+  .inspect-vehicle header {
+    padding: 10px;
+    gap: 8px;
+  }
+  .inspect-vehicle footer span {
+    font-size: 11px;
+  }
+}

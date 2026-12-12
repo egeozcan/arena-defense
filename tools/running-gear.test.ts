@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Matrix4, Object3D, Vector3 } from 'three';
+import { tireGeometry, trackShoeGeometry } from '../src/render/gear-geometry';
 import {
   TRACK_LINK_COUNT,
+  TRACK_RADIUS,
   TRACK_PERIMETER,
   trackLinkPose,
   wheelDetailMatrices,
@@ -11,7 +13,7 @@ import {
 const near = (actual: number, expected: number) =>
   assert.ok(Math.abs(actual - expected) < 1e-10, `${actual} should equal ${expected}`);
 
-test('instanced wheel treads preserve the nested group and lug transforms', () => {
+test('merged wheel treads preserve the nested group and lug transforms', () => {
   for (const radius of [0.43, 0.58, 0.696]) {
     const detail = wheelDetailMatrices(radius, 1);
     assert.equal(detail.treads.length, 32);
@@ -39,6 +41,9 @@ test('instanced wheel treads preserve the nested group and lug transforms', () =
 
 test('track animation wraps in both directions and keeps every link in its culling envelope', () => {
   const pose = { y: 0, z: 0, tilt: 0 };
+  const shoe = trackShoeGeometry(true);
+  shoe.computeBoundingBox();
+  const extents = shoe.boundingBox!.max;
   for (const travel of [-100, -2.7, 0, 0.2, 100]) {
     for (let i = 0; i < TRACK_LINK_COUNT; i++) {
       const original = { ...trackLinkPose(i, travel, pose) };
@@ -48,9 +53,40 @@ test('track animation wraps in both directions and keeps every link in its culli
       near(wrapped.tilt, original.tilt);
       // Include the widest cleat's local half-extents and offset.
       assert.ok(
-        Math.hypot(Math.hypot(original.y, original.z) + 0.045 + Math.hypot(0.0275, 0.0225), 0.335) <
-          1.5,
+        Math.hypot(
+          Math.hypot(original.y, original.z) + Math.hypot(extents.y, extents.z),
+          extents.x,
+        ) < 1.5,
       );
+    }
+  }
+});
+
+test('track shoes stay planted on the ground through forward and reverse motion', () => {
+  const pose = { y: 0, z: 0, tilt: 0 };
+  const lower = TRACK_LINK_COUNT / 2 + 4;
+  const contact = trackLinkPose(lower, 0, pose).z;
+  for (const travel of [-0.35, 0.1, 0.42]) {
+    trackLinkPose(lower, travel, pose);
+    near(pose.y, -TRACK_RADIUS);
+    near(pose.z + travel, contact);
+  }
+});
+
+test('the tire shoulders and tread blocks reach the rolling radius without floating', () => {
+  for (const r of [0.43, 0.58]) {
+    const tire = tireGeometry(r);
+    const points = tire.getAttribute('position');
+    for (let i = 0; i < 16; i++) {
+      const angle = (i * Math.PI) / 128;
+      let height = 0;
+      for (let j = 0; j < points.count; j++) {
+        height = Math.max(
+          height,
+          points.getX(j) * Math.cos(angle) + points.getZ(j) * Math.sin(angle),
+        );
+      }
+      assert.ok(Math.abs(height - r) < 0.012, 'tread follows the rolling radius');
     }
   }
 });

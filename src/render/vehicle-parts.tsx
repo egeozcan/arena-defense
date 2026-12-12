@@ -1,5 +1,7 @@
 import { useEffect, useMemo } from 'react';
+import type { Side } from 'three';
 import { RoundedBoxGeometry } from 'three-stdlib';
+import { enamelRoughness, enamelTexture } from './vehicle-finishes';
 import { surfaceTexture } from './textures';
 export type Vec = [number, number, number];
 export interface ShapeProps {
@@ -41,13 +43,23 @@ export function Paint({
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
     <mesh geometry={geometry} position={position} rotation={rotation} castShadow receiveShadow>
-      <meshPhysicalMaterial
-        color={color}
-        roughness={0.32}
-        metalness={0.12}
-        clearcoat={0.7}
-        clearcoatRoughness={0.25}
-      />
+      <Enamel color={color} />
     </mesh>
+  );
+}
+
+export function Enamel({ color, side }: { color: string; side?: Side }) {
+  return (
+    <meshPhysicalMaterial
+      color={color}
+      side={side}
+      map={enamelTexture()}
+      roughnessMap={enamelRoughness()}
+      roughness={0.59}
+      metalness={0.18}
+      clearcoat={0.82}
+      clearcoatRoughnessMap={enamelRoughness()}
+      clearcoatRoughness={0.34}
+    />
   );
 }

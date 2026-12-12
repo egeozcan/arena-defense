@@ -4,7 +4,7 @@ import { arenaFor } from '../src/sim/data';
 import { stockVehicle } from '../src/ui/wave-forecast';
 import { clearToolPath, firstBarrier, flight, sample, type Point } from '../src/sim/projectiles';
 import { CombatAudio } from '../src/ui/combat-audio';
-import { toolPulse } from '../src/render/tool-motion';
+import { stepRotor, toolPulse } from '../src/render/tool-motion';
 
 test('mixer arcs clear low scenery, clip higher surfaces and match the aiming check', () => {
   const arena = arenaFor('barn');
@@ -86,4 +86,30 @@ test('a wide bale reaches a wall-side balloon before the wall, while intervening
   assert.ok(clearToolPath(arena, v, target));
   arena.obstacles.push({ x: 8, z: 2, w: 1, d: 0.5, h: 3, kind: 'hay' });
   assert.equal(clearToolPath(arena, v, target), false);
+});
+
+test('powered reels spool up, coast, reverse and hold their exact phase when paused', () => {
+  const rotor = { speed: 0, angle: 0 };
+  stepRotor(rotor, 18, 1 / 60);
+  assert.ok(rotor.speed > 0 && rotor.speed < 18);
+  const moving = { ...rotor };
+  stepRotor(rotor, 0, 0);
+  assert.deepEqual(rotor, moving);
+  stepRotor(rotor, 0, 0.15);
+  assert.ok(rotor.speed > 0 && rotor.speed < moving.speed && rotor.angle > moving.angle);
+  stepRotor(rotor, -12, 0.6);
+  assert.ok(rotor.speed < 0 && rotor.angle < 0);
+});
+
+test('powered reel motion is independent of render frequency', () => {
+  function simulate(fps: number) {
+    const rotor = { speed: 0, angle: 0 };
+    for (const speed of [5, 28, 5, 0])
+      for (let i = 0; i < fps; i++) stepRotor(rotor, speed, 1 / fps);
+    return rotor;
+  }
+  const slow = simulate(30),
+    fast = simulate(144);
+  assert.ok(Math.abs(slow.angle - fast.angle) < 1e-10);
+  assert.ok(Math.abs(slow.speed - fast.speed) < 1e-10);
 });

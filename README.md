@@ -51,7 +51,11 @@ balloon to land a damaging lob. The mixer's Slab Drop ability still strikes inst
 
 ## Upgrades and abilities
 
-Open the garage with **G** between waves. Each vehicle has four upgrade paths:
+Open the garage with **G** between waves. In **Upgrades**, click your vehicle's picture to
+inspect its installed equipment in 3D. Drag to rotate, scroll to zoom, and use **Stop tool**
+or **Run tool** to see how the machinery moves.
+
+Each vehicle has four upgrade paths:
 
 - **Attack:** harder hits, faster tools, and better armor damage.
 - **Speed:** faster pursuit and tool operation, followed by overdrive upgrades.
