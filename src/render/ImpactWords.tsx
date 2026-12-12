@@ -45,7 +45,7 @@ export function ImpactWords({ sim }: { sim: SimView }) {
     // Show occasional stamps, leaving the balloons and routes easy to read.
     for (let i = sim.events.length - 1; i >= 0 && count < 8; i--) {
       const event = sim.events[i];
-      const age = (sim.tick - event.tick) / 60;
+      const age = (sim.effectTick - event.tick) / 60;
       if (age > 0.7 || (event.id % 3 !== 0 && event.kind === 'basic')) continue;
       const appear = Math.min(1, age / 0.055);
       const fade = Math.min(1, (0.7 - age) / 0.25);

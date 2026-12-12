@@ -1,3 +1,4 @@
+import { toolExtension } from '../sim/projectiles';
 import { PATHS, VEHICLES, type OwnedVehicle, type VehicleKind } from '../sim/data';
 
 export type VehicleUpgrades = OwnedVehicle['upgrades'];
@@ -30,7 +31,7 @@ export function vehicleAppearance(kind: VehicleKind, upgrades = STOCK_UPGRADES) 
       )
       .join('')}`,
     toolWidth: 1 + upgrades.attack * 0.055,
-    reach: 1 + (upgrades.unique >= 1 ? 0.12 : 0) + (upgrades.unique >= 3 ? 0.1 : 0),
+    reach: toolExtension(upgrades.unique),
     tireScale: 1 + upgrades.traction * 0.035,
   };
 }

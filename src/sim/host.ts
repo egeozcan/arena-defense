@@ -1,10 +1,11 @@
+import type { Shot } from '../sim/projectiles';
 import type { Run } from './data';
 import {
   Simulation,
   type AirBurst,
   type AttackEvent,
   type Bale,
-  type BaleShot,
+  type ImpactEvent,
   type Balloon,
   type Command,
   type PopEvent,
@@ -26,7 +27,8 @@ export interface SimSnapshot {
   bales: Bale[];
   events: PopEvent[];
   attacks: AttackEvent[];
-  shots: BaleShot[];
+  shots: Shot[];
+  impacts: ImpactEvent[];
   winds: AirBurst[];
   clouds: Simulation['clouds'];
   gust: Simulation['gust'];
@@ -112,6 +114,7 @@ export class SimHost {
       events: sim.events,
       attacks: sim.attacks,
       shots: sim.shots,
+      impacts: sim.impacts,
       winds: sim.winds,
       clouds: sim.clouds,
       gust: sim.gust,

@@ -42,7 +42,12 @@ can handle armor. These are the stock vehicles; upgrades can expand their capabi
 | **Baler**     | Long-range bales that pierce lines of balloons               | Scenery blocks shots; weak against armor and cannot reach high-flyers      |
 | **Blower**    | Herding airborne packs toward teammates                      | Low damage; cannot hit ground balloons or hurt armor without Attack tier 3 |
 | **Bulldozer** | Broad blade sweeps through low, armored packs                | Short reach; must turn and close the distance                              |
-| **Mixer**     | Ranged concrete splashes through mid-height groups           | Slow firing and reduced armor damage; needs high-altitude support          |
+| **Mixer**     | Arcing concrete splashes through mid-height groups           | Slow firing and reduced armor damage; needs high-altitude support          |
+
+Bales pierce balloons along their path and break up at scenery or the end of their range.
+The mixer lobs concrete at a fixed point. Balloons can drift into or out of the splash before it
+lands. Height matters in the splash, and scenery can shield a balloon. When driving, aim at a
+balloon to land a damaging lob. The mixer's Slab Drop ability still strikes instantly.
 
 ## Upgrades and abilities
 

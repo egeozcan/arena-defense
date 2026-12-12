@@ -134,7 +134,9 @@ test('Bale Barrage launches three fan shots and respects unlock and cooldown', (
     sim.enqueue({ ability: 'vehicle', vehicleId: 1 });
     sim.step();
     assert.equal(sim.shots.length, 3);
-    assert.equal(new Set(sim.shots.map((shot) => shot.dx)).size, 3);
+    assert.equal(new Set(sim.shots.map((shot) => shot.to[0])).size, 3);
+    assert.equal(sim.attacks.length, 1, 'a barrage is a single discharge');
+    for (const shot of sim.shots) assert.deepEqual(shot.from, sim.attacks[0].from);
     const cooldown = sim.vehicles[0].cooldown;
     sim.enqueue({ ability: 'vehicle', vehicleId: 1 });
     sim.step();
@@ -243,5 +245,22 @@ test('new tools and ticked abilities replay deterministically with a mixed fleet
     assert.deepEqual(sims[0].replay(), sims[1].replay());
   } finally {
     sims.forEach((sim) => sim.dispose());
+  }
+});
+
+test('a close high balloon cannot get behind the baler opening', () => {
+  const sim = setup('baler', 0, 1);
+  try {
+    const v = sim.vehicles[0],
+      b = sim.balloons[0];
+    moveBalloon(sim, b, v.x, 4, v.z + 0.25);
+    v.toolAngle = v.angle = 0;
+    fireOnce(sim);
+    assert.ok(sim.shots[0].from[2] < b.z);
+    for (let i = 0; i < 5; i++) sim.step();
+    assert.equal(b.hp, 98);
+    assert.equal(sim.impacts[0].material, 'rubber');
+  } finally {
+    sim.dispose();
   }
 });

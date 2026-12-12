@@ -4,7 +4,7 @@ import { BALLOONS, VEHICLES, VEHICLE_ABILITIES } from '../sim/data';
 import { vehicleStats } from '../sim/capabilities';
 import type { SimView } from './sim-client';
 import { canTargetBalloon, toolIntervalTicks, vehicleTool } from '../sim/capabilities';
-import { balePathClear } from '../sim/vehicle-tools';
+import { clearToolPath } from '../sim/projectiles';
 import { angleDifference } from '../sim/vehicle-motion';
 import {
   driverAreaTargets,
@@ -78,18 +78,7 @@ export function DriverHUD({
     Math.abs(angleDifference(Math.atan2(target.x - v.x, target.z - v.z), toolAngle)) <=
       vehicleTool(v).cone;
   const eligible = target && canTargetBalloon(v, target.y, target.armor);
-  const clear =
-    !target ||
-    v.kind !== 'baler' ||
-    balePathClear(
-      sim.arena,
-      v.x,
-      v.z,
-      target.x,
-      target.y,
-      target.z,
-      v.upgrades.unique >= 4 ? 0.65 : 0.35,
-    );
+  const clear = !target || clearToolPath(sim.arena, v, target);
   const ready = areaTool
     ? contacts.length > 0
     : !!target && eligible && distance <= stats.range && aligned && clear;
@@ -288,9 +277,11 @@ export function DriverHUD({
                 ? v.kind === 'harvester'
                   ? 'HEADER ALWAYS ON'
                   : 'BLADE CONTACT ACTIVE'
-                : input.current.fire
-                  ? 'TOOL ENGAGED'
-                  : 'TOOL READY'}
+                : v.pendingShots.length
+                  ? 'LINING UP'
+                  : input.current.fire
+                    ? 'TOOL ENGAGED'
+                    : 'TOOL READY'}
             </strong>
             <span>
               {stats.range.toFixed(1)} m reach · {stats.min}–{stats.max} m height

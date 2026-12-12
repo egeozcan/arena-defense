@@ -199,7 +199,7 @@ for (const kind of kinds) {
       ]);
       try {
         sim.balloons[0].hp = kind === 'blower' ? 0.5 : 1;
-        fire(sim, kind === 'baler' ? 40 : 1);
+        fire(sim, kind === 'baler' || kind === 'mixer' ? 40 : 1);
         assert.equal(sim.pops, unique);
       } finally {
         sim.dispose();
@@ -244,7 +244,7 @@ test('Specialist 2 increases crowd coverage or height for every chassis', () => 
         sim.balloons.forEach((b) => {
           b.hp = kind === 'blower' ? 0.5 : 1;
         });
-        fire(sim, kind === 'baler' ? 40 : 1);
+        fire(sim, kind === 'baler' || kind === 'mixer' ? 40 : 1);
         return sim.pops;
       } finally {
         sim.dispose();
@@ -315,7 +315,7 @@ test('Specialist 4 adds new reachable hits, control, or armor efficiency', () =>
           sim.step();
           return Number(first.float === 1.2);
         }
-        fire(sim, kind === 'baler' ? 35 : 1);
+        fire(sim, kind === 'baler' || kind === 'mixer' ? 35 : 1);
         return sim.balloons.reduce((sum, b) => sum + 6 - b.hp, 0) + sim.pops * 6;
       } finally {
         sim.dispose();
@@ -372,7 +372,7 @@ test('Specialist 5 transforms actual crowd outcomes for every chassis', () => {
         sim.balloons.forEach((b) => {
           b.hp = kind === 'baler' ? 0.5 : 1;
         });
-        fire(sim, kind === 'baler' ? 35 : 1);
+        fire(sim, kind === 'baler' || kind === 'mixer' ? 35 : 1);
         return kind === 'excavator' ? -sim.balloons.length : sim.pops;
       } finally {
         sim.dispose();

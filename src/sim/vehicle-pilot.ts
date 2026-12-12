@@ -20,8 +20,9 @@ export function driverEye(
   // Look over the rear engine cover rather than through it at the low cutter.
   if (side === 'rear') return [0, 2.3, -0.45];
   // Taller equipment needs a raised seat; the mixer's cab sits ahead of its drum.
+  if (kind === 'sprayer') return [0, 2.26, 0.18];
   if (kind === 'blower') return [0, 3.45, 0.18];
-  if (kind === 'baler') return [0, 3.35, 0.18];
+  if (kind === 'baler') return [0, 3.72, 0.18];
   if (kind === 'mixer') return [0, 1.85, 1.75];
   return [kind === 'excavator' ? -0.35 : kind === 'crane' ? -0.45 : 0, 2.05, 0.18];
 }

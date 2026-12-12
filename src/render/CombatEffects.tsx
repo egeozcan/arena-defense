@@ -1,10 +1,25 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { AdditiveBlending, Color, InstancedMesh, Object3D, Vector3 } from 'three';
+import { drawStreams } from './streams';
+import { sample } from '../sim/projectiles';
 import type { SimView } from '../ui/sim-client';
+
+const forward = new Vector3(0, 0, 1);
+const debrisColor = {
+  baler: '#edbd4c',
+  mixer: '#acb5ae',
+  sprayer: '#56f4dc',
+  blower: '#baf6ff',
+  harvester: '#e4c577',
+  excavator: '#bc9259',
+  crane: '#8fc5d6',
+  bulldozer: '#dca15b',
+};
 
 export function CombatEffects({ sim }: { sim: SimView }) {
   const drops = useRef<InstancedMesh>(null),
+    flecks = useRef<InstancedMesh>(null),
     rings = useRef<InstancedMesh>(null),
     dust = useRef<InstancedMesh>(null),
     sparks = useRef<InstancedMesh>(null),
@@ -13,9 +28,17 @@ export function CombatEffects({ sim }: { sim: SimView }) {
     color = useMemo(() => new Color(), []),
     offset = useMemo(() => new Vector3(), []);
   useFrame(({ camera }) => {
-    if (!drops.current || !rings.current || !dust.current || !sparks.current || !glows.current)
+    if (
+      !flecks.current ||
+      !drops.current ||
+      !rings.current ||
+      !dust.current ||
+      !sparks.current ||
+      !glows.current
+    )
       return;
     let d = 0,
+      f = 0,
       r = 0,
       p = 0,
       s = 0,
@@ -75,74 +98,164 @@ export function CombatEffects({ sim }: { sim: SimView }) {
         sparks.current!.setColorAt(s++, color);
       }
     };
-    for (const hit of sim.attacks) {
-      const age = (sim.tick - hit.tick) / 60;
-      if (age > 0.42) continue;
-      if (hit.kind === 'baler') {
-        glow(...hit.from, Math.max(0, 1 - age / 0.15) * 0.55, '#f2d184');
-        if (hit.from.every((n, i) => n === hit.to[i])) {
-          burst(...hit.to, age, '#eaca77', hit.tick, 1.3);
-          ring(...hit.to, (0.5 + age * 4) * (1 - age / 0.42), '#edda9b', true);
-        }
-        continue;
+    const now = sim.effectTick;
+    // The local Z axis is the long axis for both a water jet and a straw sliver.
+    const particle = (
+      x: number,
+      y: number,
+      z: number,
+      dx: number,
+      dy: number,
+      dz: number,
+      width: number,
+      length: number,
+      hue: string,
+      solid = false,
+    ) => {
+      if (width <= 0 || (solid ? f >= 1200 : d >= 900)) return;
+      obj.position.set(x, Math.max(0.055, y), z);
+      offset.set(dx, dy, dz).normalize();
+      obj.quaternion.setFromUnitVectors(forward, offset);
+      obj.scale.set(width, width, length);
+      obj.updateMatrix();
+      color.set(hue);
+      if (solid) {
+        flecks.current!.setMatrixAt(f, obj.matrix);
+        flecks.current!.setColorAt(f++, color);
+      } else {
+        drops.current!.setMatrixAt(d, obj.matrix);
+        drops.current!.setColorAt(d++, color);
       }
-      if (hit.kind === 'blower') {
-        const t = age / 0.42;
-        ring(
-          hit.from[0] + (hit.to[0] - hit.from[0]) * t,
-          hit.from[1] + (hit.to[1] - hit.from[1]) * t,
-          hit.from[2] + (hit.to[2] - hit.from[2]) * t,
-          (0.35 + t * 1.4) * (1 - t),
-          '#a8f2ef',
+    };
+    for (const shot of sim.shots) {
+      if (shot.kind !== 'baler') continue;
+      for (let i = 0; i < 7; i++) {
+        const t = (sim.flightTick - shot.tick - i * 0.68) / shot.ticks;
+        if (t <= 0 || t > 1) continue;
+        const [x, y, z] = sample(shot, t);
+        const angle = shot.tick + i * 2.4 + t * 8;
+        const dx = Math.sin(angle),
+          dz = Math.cos(angle);
+        particle(
+          x + dx * shot.radius,
+          y + dz * 0.27 - i * i * 0.012,
+          z + dz * shot.radius,
+          dx,
+          0.5,
+          dz,
+          0.045 - i * 0.004,
+          0.22,
+          '#ffdb76',
           true,
         );
       }
-      const spray = hit.kind === 'sprayer',
-        amount = spray ? 18 : hit.kind === 'harvester' ? 9 : hit.kind === 'mixer' ? 10 : 5;
-      const hue = spray
-        ? '#6fffe8'
-        : hit.kind === 'blower'
-          ? '#b6f6ef'
-          : hit.kind === 'crane'
-            ? '#a1e8ff'
-            : hit.kind === 'mixer'
-              ? '#dce5e2'
-              : hit.kind === 'bulldozer'
-                ? '#ffba55'
-                : '#ffe28b';
-      for (let i = 0; i < amount && d < 900; i++) {
-        const t = Math.min(1, age / (spray ? 0.22 : 0.1)),
-          spread = spray ? 0.55 : 0.22;
-        obj.position.set(
-          hit.from[0] + (hit.to[0] - hit.from[0]) * t + Math.sin(i * 2.4) * spread * t,
-          hit.from[1] + (hit.to[1] - hit.from[1]) * t + Math.cos(i * 3.1) * spread * t,
-          hit.from[2] + (hit.to[2] - hit.from[2]) * t + Math.sin(i * 3.8) * spread * t,
+    }
+    for (let index = sim.attacks.length - 1; index >= 0; index--) {
+      const hit = sim.attacks[index];
+      const age = (now - hit.tick) / 60;
+      if (age < 0 || age > 0.4) continue;
+      const [x, y, z] = hit.from;
+      const fade = 1 - age / 0.4;
+      if (hit.kind === 'sprayer' || hit.kind === 'blower') {
+        const vehicle = sim.vehicles.find((v) => v.id === hit.vehicleId);
+        if (vehicle) drawStreams(hit, vehicle, sim.winds, age, particle);
+        continue;
+      }
+      if (hit.kind === 'mixer' && hit.ability) {
+        for (let i = 0; i < 14; i++) {
+          const a = i * 2.4,
+            r = (0.2 + age * 7) * (0.8 + (i % 3) * 0.1);
+          particle(
+            x + Math.cos(a) * r,
+            hit.to[1] + (i % 4) * 0.62 - age * 2,
+            z + Math.sin(a) * r,
+            0,
+            1,
+            0,
+            0.14 * fade,
+            0.25 * fade,
+            '#c7caba',
+            true,
+          );
+        }
+        continue;
+      }
+      if (hit.kind === 'baler' || hit.kind === 'mixer') {
+        const hay = hit.kind === 'baler';
+        for (let i = 0; i < 10; i++) {
+          const a = hit.angle + Math.sin(i * 2.4 + hit.tick) * 1.25;
+          const speed = 1.3 + (i % 4);
+          const dx = Math.sin(a) * speed,
+            dz = Math.cos(a) * speed,
+            dy = Math.cos(i * 3.4) * 1.9;
+          particle(
+            x + dx * age,
+            y + dy * age - 6 * age * age,
+            z + dz * age,
+            dx,
+            dy - 12 * age,
+            dz,
+            (hay ? 0.055 : 0.11) * fade,
+            (hay ? 0.32 : 0.15) * fade,
+            hay ? '#ffda75' : '#d6d6c9',
+            true,
+          );
+        }
+      }
+    }
+    for (let index = sim.impacts.length - 1; index >= 0; index--) {
+      const hit = sim.impacts[index];
+      const age = (now - hit.tick) / 60;
+      if (age < 0 || age >= 0.48) continue;
+      const [x, y, z] = hit.at;
+      const [dx, dy, dz] = hit.direction;
+      const fade = 1 - age / 0.48;
+      const armor = hit.material === 'armor';
+      const endpoint = !armor && hit.material !== 'rubber';
+      const wet = hit.kind === 'mixer' || hit.kind === 'sprayer';
+      const heavy = hit.kind === 'bulldozer' || hit.kind === 'excavator';
+      const hue = armor ? '#deedff' : debrisColor[hit.kind];
+      const crumble = hit.material === 'crumble';
+      const count = crumble ? 7 : endpoint ? (hit.radius ? 24 : 13) : hit.popped ? 4 : 8;
+      const power = crumble ? 0.42 : endpoint ? Math.max(1, hit.radius) : heavy ? 1.2 : 0.85;
+      const direction = endpoint && hit.material !== 'range' && !crumble ? -1 : 1;
+      for (let i = 0; i < count && f < 1200; i++) {
+        const a = i * 2.4 + hit.tick * 0.35 + hit.vehicleId;
+        const speed = (2 + (i % 4)) * power;
+        const vx = (Math.sin(a) + dx * direction * 0.65) * speed;
+        const vz = (Math.cos(a) + dz * direction * 0.65) * speed;
+        const vy = (0.45 + 0.75 * Math.cos(i * 4.1) + dy * direction * 0.4) * speed;
+        const t = age * (1 - age * 0.75);
+        const width = (armor ? 0.075 : wet ? 0.12 : 0.062) * fade;
+        particle(
+          x + vx * t,
+          y + vy * t - age * age * 7,
+          z + vz * t,
+          vx,
+          vy - age * 14,
+          vz,
+          width,
+          (wet ? 0.19 : 0.34) * fade,
+          i % 4 === 0 ? (armor ? '#ffba3a' : '#fff3cd') : hue,
+          armor || !wet || crumble,
         );
-        obj.rotation.set(0, 0, 0);
-        obj.scale.setScalar((spray ? 0.16 : 0.13) * Math.max(0, 1 - age / 0.42));
-        obj.updateMatrix();
-        drops.current.setMatrixAt(d, obj.matrix);
-        color.set(hue);
-        drops.current.setColorAt(d++, color);
       }
-      glow(...hit.from, Math.max(0, 1 - age / 0.12) * 0.6, hue);
-      if (hit.kind === 'excavator') {
-        ring(hit.to[0], 0.1, hit.to[2], (0.6 + age * 5) * (1 - age / 0.42), '#ffca64');
-        burst(...hit.to, age - 0.08, '#ffcf67', hit.tick, 0.8);
-      }
-      if (hit.kind === 'crane') {
-        ring(...hit.to, (0.3 + age * 3) * (1 - age / 0.42), '#d4fbff', true);
-        burst(...hit.to, age - 0.08, '#97e6ff', hit.tick, 0.7);
-      }
-      if (hit.kind === 'bulldozer')
-        ring(hit.to[0], 0.18, hit.to[2], (0.45 + age * 4) * (1 - age / 0.42), '#ffca64');
-      if (hit.kind === 'mixer') {
-        ring(...hit.to, (0.35 + age * 4) * (1 - age / 0.42), '#e2e8de', true);
-        burst(...hit.to, age - 0.07, '#cbd9d2', hit.tick, 0.75);
+      if (armor) glow(x, y, z, Math.max(0, 1 - age * 9) * 0.82, '#ffe389');
+      if (endpoint && hit.radius && hit.kind === 'baler')
+        burst(x, y, z, age, '#ffda79', hit.tick, 0.92);
+      if ((heavy || (endpoint && wet && !crumble)) && y < 1.6) {
+        for (let i = 0; i < 7 && p < 220; i++) {
+          const a = i * 2.4 + hit.tick;
+          const r = (0.2 + age * 3.3) * power;
+          obj.position.set(x + Math.sin(a) * r, 0.12 + age * 0.62, z + Math.cos(a) * r);
+          obj.scale.set(0.46 * fade, 0.31 * fade, 0.46 * fade);
+          obj.updateMatrix();
+          dust.current.setMatrixAt(p++, obj.matrix);
+        }
       }
     }
     for (const e of sim.events) {
-      const age = (sim.tick - e.tick) / 60;
+      const age = (now - e.tick) / 60;
       const power =
         (e.kind === 'carrier' ? 1.5 : e.kind === 'armored' ? 1.3 : 1) *
         (e.tick >= sim.rhythm.rushStarted && e.tick < sim.rhythm.rushUntil ? 1.2 : 1);
@@ -150,7 +263,7 @@ export function CombatEffects({ sim }: { sim: SimView }) {
       if (age < 0.5) {
         const fade = 1 - age / 0.5;
         ring(e.x, e.y, e.z, (0.45 + age * 4) * fade * power, '#fff4ba', true);
-        ring(e.x, 0.08, e.z, (0.4 + age * 5) * fade * power, e.color);
+        if (e.y < 1.2) ring(e.x, 0.08, e.z, (0.4 + age * 5) * fade * power, e.color);
         glow(e.x, e.y, e.z, Math.max(0, 1 - age / 0.2) * 1.15 * power, '#fff2a4');
       }
     }
@@ -219,27 +332,9 @@ export function CombatEffects({ sim }: { sim: SimView }) {
       if (cloud.until > sim.tick) {
         ring(cloud.x, 0.1, cloud.z, 4 + Math.sin(sim.tick / 12) * 0.35, '#a3f78d');
       }
-    for (const wind of sim.winds) {
-      if (wind.until <= sim.tick) continue;
-      const fade = (wind.until - sim.tick) / 24;
-      for (let i = 0; i < 8 && d < 900; i++) {
-        const t = ((sim.tick - wind.started) / 24 + i / 8) % 1;
-        const angle = wind.angle + Math.sin(i * 2.1) * wind.halfAngle;
-        obj.position.set(
-          wind.x + Math.sin(angle) * t * wind.range,
-          1.8 + (i % 3) * 0.3,
-          wind.z + Math.cos(angle) * t * wind.range,
-        );
-        obj.rotation.set(0, angle, 0);
-        obj.scale.set(0.035, 0.035, 0.65 * fade);
-        obj.updateMatrix();
-        drops.current.setMatrixAt(d, obj.matrix);
-        color.set('#b6f6ef');
-        drops.current.setColorAt(d++, color);
-      }
-    }
     for (const [mesh, count] of [
       [drops.current, d],
+      [flecks.current, f],
       [rings.current, r],
       [dust.current, p],
       [sparks.current, s],
@@ -252,6 +347,10 @@ export function CombatEffects({ sim }: { sim: SimView }) {
   });
   return (
     <>
+      <instancedMesh ref={flecks} args={[undefined, undefined, 1200]} frustumCulled={false}>
+        <boxGeometry />
+        <meshStandardMaterial roughness={0.65} />
+      </instancedMesh>
       <instancedMesh ref={drops} args={[undefined, undefined, 900]} frustumCulled={false}>
         <sphereGeometry args={[1, 6, 4]} />
         <meshBasicMaterial transparent opacity={0.9} depthWrite={false} />

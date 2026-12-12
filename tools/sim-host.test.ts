@@ -57,6 +57,9 @@ test('worker snapshots mirror the simulation and keep entity identity', () => {
       assert.deepEqual(view.balloons, direct.balloons);
       assert.deepEqual(view.vehicles, direct.vehicles);
       assert.deepEqual(view.events, direct.events);
+      assert.deepEqual(view.shots, direct.shots);
+      assert.deepEqual(view.attacks, direct.attacks);
+      assert.deepEqual(view.impacts, direct.impacts);
       assert.equal(view.pops, direct.pops);
       assert.equal(view.pending, direct.pending);
       assert.equal(view.canFinishEarly, direct.canFinishEarly);
@@ -112,4 +115,15 @@ test('driver input sent with an advance applies before its first tick', () => {
     direct.dispose();
     host.handle({ type: 'dispose', session: 1 });
   }
+});
+
+test('after the final pop, debris keeps moving but projectiles never advance beyond the last sweep', () => {
+  const view = new SimView({} as SimClient, 1, mixedRun());
+  view.tick = 100;
+  view.interpolation = 0.25;
+  assert.equal(view.flightTick, 98.25);
+  const start = view.effectTick;
+  view.tailTicks = 12;
+  assert.equal(view.effectTick, start + 12);
+  assert.equal(view.flightTick, 98.25);
 });

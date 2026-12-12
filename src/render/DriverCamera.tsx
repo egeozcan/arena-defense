@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { PerspectiveCamera } from '@react-three/drei';
 import { PerspectiveCamera as ThreePerspectiveCamera, Vector3 } from 'three';
+import { toolPulse } from './tool-motion';
 import type { SimView } from '../ui/sim-client';
 import { angleDifference } from '../sim/vehicle-motion';
 import { driverEye, driverSide, driverViewAngle, type DriverInput } from '../sim/vehicle-pilot';
@@ -36,9 +37,7 @@ export function DriverCamera({
     const bob = reducedMotion
       ? 0
       : Math.sin(travel * 5) * Math.min(0.018, Math.abs(v.speed) * 0.002);
-    let fired = -1000;
-    for (const hit of sim.attacks) if (hit.vehicleId === v.id) fired = hit.tick;
-    const recoil = reducedMotion ? 0 : Math.max(0, 1 - (sim.tick - fired + alpha) / 9) * 0.014;
+    const recoil = reducedMotion ? 0 : toolPulse(v.kind, sim.effectTick - v.firedTick) * 0.016;
     const [cabX, cabY, cabZ] = driverEye(v.kind, driverSide(v, input.current));
     c.position.set(
       v.px +

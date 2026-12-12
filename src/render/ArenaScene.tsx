@@ -25,7 +25,7 @@ import { ArenaDetails } from './ArenaDetails';
 import { StaticBatch } from './StaticBatch';
 import { SurfacePatches } from './SurfacePatches';
 import { CombatEffects } from './CombatEffects';
-import { BaleProjectiles } from './BaleProjectiles';
+import { Projectiles } from './Projectiles';
 import { ImpactWords } from './ImpactWords';
 import { DriverCamera } from './DriverCamera';
 import type { DriverInput } from '../sim/vehicle-pilot';
@@ -412,7 +412,9 @@ function BalloonInstances({
       marked = 0;
     sim.balloons.forEach((b, i) => {
       const r = BALLOONS[b.kind].radius;
-      const hit = Math.max(0, 1 - (sim.tick - b.hitTick) / 10);
+      const age = sim.effectTick - b.hitTick;
+      const hit = b.hitTick === b.spawned && b.hp === b.maxHp ? 0 : Math.max(0, 1 - age / 14);
+      const squeeze = hit * Math.cos(age * 0.46) * (b.armor ? 0.38 : 1);
       const appear = Math.min(
         1,
         Math.max(0.2, (sim.tick - b.spawned + interpolation.current) / 12),
@@ -422,13 +424,21 @@ function BalloonInstances({
       const z = b.pz + (b.z - b.pz) * interpolation.current;
       obj.position.set(x, y, z);
       obj.rotation.set(0, 0, Math.sin(sim.tick / 90 + b.id) * 0.08);
-      obj.scale.set(r * (1 + hit * 0.22) * appear, r * (1.25 - hit * 0.18) * appear, r * appear);
+      obj.scale.set(
+        r * (1 + squeeze * 0.17) * appear,
+        r * (1.25 - squeeze * 0.32) * appear,
+        r * (1 + squeeze * 0.12) * appear,
+      );
       obj.updateMatrix();
       balls.current!.setMatrixAt(i, obj.matrix);
       color.set(b.kind === 'layered' ? LAYER_COLORS[b.layer - 1] : BALLOONS[b.kind].color);
       color.lerp(flashColor, hit * 0.55);
       balls.current!.setColorAt(i, color);
-      obj.position.set(x + r * 0.38, y + r * 0.52, z + r * 0.77);
+      obj.position.set(
+        x + r * 0.38,
+        y + r * (0.52 - squeeze * 0.15),
+        z + r * (0.77 + squeeze * 0.1),
+      );
       obj.scale.set(r * 0.15, r * 0.31, r * 0.06);
       obj.rotation.set(0, 0.5, -0.3);
       obj.updateMatrix();
@@ -457,12 +467,13 @@ function BalloonInstances({
           wings.current!.setMatrixAt(marked++, obj.matrix);
         }
       obj.rotation.set(0, 0, 0);
-      obj.position.set(x, y - r * 1.2, z);
+      const knotY = y - r * (1.2 - squeeze * 0.32) * appear;
+      obj.position.set(x, knotY, z);
       obj.scale.set(0.065, 0.12, 0.065);
       obj.updateMatrix();
       knots.current!.setMatrixAt(i, obj.matrix);
       knots.current!.setColorAt(i, color);
-      obj.position.y = y - r * 1.2 - 0.4;
+      obj.position.y = knotY - 0.4;
       obj.scale.set(0.008, 0.7, 0.008);
       obj.updateMatrix();
       strings.current!.setMatrixAt(i, obj.matrix);
@@ -570,11 +581,6 @@ function ActiveVehicle({
       );
       ref.current.rotation.y =
         v.pangle + angleDifference(v.angle, v.pangle) * interpolation.current;
-      let firedTick = -1000;
-      for (const hit of sim.attacks) if (hit.vehicleId === v.id) firedTick = hit.tick;
-      const kick = Math.max(0, 1 - (sim.tick - firedTick) / 10);
-      ref.current.rotation.x = -kick * (v.kind === 'excavator' ? 0.055 : 0.025);
-      ref.current.position.y = kick * 0.035;
     }
   });
   return (
@@ -638,7 +644,7 @@ function Confetti({ sim }: { sim: SimView }) {
     for (const e of sim.events)
       for (let i = 0; i < 16; i++) {
         if (index >= 1200) break;
-        const t = (sim.tick - e.tick) / 60;
+        const t = (sim.effectTick - e.tick) / 60;
         const angle = i * 2.399 + e.id * 0.37,
           speed = 2 + (i % 4) * 0.7;
         obj.position.set(
@@ -861,7 +867,7 @@ function Scene(props: Props) {
           <>
             <BalloonInstances sim={sim} interpolation={props.interpolation} />
             <CombatEffects sim={sim} />
-            <BaleProjectiles sim={sim} interpolation={props.interpolation} />
+            <Projectiles sim={sim} />
             <ImpactWords sim={sim} />
             {sim.vehicles.map((v) => (
               <ActiveVehicle

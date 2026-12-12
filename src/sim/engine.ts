@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-deterministic-compat';
 import {
   ABILITIES,
   BALLOONS,
+  LAYER_COLORS,
   MODES,
   VEHICLES,
   VEHICLE_ABILITIES,
@@ -68,13 +69,47 @@ import {
   terrainSpeedFactor,
   terrainHandlingFactor,
 } from './capabilities';
+import { inWindCone, toolFacing, toolVictims } from './vehicle-tools';
 import {
-  balePathClear,
-  inWindCone,
-  segmentDistance,
-  toolFacing,
-  toolVictims,
-} from './vehicle-tools';
+  clearToolPath,
+  flight,
+  firstBarrier,
+  lineBarrier,
+  offsetPoint,
+  sample,
+  entryFraction,
+  splashReaches,
+  type Point,
+  type Shot,
+  toolExtension,
+  pressReach,
+  PRESS,
+} from './projectiles';
+// World position of the working edge, independent of the selected victim.
+function toolOrigin(v: SimVehicle, angle: number, rear: boolean): Point {
+  const reach = toolExtension(v.upgrades.unique);
+  const port = (d: number, y: number, heading = angle) => offsetPoint(v.x, v.z, heading, d, y);
+  switch (v.kind) {
+    case 'sprayer':
+      return v.upgrades.unique === 5 ? port(0.65, 2.7, v.angle) : port(1.14, 0.93, v.angle);
+    case 'blower': {
+      const pivot = port(0.65, 2.2, v.angle);
+      return offsetPoint(pivot[0], pivot[2], v.toolAngle, 0.6, pivot[1]);
+    }
+    case 'harvester':
+      return port(1.95, rear ? 0.6 : v.upgrades.unique >= 2 ? 0.78 : 0.58);
+    case 'bulldozer':
+      return port(1.72, v.upgrades.unique >= 4 ? 1.08 : 0.78);
+    case 'crane':
+      return port(0.5 + 3.58 * reach, v.upgrades.unique >= 5 ? 2.95 : 2.7, v.toolAngle);
+    case 'excavator': {
+      const tip = port(0.3 + 3.8 * reach, 1.64, v.toolAngle);
+      return offsetPoint(tip[0], tip[2], v.toolAngle + Math.PI / 2, 0.4, tip[1]);
+    }
+    default:
+      throw new Error('Travelling shots use their flight origin');
+  }
+}
 let initialization: Promise<void> | undefined;
 export function initPhysics() {
   return (initialization ??= RAPIER.init());
@@ -115,6 +150,9 @@ export interface SimVehicle extends OwnedVehicle, VehicleMotion {
   ptoolAngle: number;
   target: number;
   attackTick: number;
+  firedTick: number;
+  pressRetraction: number;
+  pendingShots: PendingShot[];
   nextSelect: number;
   nextPath: number;
   path: [number, number][];
@@ -149,31 +187,37 @@ export interface AttackEvent {
   kind: VehicleKind;
   vehicleId: number;
   tick: number;
-  from: [number, number, number];
-  to: [number, number, number];
+  from: Point;
+  to: Point;
+  angle: number;
+  ability?: boolean;
+  heading: number;
+  center: [number, number];
 }
-export interface BaleShot {
-  id: number;
+type AimPoint = Pick<Balloon, 'x' | 'y' | 'z'>;
+type PendingShot = { target: AimPoint; mode: 'aimed' | 'miss' | 'barrage' };
+type ImpactMaterial =
+  | Obstacle['kind']
+  | 'wall'
+  | 'ground'
+  | 'rubber'
+  | 'armor'
+  | 'range'
+  | 'spent'
+  | 'splat'
+  | 'crumble';
+export interface ImpactEvent {
+  kind: VehicleKind;
   vehicleId: number;
-  x: number;
-  y: number;
-  z: number;
-  px: number;
-  py: number;
-  pz: number;
-  dx: number;
-  dz: number;
-  targetY: number;
-  rise: number;
-  travelled: number;
-  range: number;
-  damage: number;
+  tick: number;
+  at: Point;
+  direction: Point;
+  material: ImpactMaterial;
   radius: number;
-  pierce: number;
-  burst: boolean;
-  hitIds: number[];
+  popped: boolean;
 }
 export interface AirBurst {
+  vehicleId: number;
   x: number;
   z: number;
   angle: number;
@@ -233,7 +277,8 @@ export class Simulation {
   private pushedHay = new Set<number>();
   events: PopEvent[] = [];
   attacks: AttackEvent[] = [];
-  shots: BaleShot[] = [];
+  shots: Shot[] = [];
+  impacts: ImpactEvent[] = [];
   winds: AirBurst[] = [];
   summary: Summary | null = null;
   pops = 0;
@@ -305,6 +350,9 @@ export class Simulation {
         ptoolAngle: owned.rotation,
         target: -1,
         attackTick: 0,
+        firedTick: -1000,
+        pressRetraction: 0,
+        pendingShots: [],
         nextSelect: 0,
         nextPath: 0,
         path: [],
@@ -438,10 +486,7 @@ export class Simulation {
     );
   }
   private clearToolPosition(v: SimVehicle, b: Balloon, x = v.x, z = v.z) {
-    return (
-      v.kind !== 'baler' ||
-      balePathClear(this.arena, x, z, b.x, b.y, b.z, v.upgrades.unique >= 4 ? 0.65 : 0.35)
-    );
+    return clearToolPath(this.arena, v, b, x, z);
   }
   get canFinishEarly() {
     return (
@@ -482,6 +527,7 @@ export class Simulation {
         v.yieldUntil = v.wait = v.blockedTicks = 0;
         v.driveControl = v.driveGoal = null;
         v.blacklist = {};
+        v.pendingShots = v.pendingShots.filter((shot) => shot.mode === 'barrage');
         this.yieldRequests.delete(v.id);
         this.movementProgress.delete(v.id);
       }
@@ -552,7 +598,7 @@ export class Simulation {
               (a, b) =>
                 Math.hypot(a.x - v.x, a.z - v.z) - Math.hypot(b.x - v.x, b.z - v.z) || a.id - b.id,
             )[0];
-        if (target) for (const offset of [-0.22, 0, 0.22]) this.launchBale(v, target, offset);
+        if (target) this.prepareShot(v, target, 'barrage');
       }
       if (v.kind === 'blower') {
         const s = vehicleStats(v);
@@ -561,13 +607,13 @@ export class Simulation {
             b.float = Math.min(b.float, 1.2);
             b.lowerUntil = this.tick + 300;
           }
-        this.attacks.push({
-          kind: v.kind,
-          vehicleId: v.id,
-          tick: this.tick,
-          from: [v.x, s.max, v.z],
-          to: [v.x, 1.2, v.z],
-        });
+        this.recordAttack(
+          v,
+          [v.x, Math.min(this.arena.ceiling, s.max), v.z],
+          [v.x, 1.2, v.z],
+          v.angle,
+          true,
+        );
       }
       if (v.kind === 'bulldozer') {
         const s = vehicleStats(v);
@@ -576,14 +622,15 @@ export class Simulation {
             this.eligible(v, b, false) &&
             inWindCone(b.x - v.x, b.z - v.z, v.angle, s.range + 0.5, vehicleTool(v).cone),
         );
+        v.firedTick = this.tick;
         for (const b of victims) this.hit(b, 3, v);
-        this.attacks.push({
-          kind: v.kind,
-          vehicleId: v.id,
-          tick: this.tick,
-          from: [v.x, 1, v.z],
-          to: [v.x + Math.sin(v.angle) * s.range, 1, v.z + Math.cos(v.angle) * s.range],
-        });
+        this.recordAttack(
+          v,
+          [v.x, 1, v.z],
+          [v.x + Math.sin(v.angle) * s.range, 1, v.z + Math.cos(v.angle) * s.range],
+          v.angle,
+          true,
+        );
       }
       if (v.kind === 'mixer') {
         const s = vehicleStats(v);
@@ -597,13 +644,13 @@ export class Simulation {
           for (const b of [...this.balloons])
             if (this.eligible(v, b, false) && Math.hypot(b.x - target.x, b.z - target.z) < 2.5)
               this.hit(b, 2.5, v);
-          this.attacks.push({
-            kind: v.kind,
-            vehicleId: v.id,
-            tick: this.tick,
-            from: [v.x, 2.4, v.z],
-            to: [target.x, target.y, target.z],
-          });
+          this.recordAttack(
+            v,
+            [target.x, target.y + 2.5, target.z],
+            [target.x, target.y, target.z],
+            v.angle,
+            true,
+          );
         }
       }
       return;
@@ -636,8 +683,9 @@ export class Simulation {
       for (const b of [...this.balloons])
         if (Math.hypot(b.x - (c.x ?? 0), b.z - (c.z ?? 0)) < 1.5) this.hit(b, 3, undefined, true);
   }
-  private hit(b: Balloon, amount: number, v?: SimVehicle, bypass = false) {
+  private hit(b: Balloon, amount: number, v?: SimVehicle, bypass = false, source?: Point) {
     if (!this.bodies.has(b.id)) return;
+    const armored = b.armor;
     let factor = 1;
     if (b.armor && !bypass) {
       factor = v ? armorDamageFactor(v) : 0;
@@ -651,6 +699,17 @@ export class Simulation {
     if (v?.kind === 'sprayer' && v.upgrades.unique >= 3) b.slowUntil = this.tick + 180;
     if ((v?.kind === 'bulldozer' || v?.kind === 'mixer') && v.upgrades.unique >= 3)
       b.slowUntil = this.tick + 120;
+    if (v && factor > 0) {
+      const from: Point = source ?? [v.x, 1, v.z];
+      const at: Point = [b.x, b.y, b.z];
+      // Start fragments on the near skin, where they remain visible on a survivor.
+      const distance = Math.hypot(b.x - from[0], b.y - from[1], b.z - from[2]);
+      if (distance > BALLOONS[b.kind].radius) {
+        const scale = BALLOONS[b.kind].radius / distance;
+        for (let i = 0; i < 3; i++) at[i] -= (at[i] - from[i]) * scale;
+      }
+      this.impact(v, armored ? 'armor' : 'rubber', from, at, 0, b.hp <= 0);
+    }
     if (b.hp > 0) return;
     this.pops++;
     if (this.rhythm.pop(this.tick)) {
@@ -668,7 +727,7 @@ export class Simulation {
       x: b.x,
       y: b.y,
       z: b.z,
-      color: BALLOONS[b.kind].color,
+      color: b.kind === 'layered' ? LAYER_COLORS[b.layer - 1] : BALLOONS[b.kind].color,
       kind: b.kind,
       tick: this.tick,
     });
@@ -702,103 +761,144 @@ export class Simulation {
           { x: b.x + (i - 1) * 0.5, y: 0.8, z: b.z },
         );
   }
-  private launchBale(v: SimVehicle, target: Pick<Balloon, 'x' | 'y' | 'z'>, offset = 0) {
-    const s = vehicleStats(v);
-    const angle = Math.atan2(target.x - v.x, target.z - v.z) + offset;
-    this.shots.push({
-      id: this.nextId++,
-      vehicleId: v.id,
-      x: v.x,
-      y: 1.3,
-      z: v.z,
-      px: v.x,
-      py: 1.3,
-      pz: v.z,
-      dx: Math.sin(angle),
-      dz: Math.cos(angle),
-      targetY: target.y,
-      rise: Math.max(0.3, Math.min(2, Math.hypot(target.x - v.x, target.z - v.z))),
-      travelled: 0,
-      range: s.range,
-      damage: s.damage,
-      radius: vehicleTool(v).baleRadius,
-      pierce: vehicleTool(v).pierce,
-      burst: vehicleTool(v).burst > 0,
-      hitIds: [],
-    });
-    this.attacks.push({
-      kind: v.kind,
-      vehicleId: v.id,
-      tick: this.tick,
-      from: [v.x, 1.3, v.z],
-      to: [v.x + Math.sin(angle) * s.range, target.y, v.z + Math.cos(angle) * s.range],
-    });
+  private prepareShot(v: SimVehicle, target: AimPoint, mode: PendingShot['mode']) {
+    // Capture a tap even if the head is still coming around. A barrage may be
+    // requested alongside a normal shot, but uses its own ability cooldown.
+    if (mode !== 'barrage' && v.pendingShots.some((shot) => shot.mode !== 'barrage')) return;
+    v.pendingShots.push({ target: { x: target.x, y: target.y, z: target.z }, mode });
   }
-  private burstBale(shot: BaleShot, v: SimVehicle) {
-    if (!shot.burst) return;
-    for (const b of [...this.balloons])
-      if (
-        canTargetBalloon(v, b.y, b.armor) &&
-        Math.hypot(b.x - shot.x, b.y - shot.y, b.z - shot.z) <= 2
-      )
-        this.hit(b, shot.damage * 0.5, v);
-    this.attacks.push({
-      kind: 'baler',
-      vehicleId: v.id,
-      tick: this.tick,
-      from: [shot.x, shot.y, shot.z],
-      to: [shot.x, shot.y, shot.z],
-    });
+  private releaseShots() {
+    for (const v of this.vehicles) {
+      if (!v.pendingShots.length) continue;
+      const { target, mode } = v.pendingShots[0];
+      const angle = Math.atan2(target.x - v.x, target.z - v.z);
+      if (Math.abs(angleDifference(angle, v.toolAngle)) > 0.12) continue;
+      v.pendingShots.shift();
+      v.toolAngle = angle;
+      v.firedTick = this.tick;
+      const s = vehicleStats(v),
+        tool = vehicleTool(v);
+      const kind = v.kind === 'baler' ? 'baler' : 'mixer';
+      // Motion during a buffered turn cannot extend chassis-based reach.
+      const distance = Math.min(s.range, Math.hypot(target.x - v.x, target.z - v.z));
+      if (kind === 'baler')
+        v.pressRetraction =
+          PRESS.reach * toolExtension(v.upgrades.unique) - pressReach(v.upgrades.unique, distance);
+      const aim = {
+        x: v.x + Math.sin(angle) * distance,
+        y: target.y,
+        z: v.z + Math.cos(angle) * distance,
+      };
+      for (const spread of mode === 'barrage' ? [0, -0.22, 0.22] : [0]) {
+        const path = flight(v, aim, this.arena.ceiling, spread);
+        if (!spread) this.recordAttack(v, path.from, path.to, angle, mode === 'barrage');
+        const shot: Shot = {
+          ...path,
+          kind,
+          vehicleId: v.id,
+          tick: this.tick,
+          damage: kind === 'mixer' && mode === 'miss' ? 0 : s.damage,
+          splash: kind === 'mixer' ? (mode === 'miss' ? 0 : tool.splash) : tool.burst,
+          pierce: tool.pierce,
+          hitIds: [],
+        };
+        const pivot: Point = [v.x, path.from[1], v.z];
+        const blocked = lineBarrier(this.arena, pivot, path.from, path.radius);
+        if (blocked) {
+          const point = offsetPoint(
+            v.x,
+            v.z,
+            angle,
+            Math.hypot(path.from[0] - v.x, path.from[2] - v.z) * blocked.fraction,
+            pivot[1],
+          );
+          this.land(shot, v, pivot, point, blocked.material);
+        } else this.shots.push(shot);
+      }
+      if (mode !== 'barrage') this.recoverTool(v);
+    }
   }
-  private advanceBales() {
+  private land(shot: Shot, v: SimVehicle, from: Point, at: Point, material: ImpactMaterial) {
+    const radius = shot.splash;
+    this.impact(v, material, from, at, radius);
+    if (!radius || !shot.damage) return;
+    for (const b of [...this.balloons]) {
+      if (!splashReaches(this.arena, at, radius, b) || !this.eligible(v, b, false)) continue;
+      this.hit(b, shot.damage * (shot.kind === 'baler' ? 0.5 : 1), v, false, at);
+    }
+  }
+  private advanceShots() {
     this.shots = this.shots.filter((shot) => {
-      const v = this.vehicles.find((v) => v.id === shot.vehicleId);
-      if (!v) return false;
-      shot.px = shot.x;
-      shot.py = shot.y;
-      shot.pz = shot.z;
-      const distance = Math.min(18 / 60, shot.range - shot.travelled);
-      shot.x += shot.dx * distance;
-      shot.z += shot.dz * distance;
-      shot.travelled += distance;
-      shot.y = 1.3 + (shot.targetY - 1.3) * Math.min(1, shot.travelled / shot.rise);
-      if (
-        shot.x < 0 ||
-        shot.z < 0 ||
-        shot.x > this.arena.width ||
-        shot.z > this.arena.depth ||
-        this.arena.obstacles.some(
-          (o) =>
-            shot.y < o.h + shot.radius &&
-            Math.abs(shot.x - o.x) < o.w / 2 + shot.radius &&
-            Math.abs(shot.z - o.z) < o.d / 2 + shot.radius,
-        )
-      ) {
-        this.burstBale(shot, v);
-        return false;
-      }
-      const victims = this.balloons
-        .filter(
-          (b) =>
+      const v = this.vehicles.find((v) => v.id === shot.vehicleId)!;
+      const elapsed = this.tick - shot.tick;
+      const start = (elapsed - 1) / shot.ticks,
+        end = elapsed / shot.ticks;
+      const barrier = firstBarrier(this.arena, shot, start, end);
+      const from = sample(shot, start),
+        to = sample(shot, barrier?.fraction ?? end);
+      if (shot.kind === 'baler') {
+        const contacts: { b: Balloon; t: number }[] = [];
+        for (const b of this.balloons) {
+          const t = entryFraction(b, from, to, shot.radius + BALLOONS[b.kind].radius);
+          if (
+            t <= 1 &&
             !shot.hitIds.includes(b.id) &&
-            canTargetBalloon(v, b.y, b.armor) &&
-            segmentDistance(b.x, b.y, b.z, [shot.px, shot.py, shot.pz], [shot.x, shot.y, shot.z]) <=
-              shot.radius + BALLOONS[b.kind].radius,
-        )
-        .sort(
-          (a, b) =>
-            (a.x - shot.px) * shot.dx +
-              (a.z - shot.pz) * shot.dz -
-              ((b.x - shot.px) * shot.dx + (b.z - shot.pz) * shot.dz) || a.id - b.id,
-        );
-      for (const b of victims) {
-        shot.hitIds.push(b.id);
-        this.hit(b, shot.damage, v);
-        if (--shot.pierce === 0) break;
+            this.eligible(v, b, false) &&
+            !lineBarrier(this.arena, from, [b.x, b.y, b.z])
+          )
+            contacts.push({ b, t });
+        }
+        contacts.sort((a, b) => a.t - b.t || a.b.id - b.b.id);
+        for (const { b, t } of contacts) {
+          shot.hitIds.push(b.id);
+          this.hit(b, shot.damage, v, false, from);
+          if (--shot.pierce === 0) {
+            this.land(
+              shot,
+              v,
+              from,
+              sample(shot, start + t * ((barrier?.fraction ?? end) - start)),
+              'spent',
+            );
+            return false;
+          }
+        }
       }
-      const alive = shot.pierce > 0 && shot.travelled < shot.range - 0.0001;
-      if (!alive) this.burstBale(shot, v);
-      return alive;
+      if (!barrier && elapsed < shot.ticks) return true;
+      const material =
+        barrier?.material ??
+        (shot.kind === 'baler'
+          ? 'range'
+          : to[1] <= 0.26
+            ? 'ground'
+            : !shot.damage
+              ? 'crumble'
+              : 'splat');
+      this.land(shot, v, from, to, material);
+      return false;
+    });
+  }
+  private impact(
+    v: SimVehicle,
+    material: ImpactMaterial,
+    from: Point,
+    at: Point,
+    radius = 0,
+    popped = false,
+  ) {
+    const dx = at[0] - from[0],
+      dy = at[1] - from[1],
+      dz = at[2] - from[2];
+    const length = Math.hypot(dx, dy, dz) || 1;
+    this.impacts.push({
+      kind: v.kind,
+      tick: this.tick,
+      vehicleId: v.id,
+      at,
+      direction: [dx / length, dy / length, dz / length],
+      material,
+      radius,
+      popped,
     });
   }
   private blow(v: SimVehicle, target: Pick<Balloon, 'x' | 'z'>) {
@@ -819,6 +919,7 @@ export class Simulation {
     const reach = partner ? vehicleStats(partner).range * 0.65 : s.range + 2;
     const angle = partner?.aimAngle ?? v.aimAngle;
     this.winds.push({
+      vehicleId: v.id,
       x: v.x,
       z: v.z,
       angle: v.aimAngle,
@@ -834,38 +935,46 @@ export class Simulation {
       vortex: vehicleTool(v).vortex,
     });
   }
-  private attack(v: SimVehicle, target: Balloon) {
+  private recordAttack(v: SimVehicle, from: Point, to: Point, angle: number, ability = false) {
+    this.attacks.push({
+      kind: v.kind,
+      vehicleId: v.id,
+      tick: this.tick,
+      from,
+      to,
+      angle,
+      ability,
+      heading: v.angle,
+      center: [v.x, v.z],
+    });
+  }
+
+  private activate(v: SimVehicle, target: AimPoint | Balloon) {
+    const miss = !('id' in target);
+    if (v.kind === 'baler' || v.kind === 'mixer') {
+      this.prepareShot(v, target, miss ? 'miss' : 'aimed');
+      return;
+    }
     const s = vehicleStats(v);
-    const rearAttack =
+    const rear =
       vehicleTool(v).rear && Math.cos(Math.atan2(target.x - v.x, target.z - v.z) - v.angle) < 0;
-    const originAngle =
-      v.kind === 'harvester' || v.kind === 'bulldozer'
-        ? v.angle + (rearAttack ? Math.PI : 0)
-        : v.aimAngle;
-    const victims = toolVictims(
-      v,
-      target,
-      this.balloons.filter((b) => this.eligible(v, b)),
-      v.x,
-      v.z,
-      v.kind === 'harvester' || v.kind === 'bulldozer' ? v.angle : v.aimAngle,
-    );
-    if (v.kind === 'baler') this.launchBale(v, target);
+    const angle = isContactTool(v.kind) ? v.angle + (rear ? Math.PI : 0) : v.aimAngle;
+    const from = toolOrigin(v, angle, rear);
     if (v.kind === 'blower') this.blow(v, target);
-    if (victims.length)
-      this.attacks.push({
-        kind: v.kind,
-        vehicleId: v.id,
-        tick: this.tick,
-        from: [
-          v.x + Math.sin(originAngle) * 1.2,
-          v.kind === 'crane' ? 5 : 1,
-          v.z + Math.cos(originAngle) * 1.2,
-        ],
-        to: [target.x, target.y, target.z],
-      });
-    for (const b of victims.sort((a, b) => a.id - b.id))
-      this.hit(b, s.damage * (v.activeUntil > this.tick ? 2 : 1), v);
+    v.firedTick = this.tick;
+    this.recordAttack(v, from, [target.x, target.y, target.z], angle);
+    if (!miss) {
+      const victims = toolVictims(
+        v,
+        target,
+        this.balloons.filter((b) => this.eligible(v, b)),
+        v.x,
+        v.z,
+        isContactTool(v.kind) ? v.angle : angle,
+      );
+      for (const b of victims.sort((a, b) => a.id - b.id))
+        this.hit(b, s.damage * (v.activeUntil > this.tick ? 2 : 1), v, false, [v.x, from[1], v.z]);
+    }
     this.recoverTool(v);
   }
   private recoverTool(v: SimVehicle) {
@@ -1025,6 +1134,16 @@ export class Simulation {
       vehicle: v,
     }));
     const claimed = new Set<number>();
+    // A soft reservation avoids several mixers lobbing at the same one-hit
+    // target during the flight window. Keep firing if no alternative is near.
+    const incoming = this.shots.filter((shot) => shot.kind === 'mixer' && shot.damage > 0);
+    const covered = (b: Balloon) =>
+      incoming.some(
+        (shot) =>
+          shot.damage >= b.hp &&
+          !b.armor &&
+          Math.hypot(b.x - shot.to[0], b.y - shot.to[1], b.z - shot.to[2]) < shot.splash * 0.8,
+      );
     // Rotate right of way so insertion order cannot starve the same vehicle forever.
     const priority = Math.floor(this.tick / 90) % Math.max(1, this.vehicles.length);
     const ordered = [...this.vehicles.slice(priority), ...this.vehicles.slice(0, priority)];
@@ -1058,7 +1177,11 @@ export class Simulation {
                 (b) => distances.get(b.id)! <= s.range && this.clearToolPosition(v, b),
               )
             : [];
-        if (local.length) candidates = local;
+        if (local.length) {
+          const fresh =
+            v.kind === 'mixer' && incoming.length ? local.filter((b) => !covered(b)) : local;
+          candidates = fresh.length ? fresh : local;
+        }
         const costs =
           v.targeting === 'Nearest' && candidates.length > 0 && !local.length
             ? pathCosts(this.arena, v.x, v.z, s.traction, vehicleRadius(v), v)
@@ -1175,6 +1298,7 @@ export class Simulation {
         v.path = [];
         stopAtCollision(v);
         finishMotionTick(v, 0, 0);
+        this.aimTool(v);
         this.vbodies.get(v.id)!.setNextKinematicTranslation({ x: v.x, y: 0.6, z: v.z });
         continue;
       }
@@ -1207,7 +1331,7 @@ export class Simulation {
           this.tick >= v.attackTick &&
           toolFacing(v, Math.atan2(target.x - v.x, target.z - v.z), v.angle)
         )
-          this.attack(v, target);
+          this.activate(v, target);
       } else {
         v.state = 'moving';
         if (target && (this.tick >= v.nextPath || !v.path.length) && !yielding) {
@@ -1221,7 +1345,9 @@ export class Simulation {
             trafficCells(this.arena, body, traffic),
             s.range - 0.15,
             vehicleRadius(v),
-            v.kind === 'baler' ? (x, z) => this.clearToolPosition(v, target, x, z) : undefined,
+            v.kind === 'baler' || v.kind === 'mixer'
+              ? (x, z) => this.clearToolPosition(v, target, x, z)
+              : undefined,
             v,
           );
           v.nextPath = this.tick + 45;
@@ -1374,7 +1500,8 @@ export class Simulation {
       }
       this.vbodies.get(v.id)!.setNextKinematicTranslation({ x: v.x, y: 0.6, z: v.z });
     }
-    this.advanceBales();
+    this.advanceShots();
+    this.releaseShots();
     this.winds = this.winds.filter((wind) => wind.until > this.tick);
     this.world.step();
     for (const b of this.balloons) {
@@ -1385,6 +1512,9 @@ export class Simulation {
     }
     this.events = this.events.filter((e) => this.tick - e.tick < 72);
     this.attacks = this.attacks.filter((e) => this.tick - e.tick < 30);
+    if (this.attacks.length > 192) this.attacks.splice(0, this.attacks.length - 192);
+    this.impacts = this.impacts.filter((e) => this.tick - e.tick < 30);
+    if (this.impacts.length > 256) this.impacts.splice(0, this.impacts.length - 256);
     this.tick++;
     if (
       this.tick >= 10800 ||
@@ -1488,8 +1618,15 @@ export class Simulation {
     return clear;
   }
   private aimTool(v: SimVehicle) {
-    const desired = v.id === this.driverId || v.state === 'attacking' ? v.aimAngle : v.angle;
-    const step = (v.kind === 'crane' ? 1.8 : 2.6) / 60;
+    const pending = v.pendingShots[0];
+    const projectile = v.kind === 'baler' || v.kind === 'mixer';
+    if (projectile && this.tick - v.firedTick <= 2) return;
+    const desired = pending
+      ? Math.atan2(pending.target.x - v.x, pending.target.z - v.z)
+      : v.id === this.driverId || v.state === 'attacking'
+        ? v.aimAngle
+        : v.angle;
+    const step = projectile ? 0.32 : (v.kind === 'crane' ? 4 : 7) / 60;
     const turn = angleDifference(desired, v.toolAngle);
     v.toolAngle = angleDifference(v.toolAngle + Math.max(-step, Math.min(step, turn)), 0);
   }
@@ -1532,7 +1669,7 @@ export class Simulation {
       v.target = contact?.id ?? -1;
       if (contact && this.tick >= v.attackTick) {
         if (clear) v.state = 'attacking';
-        this.attack(v, contact);
+        this.activate(v, contact);
       }
       return;
     }
@@ -1547,33 +1684,24 @@ export class Simulation {
       this.clearToolPosition(v, target)
     ) {
       v.state = 'attacking';
-      this.attack(v, target);
+      this.activate(v, target);
     } else if (input.fire && this.tick >= v.attackTick) {
       // Tools still respond when you miss; bales and wind travel along your aim.
       // Direct-hit tools only emit feedback, never acquire an off-screen target.
       const angle = v.aimAngle;
-      const [, eyeHeight] = driverEye(v.kind);
+      const [, eyeHeight, seat] = driverEye(v.kind);
+      const forward = Math.cos(input.yaw) * seat;
+      const reach = Math.sqrt(s.range ** 2 - (seat * Math.sin(input.yaw)) ** 2) - forward;
+      const slope = Math.tan(input.pitch);
+      const travel =
+        v.kind === 'mixer' && slope < 0 ? Math.min(reach, (0.25 - eyeHeight) / slope) : reach;
       const point = {
-        x: v.x + Math.sin(angle) * s.range,
-        y: Math.max(
-          0.25,
-          Math.min(this.arena.ceiling - 0.5, eyeHeight + Math.sin(input.pitch) * s.range),
-        ),
-        z: v.z + Math.cos(angle) * s.range,
+        x: v.x + Math.sin(v.angle) * seat + Math.sin(angle) * travel,
+        y: Math.max(0.25, Math.min(this.arena.ceiling - 0.5, eyeHeight + slope * travel)),
+        z: v.z + Math.cos(v.angle) * seat + Math.cos(angle) * travel,
       };
       v.state = clear ? 'attacking' : 'stuck';
-      if (v.kind === 'baler') this.launchBale(v, point);
-      else {
-        if (v.kind === 'blower') this.blow(v, point);
-        this.attacks.push({
-          kind: v.kind,
-          vehicleId: v.id,
-          tick: this.tick,
-          from: [v.x + Math.sin(angle) * 1.2, 1.3, v.z + Math.cos(angle) * 1.2],
-          to: [point.x, point.y, point.z],
-        });
-      }
-      this.recoverTool(v);
+      this.activate(v, point);
     }
   }
   private requestTraffic(v: SimVehicle, body: TrafficBody, traffic: TrafficBody[]) {

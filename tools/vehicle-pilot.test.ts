@@ -481,7 +481,9 @@ test('baler can fire a travelling projectile into empty space', () => {
   try {
     control(sim, { fire: true });
     assert.equal(sim.shots.length, 1);
-    assert.ok(sim.shots[0].z > sim.vehicles[0].z);
+    assert.ok(
+      sim.shots[0].from[2] > sim.vehicles[0].z && sim.shots[0].to[2] > sim.shots[0].from[2],
+    );
     assert.equal(sim.pops, 0);
   } finally {
     sim.dispose();
@@ -796,5 +798,76 @@ test('manual driving, tools, boosts and AI handoffs reproduce from timestamped r
   } finally {
     original.dispose();
     playback.dispose();
+  }
+});
+
+for (const kind of ['mixer', 'baler'] as const) {
+  test(`${kind}: a single off-axis tap slews, releases once, and never invents a hit`, () => {
+    const sim = makeSim(kind);
+    try {
+      control(sim, { fire: true, yaw: 1.55 });
+      assert.equal(sim.shots.length, 0);
+      control(sim, {}, 7);
+      assert.equal(sim.shots.length, 1);
+      const [shot] = sim.shots;
+      assert.ok(shot.from[0] > sim.vehicles[0].x);
+      assert.equal(sim.attacks.length, 1);
+      assert.deepEqual(sim.attacks[0].from, shot.from);
+      if (kind === 'mixer') assert.equal(shot.damage, 0);
+      control(sim, {}, shot.ticks);
+      assert.equal(sim.shots.length, 0);
+      assert.equal(sim.pops, 0);
+      assert.equal(sim.impacts.length, 1);
+      assert.equal(sim.vehicles[0].firedTick, shot.tick);
+    } finally {
+      sim.dispose();
+    }
+  });
+  test(`${kind}: changing seats cancels an uncommitted tap`, () => {
+    const sim = makeSim(kind);
+    try {
+      control(sim, { fire: true, yaw: 2 });
+      sim.enqueue({ ability: 'pilot' });
+      sim.enqueue({ ability: 'pilot', vehicleId: 1 });
+      for (let i = 0; i < 20; i++) sim.step();
+      assert.equal(sim.attacks.length, 0);
+      assert.equal(sim.shots.length, 0);
+    } finally {
+      sim.dispose();
+    }
+  });
+}
+
+for (const abilityFirst of [true, false]) {
+  test(`an off-axis tap and a barrage both fire when ${abilityFirst ? 'the barrage' : 'the tap'} is queued first`, () => {
+    const sim = makeSim('baler');
+    try {
+      const v = sim.vehicles[0];
+      v.upgrades.unique = 3;
+      if (abilityFirst) sim.enqueue({ ability: 'vehicle', vehicleId: v.id });
+      control(sim, { fire: true, yaw: 1.75 });
+      if (!abilityFirst) sim.enqueue({ ability: 'vehicle', vehicleId: v.id });
+      control(sim, {}, 22);
+      assert.equal(sim.attacks.filter((a) => a.ability).length, 1);
+      assert.equal(sim.attacks.filter((a) => !a.ability).length, 1);
+      assert.equal(v.pendingShots.length, 0);
+    } finally {
+      sim.dispose();
+    }
+  });
+}
+
+test('mixer distinguishes crumbling in midair from a splat on the ground', () => {
+  for (const pitch of [0.2, -0.8]) {
+    const sim = makeSim('mixer');
+    try {
+      control(sim, { fire: true, pitch });
+      control(sim, {}, 25);
+      assert.equal(sim.impacts[0].material, pitch > 0 ? 'crumble' : 'ground');
+      assert.equal(sim.impacts[0].radius, 0);
+      assert.equal(sim.pops, 0);
+    } finally {
+      sim.dispose();
+    }
   }
 });

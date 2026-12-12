@@ -9,6 +9,8 @@ import {
   type Group,
   type MeshStandardMaterial,
 } from 'three';
+import { PRESS, SPOUT } from '../sim/projectiles';
+import { toolPulse } from './tool-motion';
 import { type VehicleKind } from '../sim/data';
 import type { SimVehicle } from '../sim/engine';
 import type { SimView } from '../ui/sim-client';
@@ -277,6 +279,7 @@ export const VehicleModel = memo(function VehicleModel({
   interpolation?: { current: number };
   cockpit?: boolean;
 }) {
+  const lastTime = useRef(0);
   const tool = useRef<Group>(null),
     reel = useRef<Group>(null),
     beacon = useRef<Group>(null),
@@ -301,6 +304,7 @@ export const VehicleModel = memo(function VehicleModel({
   useFrame(({ clock }) => {
     const alpha = interpolation?.current ?? 1;
     const t = sim ? (sim.tick - 1 + alpha) / 60 : clock.elapsedTime;
+    const kick = sim && vehicle ? toolPulse(kind, sim.effectTick - vehicle.firedTick) : 0;
     const attacking = vehicle ? vehicle.state === 'attacking' : working;
     const headerPowered = kind === 'harvester' && !!vehicle && sim?.driverId === vehicle.id;
     const travel = vehicle ? vehicle.ptravel + (vehicle.travel - vehicle.ptravel) * alpha : 0;
@@ -309,13 +313,25 @@ export const VehicleModel = memo(function VehicleModel({
       outriggers.current.scale.x = deployed ? 1 : 0.55;
       outriggers.current.position.y = deployed ? 0 : 0.45;
     }
+    const elapsed = Math.max(0, t - lastTime.current);
+    lastTime.current = t;
     if (reel.current) {
-      if (kind === 'blower') reel.current.rotation.z = t * (attacking ? 28 : 5);
-      else if (kind === 'mixer') reel.current.rotation.z = travel * 2 + t * (attacking ? 1.5 : 0.4);
-      else reel.current.rotation.x = attacking || headerPowered ? t * 18 : travel * 3;
+      if (kind === 'blower') reel.current.rotation.z += elapsed * (attacking ? 28 : 5);
+      else if (kind === 'mixer') reel.current.rotation.z += elapsed * (attacking ? 2.8 : 0.6);
+      else
+        reel.current.rotation.x +=
+          elapsed * (attacking || headerPowered ? 18 : (vehicle?.speed ?? 0) * 3);
     }
-    if (tool.current)
-      tool.current.rotation.x = attacking ? Math.sin(t * (kind === 'excavator' ? 7 : 9)) * 0.18 : 0;
+    if (tool.current) {
+      if (kind === 'baler' && vehicle && sim) {
+        const returnTime = Math.max(0, 1 - (sim.effectTick - vehicle.firedTick) / 11);
+        tool.current.position.z = -kick * 0.18 - vehicle.pressRetraction * returnTime;
+      } else if (kind === 'mixer') tool.current.position.z = -kick * 0.18;
+      else if (kind === 'excavator') tool.current.rotation.x = kick * 0.24;
+      else if (kind === 'crane') tool.current.rotation.x = -kick * 0.17;
+      else if (kind === 'bulldozer') tool.current.rotation.x = kick * 0.16;
+      else tool.current.rotation.x = -kick * 0.12;
+    }
     if (beacon.current) beacon.current.rotation.y = t * 4;
     if (upper.current && vehicle) {
       // The slew ring aims the boom independently of the crawler undercarriage.
@@ -326,13 +342,14 @@ export const VehicleModel = memo(function VehicleModel({
     }
     if (chassis.current) {
       chassis.current.rotation.x = vehicle
-        ? vehicle.ppitch + (vehicle.pitch - vehicle.ppitch) * alpha
+        ? vehicle.ppitch + (vehicle.pitch - vehicle.ppitch) * alpha - kick * 0.024
         : 0;
       chassis.current.rotation.z = vehicle
         ? vehicle.proll + (vehicle.roll - vehicle.proll) * alpha
         : 0;
       const speed = vehicle ? Math.abs(vehicle.speed) : 0;
-      chassis.current.position.y = Math.sin(travel * 8) * Math.min(0.025, speed * 0.004);
+      chassis.current.position.y =
+        Math.sin(travel * 8) * Math.min(0.025, speed * 0.004) - kick * 0.036;
     }
   });
   const u = upgrades ?? vehicle?.upgrades;
@@ -572,7 +589,7 @@ export const VehicleModel = memo(function VehicleModel({
           )}
           {kind === 'sprayer' && (
             <group ref={tool} scale={[appearance.reach, 1, 1]}>
-              <ToolUpgrades kind={kind} upgrades={tiers} />
+              {!cockpit && <ToolUpgrades kind={kind} upgrades={tiers} />}
               <mesh position={[0, 1.25, 0.53]} rotation={[Math.PI / 2, 0, 0]} castShadow>
                 <cylinderGeometry args={[0.56, 0.56, 1.3, 20]} />
                 <meshPhysicalMaterial color="#dcf0a6" roughness={0.3} clearcoat={0.8} />
@@ -618,9 +635,10 @@ export const VehicleModel = memo(function VehicleModel({
                   ))}
                 </group>
               ))}
-              <group ref={upper} position={[0, 1.65, 0.7]}>
+              <Paint position={[0, 1.81, 0.24]} size={[0.8, 0.87, 0.7]} color="#53606a" />
+              <group ref={upper} position={[0, PRESS.height - 0.12, 0]}>
                 <group ref={tool} scale={[appearance.toolWidth, 1, appearance.reach]}>
-                  <ToolUpgrades kind={kind} upgrades={tiers} />
+                  {!cockpit && <ToolUpgrades kind={kind} upgrades={tiers} />}
                   <Paint position={[0, 0.15, 0.32]} size={[1.1, 0.8, 1.05]} color={c} />
                   <Paint position={[0, 0.15, 0.9]} size={[1.2, 0.9, 0.18]} color="#f4d886" />
                   <Box position={[0, 0.15, 1]} size={[0.87, 0.56, 0.05]} color="#2a303b" />
@@ -628,7 +646,7 @@ export const VehicleModel = memo(function VehicleModel({
                   {[-0.2, 0.2].map((x) => (
                     <Box
                       key={x}
-                      position={[x, 0.12, 1.16]}
+                      position={[x, 0.12, PRESS.reach]}
                       size={[0.025, 0.42, 0.025]}
                       color="#72522d"
                     />
@@ -674,7 +692,7 @@ export const VehicleModel = memo(function VehicleModel({
               <group ref={upper} position={[0, 1.65, 0.65]}>
                 <Paint position={[0, 0, 0]} size={[0.5, 0.4, 0.5]} color="#3e5665" />
                 <group ref={tool}>
-                  <ToolUpgrades kind={kind} upgrades={tiers} />
+                  {!cockpit && <ToolUpgrades kind={kind} upgrades={tiers} />}
                   <mesh position={[0, 0.55, 0.12]} rotation={[Math.PI / 2, 0, 0]} castShadow>
                     <cylinderGeometry args={[0.82, 0.68, 0.66, 32, 1, true]} />
                     <meshStandardMaterial color={c} side={2} metalness={0.35} roughness={0.3} />
@@ -818,6 +836,7 @@ export const VehicleModel = memo(function VehicleModel({
           )}
           {kind === 'bulldozer' && (
             <group
+              ref={tool}
               name="bulldozer-blade"
               position={[0, tiers.unique >= 4 ? 1.08 : 0.78, 1.42]}
               scale={[appearance.toolWidth, 1, 1]}
@@ -915,6 +934,21 @@ export const VehicleModel = memo(function VehicleModel({
           {kind === 'mixer' && (
             <group name="concrete-mixer" position={[0, 2.2, -0.45]}>
               <ToolUpgrades kind={kind} upgrades={tiers} />
+              <group ref={upper} position={[0, SPOUT.height - 2.2, 0.45]}>
+                <mesh position={[0, -0.23, 0]} castShadow>
+                  <cylinderGeometry args={[0.24, 0.32, 0.5, 12]} />
+                  <meshStandardMaterial color="#4c5a5c" metalness={0.46} />
+                </mesh>
+                <group ref={tool}>
+                  <Paint position={[0, 0, 0.35]} size={[0.5, 0.4, 1.05]} color={c} />
+                  <Paint
+                    position={[0, 0, SPOUT.reach - 0.09]}
+                    size={[0.6, 0.52, 0.18]}
+                    color="#ffedc8"
+                  />
+                  <Box position={[0, 0, SPOUT.reach]} size={[0.46, 0.38, 0.04]} color="#354441" />
+                </group>
+              </group>
               <group ref={reel}>
                 <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
                   <cylinderGeometry args={[0.64, 0.86, 1.65, 16]} />

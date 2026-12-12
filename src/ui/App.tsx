@@ -79,6 +79,7 @@ import { armorLabel, canTargetBalloon } from '../sim/capabilities';
 import { useVehicleTooltip, VehicleTooltip } from './VehicleTooltip';
 import { VEHICLE_GUIDES } from './vehicle-guide';
 import { ArcadeFeedback } from './ArcadeFeedback';
+import { CombatAudio } from './combat-audio';
 import { playClear, playPop, playRush, createEngineSound } from './audio';
 import { DriverHUD } from './DriverHUD';
 import { useDriverControls } from './useDriverControls';
@@ -241,6 +242,7 @@ export default function App() {
     return () => clearTimeout(t);
   }, [notice]);
   useEffect(() => {
+    const combatAudio = new CombatAudio();
     let id = 0,
       last = 0,
       acc = 0,
@@ -250,6 +252,11 @@ export default function App() {
       const dt = last ? Math.min((now - last) / 1000, 0.12) : 0;
       last = now;
       const current = simRef.current;
+      if (current && latest.current.phase === 'round')
+        combatAudio.update(
+          current,
+          latest.current.sound && !latest.current.paused ? audio.current : null,
+        );
       if (current && latest.current.phase === 'round' && !latest.current.paused) {
         acc += dt * latest.current.speed;
         // Ticks owed while the worker is busy carry over, capped like a stalled frame.
@@ -282,7 +289,9 @@ export default function App() {
           notifiedRushes.current = current.rhythm.rushes;
           if (audio.current && latest.current.sound) playRush(audio.current);
         }
-        if (current.summary && settled.current !== current) {
+        if (current.summary?.cleared && current.tailTicks < 15) {
+          current.tailTicks += dt * 60;
+        } else if (current.summary && settled.current !== current) {
           settled.current = current;
           if (latest.current.driverId !== null) {
             setDriverId(null);

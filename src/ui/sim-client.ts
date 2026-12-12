@@ -1,9 +1,10 @@
+import type { Shot } from '../sim/projectiles';
 import { arenaFor, type Run } from '../sim/data';
 import type {
   AirBurst,
   AttackEvent,
   Bale,
-  BaleShot,
+  ImpactEvent,
   Balloon,
   Command,
   PopEvent,
@@ -37,7 +38,8 @@ export class SimView {
   bales: Bale[] = [];
   events: PopEvent[] = [];
   attacks: AttackEvent[] = [];
-  shots: BaleShot[] = [];
+  shots: Shot[] = [];
+  impacts: ImpactEvent[] = [];
   winds: AirBurst[] = [];
   clouds: SimSnapshot['clouds'] = [];
   gust: SimSnapshot['gust'] = { until: 0, dx: 0, dz: 0 };
@@ -53,6 +55,16 @@ export class SimView {
   // Interpolation between the previous and latest tick for the shown snapshot.
   interpolation = 1;
   private interpolationTime = 0;
+  tailTicks = 0;
+  // The worker advances existing shots, releases new shots, then increments tick.
+  // Interpolate only the last swept segment. Debris may keep moving after a clear.
+  get flightTick() {
+    return Math.max(0, this.tick - 2 + this.interpolation);
+  }
+  // Time of the displayed snapshot, with a short visual follow-through after the final pop.
+  get effectTick() {
+    return Math.max(0, this.tick - 1 + this.interpolation) + this.tailTicks;
+  }
   private statuses: Record<number, string> = {};
 
   constructor(
@@ -75,6 +87,7 @@ export class SimView {
     this.events = s.events;
     this.attacks = s.attacks;
     this.shots = s.shots;
+    this.impacts = s.impacts;
     this.winds = s.winds;
     this.clouds = s.clouds;
     this.gust = s.gust;
