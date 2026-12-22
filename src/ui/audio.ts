@@ -1,126 +1,131 @@
-import { VEHICLES, type VehicleKind } from '../sim/data';
-const crackle = new WeakMap<AudioContext, AudioBuffer>();
+import type { BalloonKind, VehicleKind } from '../sim/data';
+import { ENGINES, ENGINE_OF, IMPACTS, POPS, UI, popRecipe, tracks } from './foley';
+import { BAND } from './instruments';
+import { duck, output } from './mixer';
+import { sample, strike } from './sampler';
+import { PENTATONIC } from './score';
+import { VEHICLES } from '../sim/data';
 
-export function createEngineSound(ctx: AudioContext, kind: VehicleKind) {
-  const engine = ctx.createOscillator();
-  const harmonic = ctx.createOscillator();
+export function createEngineSound(ctx: BaseAudioContext, kind: VehicleKind) {
+  const type = ENGINE_OF[kind],
+    { revs, muffle, loop } = ENGINES[type];
   const filter = ctx.createBiquadFilter();
-  const volume = ctx.createGain();
-  const crawler = kind === 'excavator' || kind === 'crane' || kind === 'bulldozer';
-  engine.type = 'sawtooth';
-  harmonic.type = 'triangle';
   filter.type = 'lowpass';
-  filter.frequency.value = 160;
-  volume.gain.value = 0;
-  engine.frequency.value = crawler ? 38 : 48;
-  harmonic.frequency.value = crawler ? 57 : 72;
-  engine.connect(filter);
-  harmonic.connect(filter);
-  filter.connect(volume);
-  volume.connect(ctx.destination);
-  engine.start();
-  harmonic.start();
+  filter.frequency.value = muffle[0];
+  const run = (name: string, recipe: typeof loop, to: AudioNode) => {
+    const source = ctx.createBufferSource(),
+      volume = ctx.createGain();
+    source.buffer = sample(ctx, name, recipe);
+    source.loop = true;
+    volume.gain.value = 0;
+    source.connect(volume).connect(to);
+    source.start();
+    return { source, volume };
+  };
+  const engine = run(`engine:${type}`, loop, filter);
+  const links = type === 'crawler' ? run('tracks', tracks, filter) : null;
+  filter.connect(output(ctx));
   let stopped = false;
   return {
     update(speed: number, working: boolean) {
       if (stopped) return;
-      const rev = Math.min(1.8, speed / VEHICLES[kind].speed);
-      const frequency = (crawler ? 38 : 48) + rev * 45 + (working ? 6 : 0);
-      engine.frequency.setTargetAtTime(frequency, ctx.currentTime, 0.12);
-      harmonic.frequency.setTargetAtTime(frequency * 1.5, ctx.currentTime, 0.12);
-      filter.frequency.setTargetAtTime(150 + rev * 220, ctx.currentTime, 0.15);
-      volume.gain.setTargetAtTime(0.018 + rev * 0.012, ctx.currentTime, 0.1);
+      const now = ctx.currentTime,
+        rev = Math.min(1.5, speed / VEHICLES[kind].speed),
+        load = working ? 0.16 : 0;
+      // The engine labours a little under the tool: more noise, hardly more speed.
+      engine.source.playbackRate.setTargetAtTime(1 + rev * revs + load * 0.3, now, 0.18);
+      engine.volume.gain.setTargetAtTime(0.34 + rev * 0.2 + load * 0.6, now, 0.12);
+      filter.frequency.setTargetAtTime(
+        muffle[0] + (muffle[1] - muffle[0]) * Math.min(1, rev + load * 2),
+        now,
+        0.15,
+      );
+      if (!links) return;
+      links.source.playbackRate.setTargetAtTime(Math.max(0.3, rev * 1.3), now, 0.15);
+      links.volume.gain.setTargetAtTime(Math.min(1, rev * 3) * 0.22, now, 0.1);
     },
     stop() {
       if (stopped) return;
       stopped = true;
-      volume.gain.setTargetAtTime(0, ctx.currentTime, 0.025);
-      engine.stop(ctx.currentTime + 0.15);
-      harmonic.stop(ctx.currentTime + 0.15);
-      engine.onended = () => {
-        engine.disconnect();
-        harmonic.disconnect();
-        filter.disconnect();
-        volume.disconnect();
-      };
+      const parts = links ? [engine, links] : [engine];
+      for (const { source, volume } of parts) {
+        volume.gain.cancelScheduledValues(ctx.currentTime);
+        volume.gain.setTargetAtTime(0, ctx.currentTime, 0.04);
+        source.stop(ctx.currentTime + 0.4);
+      }
+      engine.source.onended = () => filter.disconnect();
     },
   };
 }
 
-function tone(
-  ctx: AudioContext,
-  frequency: number,
-  at: number,
-  duration: number,
-  volume: number,
-  type: OscillatorType = 'sine',
-  endFrequency = frequency,
-) {
-  const osc = ctx.createOscillator(),
-    gain = ctx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(frequency, at);
-  osc.frequency.exponentialRampToValueAtTime(endFrequency, at + duration);
-  gain.gain.setValueAtTime(volume, at);
-  gain.gain.exponentialRampToValueAtTime(0.001, at + duration);
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.onended = () => {
-    osc.disconnect();
-    gain.disconnect();
-  };
-  osc.start(at);
-  osc.stop(at + duration);
-}
+/** Bigger balloons burst lower. */
+const PITCH: Record<BalloonKind, number> = {
+  basic: 1,
+  layered: 0.93,
+  armored: 0.84,
+  high: 1.24,
+  carrier: 0.68,
+};
+const MOST_POPS = 9;
+const sounding = new WeakMap<BaseAudioContext, { ends: number[]; chimed: number; count: number }>();
 
-export function playPop(ctx: AudioContext, amount: number, streak: number) {
-  const at = ctx.currentTime,
-    intensity = Math.min(1.8, 1 + Math.log2(amount + 1) * 0.2);
-  let buffer = crackle.get(ctx);
-  if (!buffer) {
-    buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.06), ctx.sampleRate);
-    const samples = buffer.getChannelData(0);
-    for (let i = 0; i < samples.length; i++)
-      samples[i] = (Math.random() * 2 - 1) * (1 - i / samples.length);
-    crackle.set(ctx, buffer);
-  }
-  const noise = ctx.createBufferSource(),
-    filter = ctx.createBiquadFilter(),
-    gain = ctx.createGain();
-  noise.buffer = buffer;
-  filter.type = 'bandpass';
-  filter.frequency.value = 2400;
-  filter.Q.value = 0.7;
-  gain.gain.setValueAtTime(0.12 * intensity, at);
-  gain.gain.exponentialRampToValueAtTime(0.001, at + 0.06);
-  noise.connect(filter);
-  filter.connect(gain);
-  gain.connect(ctx.destination);
-  noise.onended = () => {
-    noise.disconnect();
-    filter.disconnect();
-    gain.disconnect();
-  };
-  noise.start(at);
-  tone(ctx, 200 + (streak % 5) * 18, at, 0.085, 0.07 * intensity, 'sine', 65);
-  tone(ctx, 680 + Math.min(streak, 24) * 24, at, 0.075, 0.035 * intensity, 'triangle', 350);
-  if (streak >= 8 && streak % 8 < amount) {
-    tone(ctx, 1046, at + 0.025, 0.13, 0.025);
-    tone(ctx, 1568, at + 0.065, 0.15, 0.025);
-  }
-}
-
-export function playClear(ctx: AudioContext) {
-  [523.25, 659.25, 783.99, 1046.5].forEach((note, i) =>
-    tone(ctx, note, ctx.currentTime + i * 0.075, i === 3 ? 0.38 : 0.18, 0.055, 'triangle'),
-  );
-}
-
-export function playRush(ctx: AudioContext) {
-  const at = ctx.currentTime;
-  tone(ctx, 110, at, 0.28, 0.07, 'sine', 55);
-  [392, 523.25, 659.25, 1046.5].forEach((note, i) => {
-    tone(ctx, note, at + i * 0.045, 0.21, 0.035, 'sawtooth', note * 1.015);
-    tone(ctx, note * 2, at + i * 0.045, 0.15, 0.018, 'triangle');
+/** Up to four balloons of one snapshot, a few hundredths apart, and one step of the chain. */
+export function playPop(ctx: BaseAudioContext, popped: { kind: BalloonKind }[], streak: number) {
+  const now = ctx.currentTime;
+  const state = sounding.get(ctx) ?? { ends: [], chimed: -1, count: 0 };
+  sounding.set(ctx, state);
+  state.ends = state.ends.filter((end) => end > now);
+  const heard = popped.slice(-4);
+  heard.forEach(({ kind }, i) => {
+    if (state.ends.length >= MOST_POPS) return;
+    const take = state.count++ % POPS;
+    const wobble = Math.sin(state.count * 2.7);
+    const at = now + i * (0.021 + 0.008 * wobble);
+    // A crowd stays about as loud as a handful, because each voice in it steps back.
+    const gain = (0.62 * (1 + 0.12 * wobble)) / Math.sqrt(1 + state.ends.length * 0.55);
+    strike(ctx, sample(ctx, `pop:${take}`, popRecipe(take)), {
+      to: output(ctx),
+      at,
+      gain,
+      rate: PITCH[kind] * (1 + 0.07 * Math.sin(state.count * 4.1)),
+      pan: 0.3 * Math.sin(state.count * 1.9),
+    });
+    if (kind === 'armored')
+      strike(
+        ctx,
+        sample(ctx, 'hit:armor:0', (sr) => IMPACTS.armor(sr, 0)),
+        {
+          to: output(ctx),
+          at,
+          gain: gain * 0.6,
+        },
+      );
+    state.ends.push(at + 0.24);
   });
+  if (streak < 2 || now - state.chimed < 0.07) return;
+  state.chimed = now;
+  // Ten pops climb to the Rush. After it the chain dances about the top of the scale.
+  const step = streak <= 10 ? streak - 1 : 6 + ((streak * 2) % 5);
+  for (const [by, up, gain] of [
+    ['ukulele', 0, 0.26],
+    ['glockenspiel', 12, 0.05],
+  ] as const) {
+    const midi = PENTATONIC[step] + up;
+    strike(
+      ctx,
+      sample(ctx, `${by}:${midi}`, (sr) => BAND[by].render(sr, midi)),
+      {
+        to: output(ctx),
+        at: now + 0.012,
+        gain: gain * (0.8 + Math.min(streak, 10) * 0.04),
+        length: 0.3,
+        release: 0.25,
+      },
+    );
+  }
+}
+
+export function playRush(ctx: BaseAudioContext) {
+  duck(ctx, 0.35, 0.75);
+  strike(ctx, sample(ctx, 'ui:rush', UI.rush), { to: output(ctx), gain: 1 });
 }

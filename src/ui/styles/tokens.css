@@ -1,0 +1,50 @@
+/* Every colour, size and time in the interface comes from here. */
+@layer tokens {
+  :root {
+    /* One root size drives the interface: 14px at 720p, 16px at 900p, 19.2px at 1080p, 25.6px at 1440p. */
+    font-size: clamp(14px, min(1.7778vh, 1.1111vw), 40px);
+    --text: 1;
+    /* Reading sizes follow the text-size setting and never drop below 13px. */
+    --t-small: max(13px, calc(0.8125rem * var(--text)));
+    --t-body: max(14px, calc(0.9375rem * var(--text)));
+    --t-large: max(15px, calc(1.0625rem * var(--text)));
+
+    --ink-950: #0d1428;
+    --ink-900: #141d38;
+    --ink-800: #1d2949;
+    --ink-700: #2a3960;
+    --ink-600: #3d5080;
+    --edge: #0a1022;
+    --cream: #fff6e2;
+    --cream-lo: #e9dcbc;
+    --fog: #c0cae6;
+    --dim: #93a1c7;
+    --go: #ffc629;
+    --go-hi: #ffdc62;
+    --go-lip: #a85f00;
+    --go-ink: #3a2200;
+    --good: #5fe3a1;
+    --good-lo: #1d7a50;
+    --warn: #ff9640;
+    --warn-ink: #43231a;
+    --bad: #ff7a6e;
+    --info: #5ccbff;
+    --info-lo: #0b5f8c;
+    --rush: #ff7a2f;
+    --steel: #a9b8d4;
+    --p-attack: #ff7d5c;
+    --p-speed: #ffd23f;
+    --p-traction: #8ddc5a;
+    --p-unique: #5ccbff;
+
+    --display: 'Lilita One', 'Arial Rounded MT Bold', system-ui, sans-serif;
+    --body: 'Rubik Variable', system-ui, sans-serif;
+
+    --gap: 1.5rem;
+    --press: 80ms;
+    --in: 220ms;
+    --out: 140ms;
+    --ease-in: cubic-bezier(0.2, 0.9, 0.3, 1.15);
+    --ease-out: cubic-bezier(0.4, 0, 0.9, 0.6);
+  }
+}

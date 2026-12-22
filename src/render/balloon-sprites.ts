@@ -1,0 +1,425 @@
+import {
+  AddEquation,
+  CustomBlending,
+  DynamicDrawUsage,
+  Float32BufferAttribute,
+  Group,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  Mesh,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
+  ShaderMaterial,
+  type OrthographicCamera,
+} from 'three';
+import type { BalloonKind } from '../sim/data';
+import { balloonPaint, BUILD, type BalloonDrawer, type BalloonLook } from './balloon-look';
+import { clearOfVehicles } from './crowd';
+
+// Order matches the fragment shader.
+const CODE: Record<BalloonKind, number> = { basic: 0, layered: 1, high: 2, carrier: 3, armored: 4 };
+
+const vertexShader = /* glsl */ `
+  attribute vec4 aPlace;
+  attribute vec4 aSize;
+  attribute vec4 aBody;
+  attribute vec4 aInner;
+  attribute vec4 aState;
+  attribute vec4 aCrowd;
+  uniform float uScale;
+  uniform float uRatio;
+  varying vec2 vP;
+  varying vec4 vBody;
+  varying vec4 vInner;
+  varying vec4 vState;
+  varying vec4 vCrowd;
+  varying vec3 vKind;
+  void main() {
+    float kind = aSize.z;
+    bool carrier = kind > 2.5 && kind < 3.5;
+    vP = mix(vec2(-1.9, carrier ? -2.75 : -1.85), vec2(1.9, 2.05), position.xy);
+    vBody = aBody;
+    vInner = aInner;
+    vState = aState;
+    vCrowd = aCrowd;
+    // How much of a balloon's half width one pixel is, on the screen and in the page.
+    vKind = vec3(kind, 1.0 / (aSize.x * uScale * uRatio), 1.0 / (aSize.x * uScale));
+    float s = sin(aPlace.w), c = cos(aPlace.w);
+    vec2 at = vP * aSize.xy;
+    vec4 view = modelViewMatrix * vec4(aPlace.xyz, 1.0);
+    view.xyz += vec3(c * at.x - s * at.y, s * at.x + c * at.y, 0.5);
+    gl_Position = projectionMatrix * view;
+  }`;
+
+const fragmentShader = /* glsl */ `
+  uniform float uTime;
+  varying vec2 vP;
+  varying vec4 vBody;
+  varying vec4 vInner;
+  varying vec4 vState;
+  varying vec4 vCrowd;
+  varying vec3 vKind;
+
+  // 1 inside, 0 outside, one pixel soft.
+  float inside(float d) { return clamp(0.5 - d / vKind.y, 0.0, 1.0); }
+  float box(vec2 p, vec2 b, float r) {
+    vec2 d = abs(p) - b + r;
+    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r;
+  }
+  float egg(vec2 p, vec2 r) { return (length(p / r) - 1.0) * min(r.x, r.y); }
+  float triangle(vec2 p, vec2 a, vec2 b, vec2 c) {
+    vec2 e0 = b - a, e1 = c - b, e2 = a - c, v0 = p - a, v1 = p - b, v2 = p - c;
+    vec2 q0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0);
+    vec2 q1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
+    vec2 q2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
+    float s = sign(e0.x * e2.y - e0.y * e2.x);
+    vec2 d = min(min(vec2(dot(q0, q0), s * (v0.x * e0.y - v0.y * e0.x)),
+                     vec2(dot(q1, q1), s * (v1.x * e1.y - v1.y * e1.x))),
+                     vec2(dot(q2, q2), s * (v2.x * e2.y - v2.y * e2.x)));
+    return -sqrt(d.x) * sign(d.y);
+  }
+
+  // The five outlines. Each is a balloon, and none can be taken for another.
+  const float PETALS = PETAL_COUNT;
+  vec2 petal(vec2 p) {
+    float slice = 6.2831853 / PETALS;
+    float turn = atan(p.x, p.y);
+    turn -= slice * floor(turn / slice + 0.5);
+    return length(p) * vec2(sin(turn), cos(turn));
+  }
+  float ball(vec2 p) {
+    p.x /= 1.0 - 0.13 * smoothstep(0.1, -1.2, p.y);
+    return egg(p, vec2(1.0, 1.1));
+  }
+  float blossom(vec2 p) {
+    return min(length(petal(p) - vec2(0.0, 0.72)) - 0.46, length(p) - 0.8);
+  }
+  float plated(vec2 p) {
+    vec2 q = abs(p);
+    return max(box(p, vec2(0.98), 0.1), (q.x + q.y) * 0.7071 - 1.16);
+  }
+  float dart(vec2 p) {
+    float x = abs(p.x);
+    float nose = length(vec2(x + 1.42, p.y + 0.1)) - 2.24;
+    return p.y > -0.1 ? nose : egg(p + vec2(0.0, 0.1), vec2(0.82, 1.0));
+  }
+  float body(vec2 p, float kind) {
+    if (kind < 0.5) return ball(p);
+    if (kind < 1.5) return blossom(p);
+    if (kind < 2.5) return dart(p);
+    if (kind < 3.5) return egg(p, vec2(1.0, 1.02));
+    return plated(p);
+  }
+  float knot(vec2 p, float kind) {
+    float neck = kind < 0.5 ? -1.02 : kind < 1.5 ? -0.86 : kind < 2.5 ? -1.02 : -0.92;
+    float y = neck - p.y;
+    return max(abs(p.x) - 0.1 - y * 0.55, abs(y - 0.13) - 0.19);
+  }
+  float fins(vec2 p) {
+    p.x = abs(p.x);
+    return triangle(p, vec2(0.45, 0.12), vec2(0.4, -0.92), vec2(1.42, -1.12)) - 0.08;
+  }
+  // Those that run away trail two streamers of white air.
+  float wings(vec2 p) {
+    p.x = abs(p.x);
+    return min(triangle(p, vec2(0.7, 0.5), vec2(0.8, -0.05), vec2(1.66, 0.62)),
+               triangle(p, vec2(0.75, -0.02), vec2(0.7, -0.45), vec2(1.45, -0.02))) - 0.05;
+  }
+  // A few straws that got away: long, thin and all over the place.
+  float tuft(vec2 p) {
+    float d = triangle(p, vec2(-0.17, 0.85), vec2(0.17, 0.85), vec2(0.13, 1.5));
+    d = min(d, triangle(p, vec2(-0.32, 0.8), vec2(-0.02, 0.88), vec2(-0.46, 1.4)));
+    return min(d, triangle(p, vec2(0.06, 0.88), vec2(0.34, 0.8), vec2(0.68, 1.22))) - 0.035;
+  }
+  float crate(vec2 p) { return box(p - vec2(0.0, -1.9), vec2(0.78, 0.5), 0.08); }
+  float ropes(vec2 p) {
+    float x = abs(p.x);
+    return max(abs(x - 0.42 - (-0.9 - p.y) * 0.32) - 0.055, abs(p.y + 1.15) - 0.35);
+  }
+  float strap(vec2 p) { return box(p - vec2(0.0, -0.12), vec2(1.17, 0.2), 0.06); }
+
+  // Fittings sink into the balloon as it merges with the mass behind the front row.
+  float outline(vec2 p, float kind, float armor, float flees) {
+    float d = min(body(p, kind), knot(p, kind));
+    if (kind > 1.5 && kind < 2.5) d = min(d, fins(p));
+    if (kind > 2.5 && kind < 3.5) d = min(d, min(tuft(p), min(crate(p), ropes(p))));
+    if (armor > 0.5) d = min(d, strap(p) + vCrowd.y * 0.4);
+    if (flees > 0.5) d = min(d, wings(p) + vCrowd.y);
+    return d;
+  }
+
+  // Raising a colour to a power keeps its shadows rich instead of grey.
+  vec3 rubber(vec3 base, vec3 n) {
+    float sun = dot(n, normalize(vec3(-0.5, 0.66, 0.56)));
+    vec3 deep = pow(base, vec3(1.8)) * vec3(0.66, 0.58, 0.76);
+    vec3 lit = min(base * 1.18 + 0.04, vec3(1.0));
+    vec3 color = mix(deep, base, smoothstep(-0.62, 0.3, sun));
+    return mix(color, mix(lit, vec3(1.0, 0.95, 0.82), 0.22), smoothstep(0.45, 1.05, sun));
+  }
+  vec3 dome(vec2 q) { return vec3(q, sqrt(max(0.04, 1.0 - dot(q, q)))); }
+  float gloss(vec2 p, vec2 at, vec2 size) {
+    vec2 h = mat2(0.79, -0.61, 0.61, 0.79) * (p - at);
+    return inside((length(h / size) - 1.0) * size.y);
+  }
+
+  void main() {
+    vec2 p = vP;
+    float kind = floor(vKind.x + 0.5);
+    float flags = floor(vInner.a + 0.5);
+    float armor = mod(flags, 2.0), flees = step(1.5, flags);
+    float css = vKind.z, mass = vCrowd.y;
+    vec3 base = vBody.rgb;
+    float whole = outline(p, kind, armor, flees);
+    float chosen = smoothstep(0.1, 0.5, vBody.a), heals = step(0.5, vState.z) * (1.0 - mass);
+
+    // A dark line in the balloon's own hue parts neighbours; a bright one says something.
+    float line = css * mix(clamp(0.11 / css, 1.35, 2.6), 3.2, max(chosen, heals * (0.75 - vCrowd.x * 0.45)));
+    vec3 ink = pow(base, vec3(1.7)) * vec3(0.24, 0.21, 0.3) + vec3(0.03, 0.03, 0.07);
+    // Seen as one of many: a round body in the shade, and no more than a hint of its hue.
+    float grey = dot(base, vec3(0.3, 0.55, 0.15));
+    vec3 crowd = mix(mix(vec3(grey), vec3(0.45, 0.36, 0.62), 0.55), base, 0.34) * vec3(0.6, 0.56, 0.72);
+    crowd *= 0.86 + 0.2 * smoothstep(-0.9, 1.0, p.y - p.x * 0.4);
+    ink = mix(ink, crowd * 0.62, mass);
+    vec3 color = ink;
+    float d = body(p, kind);
+
+    // What sits behind the balloon.
+    if (flees > 0.5) color = mix(color, vec3(1.0, 0.98, 0.93) * (0.82 + 0.18 * p.y), inside(wings(p) + mass));
+    color = mix(color, rubber(base, normalize(vec3(p.x * 2.0, 0.2, 0.6))) * 0.86, inside(knot(p, kind) + css * 0.4));
+    if (kind == 2.0) {
+      float f = fins(p);
+      color = mix(color, mix(vec3(0.72, 0.84, 0.98), vec3(1.0), smoothstep(-1.0, 0.0, p.y - p.x * 0.4)), inside(f));
+      color = mix(color, ink, inside(d - css * 1.1));
+    } else if (kind == 3.0) {
+      color = mix(color, vec3(1.0, 0.93, 0.75), inside(ropes(p)));
+      color = mix(color, mix(vec3(0.93, 0.6, 0.12), vec3(1.0, 0.86, 0.4), smoothstep(0.9, 1.35, p.y)), inside(tuft(p)));
+      float c = crate(p);
+      vec2 q = p - vec2(0.0, -1.9);
+      vec3 wood = mix(vec3(0.62, 0.36, 0.13), vec3(0.86, 0.56, 0.24), smoothstep(-0.5, 0.5, q.y));
+      vec3 hay = mix(vec3(0.86, 0.58, 0.14), vec3(1.0, 0.82, 0.34), smoothstep(-0.4, 0.4, q.y));
+      color = mix(color, wood, inside(c));
+      color = mix(color, hay, inside(box(vec2(abs(q.x) - 0.33, q.y), vec2(0.23, 0.29), 0.03)));
+      color = mix(color, ink, inside(d - css * 1.1));
+    }
+
+    // The balloon itself.
+    vec3 n = dome(p * vec2(0.97, 0.88));
+    if (kind == 1.0) {
+      // Every petal is a small balloon, turned the way it sits.
+      vec2 q = petal(p) - vec2(0.0, 0.72);
+      float turn = atan(p.x, p.y), slice = 6.2831853 / PETALS;
+      turn = slice * floor(turn / slice + 0.5);
+      vec2 leaf = p - 0.72 * vec2(sin(turn), cos(turn));
+      n = normalize(mix(dome(p * 0.82), dome(leaf / 0.5), 0.55));
+    } else if (kind == 2.0) n = dome(vec2(p.x * 1.15, (p.y + 0.1) * (p.y > -0.1 ? 0.55 : 0.95)));
+    else if (kind == 4.0) n = normalize(vec3(p * 0.62, 0.8));
+    vec3 skin = rubber(base, n);
+    float reach = length(p);
+    if (kind == 1.0) {
+      // Creases run between the petals to the next layer, which waits inside.
+      float crease = abs(petal(p).x) / max(reach, 0.01);
+      skin = mix(skin, pow(base, vec3(2.0)) * vec3(0.6, 0.5, 0.7), smoothstep(0.42, 0.62, crease) * 0.75);
+      float core = reach - 0.6;
+      skin = mix(skin, pow(base, vec3(2.0)) * vec3(0.5, 0.42, 0.6), inside(core - 0.09) * 0.85);
+      skin = mix(skin, rubber(vInner.rgb, dome(p / 0.62)), inside(core));
+    } else if (kind == 4.0) {
+      // The balloon bulges out of a square steel frame with a bolt on every corner.
+      vec2 q = abs(p);
+      vec3 frame = mix(vec3(0.24, 0.31, 0.46), vec3(0.5, 0.6, 0.78), smoothstep(-1.1, 1.1, p.y - p.x));
+      frame = mix(frame, vec3(0.8, 0.88, 0.98), inside(abs(d + max(0.07, css)) - css * 0.45) * smoothstep(0.0, 1.2, p.y - p.x));
+      float bulge = length(p) - 0.76;
+      skin = mix(frame, ink, inside(bulge - max(0.07, css * 0.9)));
+      skin = mix(skin, rubber(base, dome(p / 0.8)), inside(bulge));
+      skin = mix(skin, vec3(1.0, 0.99, 0.94), inside(length(q - 0.75) - max(0.13, css)));
+    } else if (kind == 2.0) {
+      // One bold arrow, as on the sign for everything that flies too high.
+      vec2 q = vec2(abs(p.x), p.y - 0.02);
+      float head = max(dot(q - vec2(0.0, 0.86), normalize(vec2(1.0, 0.92))), 0.1 - q.y);
+      float mark = min(head, max(q.x - 0.22, max(q.y - 0.3, -0.7 - q.y)));
+      skin = mix(skin, pow(base, vec3(2.0)) * 0.5, inside(mark - 0.12) * 0.85);
+      skin = mix(skin, vec3(1.0, 0.995, 0.96), inside(mark));
+    } else if (kind == 3.0) {
+      // Hay carriers glare from under heavy brows, as on their poster.
+      vec2 q = vec2(abs(p.x), p.y);
+      float brow = dot(q - vec2(0.3, 0.3), normalize(vec2(-0.42, 1.0)));
+      float eye = max(length((q - vec2(0.33, 0.13)) / vec2(1.0, 1.15)) - 0.25, brow);
+      float lid = max(abs(brow) - 0.085, abs(q.x - 0.34) - 0.31);
+      float frown = max(abs(length(p - vec2(0.0, -0.68)) - 0.29) - 0.07, -0.47 - p.y);
+      vec3 inkwell = vec3(0.27, 0.13, 0.07);
+      skin = mix(skin, vec3(1.0, 0.985, 0.93), inside(eye));
+      skin = mix(skin, inkwell, inside(max(length(q - vec2(0.27, 0.1)) - 0.12, brow)));
+      skin = mix(skin, inkwell, inside(min(lid, frown)));
+    }
+    // Light from the sky along the upper edge, from the floor along the lower one.
+    float rim = smoothstep(0.3, 0.02, -d) * (1.0 - mass);
+    if (kind != 4.0) {
+      skin = mix(skin, mix(base, vec3(0.9, 0.97, 1.0), 0.75), rim * smoothstep(0.25, 1.0, p.y - p.x * 0.5) * 0.55);
+      skin = mix(skin, mix(base, vec3(1.0, 0.8, 0.55), 0.5), rim * smoothstep(0.35, 1.0, -p.y) * 0.2);
+    }
+    // A crisp window of light says rubber, whatever the shape.
+    vec2 at = kind == 1.0 ? vec2(-0.2, 0.26) : kind == 2.0 ? vec2(-0.46, 0.2) : kind == 4.0 ? vec2(-0.3, 0.36) : vec2(-0.44, 0.52);
+    vec2 size = kind == 1.0 ? vec2(0.17, 0.1) : kind == 2.0 ? vec2(0.24, 0.1) : vec2(0.27, 0.145);
+    skin = mix(skin, vec3(1.0), gloss(p, at, size) * 0.93 * (1.0 - mass));
+    color = mix(color, skin, inside(d));
+
+    if (armor > 0.5) {
+      // A belt of steel, wide enough to stick out on both sides.
+      float s = strap(p) + mass * 0.4;
+      vec3 steel = mix(vec3(0.42, 0.5, 0.64), vec3(0.86, 0.91, 0.98), smoothstep(-0.32, 0.1, p.y - p.x * 0.12));
+      color = mix(color, ink * 0.8, inside(s - css * 1.1));
+      color = mix(color, steel, inside(s));
+      color = mix(color, vec3(0.16, 0.2, 0.32), inside(length(vec2(abs(abs(p.x) - 0.5) - 0.36, p.y + 0.12)) - 0.085));
+    }
+
+    vec3 edge = mix(ink, vec3(0.4, 0.96, 0.4) * (0.85 + 0.15 * sin(uTime * 4.0 + vState.w)), heals);
+    // Cream for what the chosen vehicle can hit, mint for what an ability in hand would.
+    edge = mix(edge, mix(vec3(1.0, 0.975, 0.89), vec3(0.37, 0.95, 0.66), step(1.5, vBody.a)), chosen);
+    float fill = inside(whole), all = inside(whole - line);
+    color = mix(edge, color, fill);
+
+    color = mix(color, mix(edge, crowd, fill), mass);
+    grey = dot(color, vec3(0.3, 0.55, 0.15));
+    color = mix(color, mix(vec3(grey), vec3(0.74, 0.68, 0.58), 0.5), vState.y * 0.68);
+    color = mix(color, vec3(1.0, 0.99, 0.94), vState.x * fill);
+
+    // Each one throws a soft shade on those behind it.
+    float thrown = outline(p - vec2(0.1, -0.16), kind, armor, flees) - line;
+    float shade = (1.0 - smoothstep(-0.15, 0.42, thrown)) * vCrowd.x * (0.62 - 0.42 * mass);
+    float alpha = all + shade * (1.0 - all);
+    if (alpha < 0.02) discard;
+    vec3 seen = color * all + vec3(0.07, 0.05, 0.16) * (alpha - all);
+    gl_FragColor = vec4(seen, alpha);
+  }`;
+
+const NAMES = ['aPlace', 'aSize', 'aBody', 'aInner', 'aState', 'aCrowd'] as const;
+
+/**
+ * The balloons seen from above, where one is some thirty pixels tall: each a single picture
+ * that faces the camera, with an outline of its own. They are drawn from the back to the
+ * front, so that every one in the first row is whole, and cut off round the vehicles, which
+ * nothing covers. One draw call.
+ */
+export class BalloonSprites implements BalloonDrawer {
+  readonly group = new Group();
+  private readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>;
+  private readonly geometry = new InstancedBufferGeometry();
+  private readonly attributes: InstancedBufferAttribute[];
+  /** What was added this frame, six times four numbers each, and the order to draw it in. */
+  private readonly added: Float32Array;
+  private readonly depth: Float32Array;
+  private readonly order: number[] = [];
+  private count = 0;
+
+  constructor(private readonly limit: number) {
+    const { geometry } = this;
+    geometry.setAttribute(
+      'position',
+      new Float32BufferAttribute([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0], 3),
+    );
+    geometry.setIndex([0, 1, 2, 0, 2, 3]);
+    this.attributes = NAMES.map((name) => {
+      const attribute = new InstancedBufferAttribute(new Float32Array(limit * 4), 4);
+      attribute.setUsage(DynamicDrawUsage);
+      geometry.setAttribute(name, attribute);
+      return attribute;
+    });
+    this.added = new Float32Array(limit * NAMES.length * 4);
+    this.depth = new Float32Array(limit);
+    const uniforms = { uTime: { value: 0 }, uScale: { value: 20 }, uRatio: { value: 1 } };
+    const mesh = new Mesh(
+      geometry,
+      new ShaderMaterial({
+        vertexShader,
+        fragmentShader: fragmentShader.replace('PETAL_COUNT', '5.0'),
+        uniforms,
+        transparent: true,
+        blending: CustomBlending,
+        blendEquation: AddEquation,
+        blendSrc: OneFactor,
+        blendDst: OneMinusSrcAlphaFactor,
+        depthWrite: true,
+        toneMapped: false,
+      }),
+    );
+    mesh.frustumCulled = false;
+    mesh.raycast = () => {};
+    mesh.onBeforeRender = (renderer) => {
+      uniforms.uRatio.value = renderer.getPixelRatio();
+      mesh.material.uniformsNeedUpdate = true;
+    };
+    // After the shades on the floor and the scraps, before rings and light trails.
+    mesh.renderOrder = 2.5;
+    clearOfVehicles(mesh);
+    this.group.add(mesh);
+    this.mesh = mesh;
+  }
+
+  begin() {
+    this.count = 0;
+  }
+
+  add(
+    b: BalloonLook,
+    x: number,
+    y: number,
+    z: number,
+    width: number,
+    height: number,
+    tilt: number,
+    flash = 0,
+    dim = 0,
+    outline = 0,
+    regen = 0,
+    seed = 0,
+    tight = 0,
+    shade = 0,
+  ) {
+    if (this.count >= this.limit) return;
+    const { body, inner, plain } = balloonPaint(b);
+    const [wide, tall] = BUILD[b.kind];
+    const kind = plain ? 0 : CODE[b.kind];
+    const flags = (b.armor && b.kind !== 'armored' ? 1 : 0) + (b.fleeing ? 2 : 0);
+    // prettier-ignore
+    this.added.set([
+      x, y, z, tilt,
+      width, (height * wide) / tall, kind, 0,
+      ...body, outline,
+      ...inner, flags,
+      flash, dim, regen, seed,
+      tight, shade, 0, 0,
+    ], this.count++ * NAMES.length * 4);
+  }
+
+  commit(time: number, _width: number, _height: number, camera: OrthographicCamera) {
+    const { count, added, depth, order, attributes } = this;
+    const step = NAMES.length * 4;
+    const [tx, ty, tz] = camera.matrixWorld.elements.slice(8, 11);
+    order.length = count;
+    for (let i = 0; i < count; i++) {
+      order[i] = i;
+      depth[i] = added[i * step] * tx + added[i * step + 1] * ty + added[i * step + 2] * tz;
+    }
+    order.sort((a, b) => depth[a] - depth[b]);
+    order.forEach((from, to) => {
+      for (let k = 0; k < NAMES.length; k++)
+        for (let c = 0; c < 4; c++)
+          attributes[k].array[to * 4 + c] = added[from * step + k * 4 + c];
+    });
+    const { uniforms } = this.mesh.material;
+    uniforms.uTime.value = time;
+    uniforms.uScale.value = camera.zoom;
+    this.geometry.instanceCount = count;
+    this.mesh.visible = count > 0;
+    if (!count) return;
+    for (const attribute of attributes) {
+      attribute.clearUpdateRanges();
+      attribute.addUpdateRange(0, count * 4);
+      attribute.needsUpdate = true;
+    }
+  }
+
+  dispose() {
+    this.geometry.dispose();
+    this.mesh.material.dispose();
+  }
+}

@@ -100,7 +100,8 @@ export function batchMeshes(group: Group, articulated = false) {
     const material = object instanceof Mesh ? object.material : null;
     if (object instanceof Mesh && !(object instanceof InstancedMesh) && batchable(material)) {
       const source: BufferGeometry = object.geometry;
-      const part = source.index ? source.toNonIndexed() : source.clone();
+      // Not `clone`, which first builds a whole rounded box with default measurements.
+      const part = source.index ? source.toNonIndexed() : new BufferGeometry().copy(source);
       for (const name of Object.keys(part.attributes))
         if (name !== 'position' && name !== 'normal' && name !== 'uv') part.deleteAttribute(name);
       const count = part.attributes.position.count;

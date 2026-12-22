@@ -1,12 +1,20 @@
 import { memo, useLayoutEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { InstancedMesh, Mesh, Vector3, type Group, MeshStandardMaterial } from 'three';
+import {
+  type BufferGeometry,
+  InstancedMesh,
+  Mesh,
+  MeshLambertMaterial,
+  MeshStandardMaterial,
+  Vector3,
+  type Group,
+} from 'three';
 import { stepRotor, toolPulse } from './tool-motion';
 import { type VehicleKind } from '../sim/data';
 import type { SimVehicle } from '../sim/engine';
 import type { SimView } from '../ui/sim-client';
 import { angleDifference } from '../sim/vehicle-motion';
-import { Box, Paint, type Vec } from './vehicle-parts';
+import { Box, Paint } from './vehicle-parts';
 export { Box } from './vehicle-parts';
 import { STOCK_UPGRADES, vehicleAppearance, type VehicleUpgrades } from './vehicle-appearance';
 import { ChassisUpgrades, TractionUpgrades } from './vehicle-upgrades';
@@ -17,6 +25,8 @@ import { StaticBatch } from './StaticBatch';
 import { ConstructionTools } from './construction-tools';
 import { FarmTools } from './farm-tools';
 import { EngineDeck, Frame } from './VehicleBody';
+import { bale } from './dressing';
+import { PropKit } from './prop-kit';
 const MIN_SHADOW_RADIUS = 0.15;
 export const VehicleModel = memo(function VehicleModel({
   kind,
@@ -247,6 +257,19 @@ export const VehicleModel = memo(function VehicleModel({
     </group>
   );
 });
+// One unit bale with its ties, stretched to size: a draw call each instead of eight.
+let baleShape: BufferGeometry | null = null;
+function baleGeometry() {
+  if (baleShape) return baleShape;
+  const kit = new PropKit(23);
+  bale(kit, 0, 0, 0, 1.4, 0.9, 1);
+  for (let i = 0; i < 9; i++)
+    kit.box((kit.random() - 0.5) * 1.2, 0.1 + i * 0.085, 0.505, 0.34, 0.025, 0.02, {
+      color: i % 2 ? '#e9ca80' : '#b98d3e',
+    });
+  return (baleShape = kit.build());
+}
+const baleMaterial = new MeshLambertMaterial({ vertexColors: true });
 export function Hay({
   x,
   z,
@@ -261,41 +284,13 @@ export function Hay({
   h?: number;
 }) {
   return (
-    <group position={[x, 0, z]}>
-      <Box position={[0, h / 2, 0]} size={[w, h, d]} color="#e9b847" surface="hay" />
-      {[-0.32, 0.32].map((k) => (
-        <Box
-          key={k}
-          position={[k * w, h / 2 + 0.025, 0]}
-          size={[0.05, h + 0.055, d + 0.035]}
-          color="#b08231"
-        />
-      ))}
-      {Array.from({ length: 5 }, (_, i) => (
-        <Box
-          key={i}
-          position={[0, h * (0.12 + i * 0.17), d / 2 + 0.012]}
-          size={[w * 0.88, 0.022, 0.016]}
-          color={i % 2 ? '#f5d375' : '#d59d3b'}
-        />
-      ))}
-    </group>
-  );
-}
-export function Tree({ x, z, scale = 1 }: { x: number; z: number; scale?: number }) {
-  return (
-    <group position={[x, -0.85, z]} scale={scale}>
-      <Box position={[0, 1.1, 0]} size={[0.32, 2.2, 0.32]} color="#785132" surface="wood" />
-      {[
-        [-0.3, 2.3, 0, 1.2, '#35794b'],
-        [0.55, 2.6, 0.1, 1, '#5c9e42'],
-        [0, 3.1, -0.3, 1.05, '#7ab94b'],
-      ].map(([px, py, pz, r, c], i) => (
-        <mesh key={i} position={[px, py, pz] as Vec} castShadow>
-          <icosahedronGeometry args={[r as number, 1]} />
-          <meshStandardMaterial color={c as string} flatShading roughness={0.95} />
-        </mesh>
-      ))}
-    </group>
+    <mesh
+      position={[x, 0, z]}
+      scale={[w / 1.4, h / 0.9, d]}
+      geometry={baleGeometry()}
+      material={baleMaterial}
+      castShadow
+      receiveShadow
+    />
   );
 }

@@ -1,0 +1,130 @@
+import { useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import {
+  Color,
+  CustomBlending,
+  DstColorFactor,
+  Vector2,
+  ZeroFactor,
+  type BufferGeometry,
+  type DirectionalLight,
+  type HemisphereLight,
+  type Mesh,
+  type ShaderMaterial,
+} from 'three';
+import type { SimView } from '../ui/sim-client';
+import { useCalm, useQuality } from './motion';
+
+const DAY = { key: '#ffe9c4', sky: '#bfe0ff' };
+const RUSH = { key: '#ffd593', sky: '#f3dcc4' };
+
+/**
+ * Dusk on the ground during a Pop Rush, seen from above: the floor steps back, while
+ * vehicles, balloons and the light trails stand on it at full strength.
+ */
+export function RushDusk({ sim, width, depth }: { sim: SimView; width: number; depth: number }) {
+  const ref = useRef<Mesh<BufferGeometry, ShaderMaterial>>(null);
+  const uniforms = useMemo(
+    () => ({ extent: { value: new Vector2() }, strength: { value: 0 } }),
+    [],
+  );
+  uniforms.extent.value.set(width / 2, depth / 2);
+  useFrame((_, delta) => {
+    if (!ref.current) return;
+    const goal = sim.rhythm.active(sim.tick) ? 1 : 0,
+      now = ref.current.material.uniforms.strength;
+    now.value += (goal - now.value) * (1 - Math.exp(-Math.min(delta, 0.1) * 5));
+    ref.current.visible = now.value > 0.01;
+  });
+  const reach = 40;
+  return (
+    <mesh
+      ref={ref}
+      position={[width / 2, 0.058, depth / 2]}
+      rotation={[-Math.PI / 2, 0, 0]}
+      renderOrder={0.5}
+      visible={false}
+      raycast={() => null}
+    >
+      <planeGeometry args={[width + reach * 2, depth + reach * 2]} />
+      <shaderMaterial
+        transparent
+        depthWrite={false}
+        toneMapped={false}
+        // Multiplied, so that the painting of the floor keeps its contrast.
+        blending={CustomBlending}
+        blendSrc={DstColorFactor}
+        blendDst={ZeroFactor}
+        uniforms={uniforms}
+        vertexShader={`varying vec2 at; void main() { at = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`}
+        fragmentShader={`uniform vec2 extent; uniform float strength; varying vec2 at;
+          void main() {
+            float d = length(max(abs(at) - extent, 0.0));
+            vec3 tint = mix(vec3(0.74, 0.7, 0.83), vec3(0.83, 0.83, 0.9), smoothstep(0.0, 5.0, d));
+            float a = smoothstep(${reach}.0, 8.0, d) * strength;
+            gl_FragColor = vec4(mix(vec3(1.0), tint, a), 1.0);
+          }`}
+      />
+    </mesh>
+  );
+}
+
+/** Warm sun, cool sky. Pop Rush pushes the whole arena toward gold. */
+export function Lighting({
+  sim,
+  width,
+  depth,
+}: {
+  sim: SimView | null;
+  width: number;
+  depth: number;
+}) {
+  const key = useRef<DirectionalLight>(null),
+    fill = useRef<HemisphereLight>(null);
+  const warmth = useRef(0);
+  const calm = useCalm();
+  const quality = useQuality();
+  const colors = useMemo(
+    () => ({
+      key: [new Color(DAY.key), new Color(RUSH.key)],
+      sky: [new Color(DAY.sky), new Color(RUSH.sky)],
+    }),
+    [],
+  );
+  useFrame((_, delta) => {
+    if (!key.current || !fill.current) return;
+    const goal = sim?.rhythm.active(sim.tick) ? 1 : 0;
+    warmth.current += (goal - warmth.current) * (1 - Math.exp(-Math.min(delta, 0.1) * 6));
+    const t = warmth.current;
+    key.current.color.lerpColors(colors.key[0], colors.key[1], t);
+    key.current.intensity = 3.5 + t * (calm ? 0.15 : 0.35);
+    fill.current.color.lerpColors(colors.sky[0], colors.sky[1], t);
+  });
+  // Shadow texels are spent on the arena and the trees right beside it.
+  const reach = Math.hypot(width, depth) / 2 + 3;
+  return (
+    <>
+      <ambientLight intensity={0.42} color="#cdd6ff" />
+      <hemisphereLight ref={fill} args={[DAY.sky, '#5b6a48', 0.95]} />
+      <directionalLight
+        key={reach}
+        ref={key}
+        position={[-19, 30, 15]}
+        intensity={3.5}
+        color={DAY.key}
+        castShadow={quality === 'high'}
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-left={-reach}
+        shadow-camera-right={reach}
+        shadow-camera-top={reach}
+        shadow-camera-bottom={-reach}
+        shadow-camera-near={-40}
+        shadow-camera-far={110}
+        shadow-normalBias={0.04}
+        shadow-bias={-0.0002}
+        shadow-radius={2}
+      />
+      <directionalLight position={[22, 14, -20]} intensity={0.55} color="#9fd0ff" />
+    </>
+  );
+}

@@ -1,0 +1,479 @@
+/* Owned by the drive screens. */
+@layer screens {
+  .drive-shade {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+      linear-gradient(#0d142840, transparent 16%, transparent 76%, #0d142866),
+      radial-gradient(ellipse at 50% 48%, transparent 52%, #0d142859);
+  }
+  /* Only what is a button takes clicks, so that a click beside one always reaches the tool. */
+  .drive .plate:not(button, .drive-plate) {
+    pointer-events: none;
+  }
+
+  .drive-late {
+    color: var(--warn);
+  }
+  .drive-last {
+    color: var(--bad);
+  }
+  .drive-pace {
+    margin-left: 0.5rem;
+    font-size: 1.25rem;
+    color: var(--info);
+  }
+  .drive-chain {
+    width: 11.5rem;
+    padding-left: 1.125rem;
+    border-left: 0.125rem solid var(--edge);
+    box-shadow: inset 0.0625rem 0 0 #ffffff1c;
+  }
+  .drive-chain > b {
+    display: block;
+    margin-bottom: 0.25rem;
+    font-size: 1.75rem;
+    color: var(--go);
+  }
+  .drive-chain .label {
+    display: block;
+    margin-top: 0.25rem;
+  }
+  .drive-patience {
+    position: relative;
+    display: block;
+    height: 0.1875rem;
+    margin-top: 0.3125rem;
+    overflow: hidden;
+    border-radius: 1rem;
+    background: var(--edge);
+  }
+  .drive-patience::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--cream);
+    transform-origin: 0 50%;
+    transform: scaleX(var(--left));
+    transition: transform 100ms linear;
+  }
+
+  .drive-compass {
+    position: absolute;
+    left: 50%;
+    top: 7.375rem;
+    width: 20rem;
+    height: 1.875rem;
+    margin-left: -10rem;
+    overflow: hidden;
+    background: #0e1630e0;
+    font: 600 var(--t-body) / 1.875rem var(--body);
+    color: var(--fog);
+  }
+  .drive-compass span {
+    position: absolute;
+    left: calc(50% - 2rem);
+    width: 4rem;
+    text-align: center;
+    transition: transform 100ms linear;
+  }
+  .drive-compass .display {
+    font: 400 1.125rem/1.875rem var(--display);
+    color: var(--cream);
+  }
+  .drive-compass::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 0;
+    border: 0.25rem solid transparent;
+    border-top-color: var(--go);
+    translate: -50% 0;
+  }
+  .drive-capture {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 9.75rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: fit-content;
+    margin: 0 auto;
+    padding: 0.5rem 1.125rem 0.75rem;
+    white-space: nowrap;
+  }
+  .drive-capture > b {
+    font-weight: 600;
+  }
+
+  .drive-radar {
+    position: absolute;
+    right: var(--gap);
+    top: 5.75rem;
+    padding: 0.625rem 0.625rem 0.8125rem;
+  }
+  .drive-map {
+    position: relative;
+    width: 14rem;
+    aspect-ratio: var(--ratio);
+    box-shadow:
+      inset 0 0 0 0.125rem var(--ink-600),
+      0 0.0625rem 0 #ffffff1c;
+  }
+  .drive-map svg {
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+  }
+  .drive-map rect {
+    fill: #56617f;
+  }
+  .drive-map .drive-map-hay {
+    fill: #8f7638;
+  }
+  .drive-map .drive-map-fleet {
+    fill: var(--info);
+    stroke: var(--edge);
+  }
+  .drive-map-range {
+    fill: #fff6e20d;
+    stroke: var(--cream);
+    stroke-width: 1.4;
+    stroke-dasharray: 4 3;
+    opacity: 0.75;
+  }
+  .drive-map-armor {
+    fill: none;
+    stroke: var(--steel);
+    stroke-width: 1.8;
+  }
+  .drive-map-you {
+    fill: var(--go);
+    stroke: var(--edge);
+    stroke-width: 1.8;
+    stroke-linejoin: round;
+  }
+  .drive-map-north {
+    position: absolute;
+    left: 50%;
+    top: -0.375rem;
+    padding: 0 0.3125rem;
+    border-radius: 0.25rem;
+    translate: -50% 0;
+    background: #0e1630;
+    font: 700 max(13px, 0.8125rem) / 1.1 var(--body);
+  }
+  .drive-map-count {
+    position: absolute;
+    translate: calc(var(--r) + 0.125rem) -50%;
+    font: 700 max(13px, 0.8125rem) / 1 var(--body);
+    -webkit-text-stroke: 0.1875rem var(--edge);
+    paint-order: stroke fill;
+  }
+  .drive-map-count[data-flip] {
+    translate: calc(-100% - var(--r) - 0.125rem) -50%;
+  }
+  .drive-legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.125rem 0.625rem;
+    max-width: 14rem;
+    margin-top: 0.5rem;
+    color: var(--cream);
+    white-space: nowrap;
+  }
+  .drive-legend li {
+    display: flex;
+    align-items: center;
+    gap: 0.3125rem;
+  }
+  .drive-legend i {
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 50%;
+    background: var(--cream);
+  }
+  .drive-legend .is-ring {
+    background: none;
+    box-shadow: inset 0 0 0 0.125rem var(--cream);
+  }
+  .drive-legend .is-armor {
+    background: var(--cream);
+    box-shadow:
+      0 0 0 0.0625rem var(--ink-950),
+      0 0 0 0.1875rem var(--steel);
+    scale: 0.8;
+  }
+  .drive-legend .is-fleet {
+    border-radius: 0.1875rem;
+    background: var(--info);
+  }
+
+  /* The mark sits where the simulation aims: RETICLE in cockpit-kit.ts. */
+  .drive-aim {
+    position: absolute;
+    left: 50%;
+    top: 47%;
+    pointer-events: none;
+  }
+  .drive-reticle {
+    position: absolute;
+    left: -2.375rem;
+    top: -2.375rem;
+    width: 4.75rem;
+    height: 4.75rem;
+    border-radius: 50%;
+    color: var(--cream);
+    box-shadow:
+      inset 0 0 0 0.25rem currentColor,
+      0 0 0 0.125rem #0a102299,
+      inset 0 0 0 0.375rem #0a102266;
+    transition: transform 120ms ease-out;
+  }
+  .drive-dot {
+    position: absolute;
+    inset: calc(50% - 0.25rem);
+    border-radius: 50%;
+    background: var(--go);
+    box-shadow: 0 0 0 0.125rem var(--edge);
+  }
+  .is-ready > .drive-reticle {
+    color: var(--good);
+    transform: scale(0.94);
+  }
+  .is-warn > .drive-reticle {
+    color: var(--warn);
+  }
+  .is-ready .drive-dot,
+  .is-warn .drive-dot {
+    background: currentColor;
+  }
+  .drive-hit {
+    position: absolute;
+    inset: -0.375rem;
+    border-radius: 50%;
+    background: repeating-conic-gradient(from 40deg, #fff 0 10deg, #0000 10deg 90deg);
+    mask: radial-gradient(circle, #0000 58%, #000 59%);
+    animation: drive-hit 260ms ease-out both;
+  }
+  .drive-plus {
+    position: absolute;
+    left: calc(100% + 0.5rem);
+    top: 0.25rem;
+    font-size: 1.75rem;
+    color: var(--go);
+    -webkit-text-stroke: 0.25rem var(--edge);
+    paint-order: stroke fill;
+    animation: drive-plus 360ms ease-out both;
+  }
+  @keyframes drive-plus {
+    from {
+      opacity: 0;
+      transform: translateY(1rem) scale(0.7);
+    }
+    40% {
+      opacity: 1;
+      transform: scale(1.12);
+    }
+  }
+  @keyframes drive-hit {
+    from {
+      opacity: 1;
+      transform: scale(0.8);
+    }
+    to {
+      opacity: 0;
+      transform: scale(1.35);
+    }
+  }
+  .drive-do {
+    position: absolute;
+    top: 3.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.4375rem;
+    padding: 0.3125rem 0.75rem 0.375rem;
+    border-radius: 999px;
+    translate: -50% 0;
+    background: #0a1022d9;
+    box-shadow: inset 0 0 0 0.125rem var(--line, #c0cae680);
+    font: 700 var(--t-body) / 1.3 var(--body);
+    white-space: nowrap;
+  }
+  .is-ready > .drive-do {
+    --line: var(--good);
+    color: #c9ffe3;
+  }
+  .is-warn > .drive-do {
+    --line: var(--warn);
+    color: #ffdcbf;
+  }
+
+  .drive-target {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 9rem;
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    width: fit-content;
+    margin: 0 auto;
+    padding: 0.3125rem 1rem 0.5rem;
+    border-radius: 0.75rem;
+    white-space: nowrap;
+  }
+  .drive-target b {
+    font-weight: 600;
+  }
+  .drive-plate {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 1.25rem;
+    width: min(38.25rem, 68vh);
+    margin: 0 auto;
+    padding: 0.6875rem 0.875rem 1rem;
+    white-space: nowrap;
+  }
+  .drive-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .drive-row h2 {
+    font-size: 1.25rem;
+  }
+  .drive-gear {
+    flex: none;
+    min-width: 1.75rem;
+    padding: 0.1875rem 0.375rem;
+    font-size: 1.125rem;
+    text-align: center;
+  }
+  .drive-gear.is-reverse {
+    color: var(--warn);
+  }
+  .drive-gear.is-braking {
+    color: var(--bad);
+  }
+  .drive-tool {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-weight: 600;
+    color: var(--fog);
+  }
+  .drive-tool.is-live {
+    color: var(--good);
+  }
+  .drive-reach,
+  .drive-reach > span {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+  .drive-reach {
+    gap: 0.625rem;
+    margin-left: auto;
+  }
+  .drive-reach .icon {
+    width: 1em;
+    height: 1em;
+  }
+  .drive-pops b {
+    font-size: 1.125rem;
+    color: var(--cream);
+  }
+  .drive-keys {
+    gap: 0.625rem;
+    margin-top: 0.6875rem;
+  }
+  .drive-keys .key-label {
+    display: flex;
+    align-items: center;
+    gap: 0.4375rem;
+  }
+  .drive-keys .is-running {
+    color: var(--good);
+  }
+  .is-tight .drive-row {
+    gap: 0.5rem;
+  }
+  .is-tight .key {
+    padding-inline: 0.5rem;
+  }
+  /* The label and the key say enough. */
+  .is-tight .key:enabled > .icon,
+  .is-tight .drive-extra {
+    display: none;
+  }
+  .is-tight .drive-tool > span {
+    display: block;
+  }
+  .is-tight .drive-tool > span::first-letter {
+    text-transform: uppercase;
+  }
+
+  .drive-recharge {
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    margin: -0.25rem 0;
+    border-radius: 50%;
+    background: conic-gradient(var(--info) calc(var(--full) * 360deg), var(--edge) 0);
+  }
+  .drive-recharge span {
+    display: grid;
+    place-items: center;
+    width: 1.375rem;
+    height: 1.375rem;
+    border-radius: 50%;
+    background: var(--ink-800);
+    color: var(--cream);
+    font: 700 max(13px, 0.8125rem) / 1 var(--body);
+  }
+
+  .drive-guide {
+    position: absolute;
+    right: var(--gap);
+    bottom: 1.5rem;
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: center;
+    gap: 0.25rem 0.625rem;
+    padding: 0.5rem 0.75rem 0.75rem;
+    font: 600 var(--t-small) / 1.2 var(--body);
+  }
+  .drive-guide > div {
+    display: contents;
+  }
+  .drive-guide dt {
+    justify-self: end;
+  }
+  .drive-guide dd {
+    margin: 0;
+  }
+  .drive-first {
+    left: 0;
+    bottom: 0;
+  }
+  @media (max-aspect-ratio: 33/20) {
+    /* Above the plate in the middle, which comes this far left. */
+    .drive-first {
+      bottom: 9.25rem;
+    }
+  }
+  .drive-first .hint-plate {
+    width: 16.5rem;
+  }
+  /* It speaks of the seat itself, so there is nothing to point at. */
+  .drive-first .hint-plate::after {
+    display: none;
+  }
+}

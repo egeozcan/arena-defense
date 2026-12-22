@@ -1,35 +1,68 @@
-import { memo, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { OrbitControls, Sky } from '@react-three/drei';
-import { Color, Group, InstancedMesh, Mesh, Object3D, OrthographicCamera, Vector3 } from 'three';
+import { OrbitControls } from '@react-three/drei';
+import { Group, Object3D, OrthographicCamera, Plane, Vector2, Vector3 } from 'three';
 import type { OrbitControls as OrbitControlsType } from 'three-stdlib';
-import {
-  BALLOONS,
-  LAYER_COLORS,
-  arenaFor,
-  canPlace,
-  footprint,
-  waveTypes,
-  VEHICLES,
-  type Run,
-  type OwnedVehicle,
-  type VehicleKind,
-} from '../sim/data';
+import { arenaFor, footprint, type Run, type VehicleKind } from '../sim/data';
 import { angleDifference } from '../sim/vehicle-motion';
 import type { Bale } from '../sim/engine';
 import { vehicleStats } from '../sim/capabilities';
 import type { SimView } from '../ui/sim-client';
-import { Box, Hay, Tree, VehicleModel } from './models';
-import { Scenery } from './Scenery';
-import { ArenaDetails } from './ArenaDetails';
-import { StaticBatch } from './StaticBatch';
+import { Box, Hay, VehicleModel } from './models';
+import { OverviewVehicle } from './OverviewVehicle';
+import { markOf } from './crowd';
+import { Countryside, Hills } from './Countryside';
+import { SkyDome } from './SkyDome';
+import { cornerAt } from './corner';
+import { HeldVehicle } from './HeldVehicle';
+import { CinematicStage, type Cinematic } from './finale-stage';
+import { ArenaTerrain } from './ArenaTerrain';
 import { SurfacePatches } from './SurfacePatches';
 import { CombatEffects } from './CombatEffects';
 import { Projectiles } from './Projectiles';
 import { ImpactWords } from './ImpactWords';
 import { DriverCamera } from './DriverCamera';
-import type { DriverInput } from '../sim/vehicle-pilot';
+import { Cockpit } from './Cockpit';
+import { CockpitEffects, withoutDriver } from './CockpitEffects';
+import { CockpitScenery } from './CockpitScenery';
+import { DriverRig } from './driver-rig';
+import { CabView } from './cab-view';
+import { BalloonInstances, GatePreview } from './Balloons';
+import { Lighting, RushDusk } from './Lighting';
+import { CalmContext, QualityContext, useCalm, type Quality } from './motion';
+import { ContactShadows } from './ContactShadows';
+import { ArrivalFx, Dropped } from './ArrivalFx';
+import { Arrivals } from './arrival';
+import { ScreenPoints } from './screen-point';
+import {
+  Action,
+  AHEAD,
+  ELEVATION,
+  findAction,
+  FollowCamera,
+  type ClearZone,
+  type Stage,
+} from './follow-camera';
+import { VehicleScales, type Held } from './vehicle-scale';
+import { FleetOutline, VehicleOutlines } from './VehicleOutlines';
+import { FleetTags } from './FleetTags';
+import { AimFx, gustWay, noAim } from './AimFx';
+import { canSwitchDriverSide, driverSide, type DriverInput } from '../sim/vehicle-pilot';
+/** Screen edges covered by interface, in CSS pixels. The arena is framed in what is left. */
+export interface SafeArea {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  /** The panels themselves, for a camera that lets the arena run on between them. */
+  zones?: ClearZone[];
+}
 interface Props {
+  safeArea?: SafeArea;
+  /** Films the title or the victory on a set of its own. `true` means the title. */
+  cinematic?: boolean | Cinematic;
+  /** The vehicle in front in the victory picture. */
+  heroId?: number;
   run: Run;
   sim: SimView | null;
   phase: string;
@@ -41,7 +74,7 @@ interface Props {
   zoom: number;
   onPlace: (x: number, z: number) => void;
   onVehicle: (id: number) => void;
-  onVehicleHover: (kind: VehicleKind | null, x?: number, y?: number) => void;
+  onVehicleHover: (id: number | null) => void;
   onPoint: (x: number, z: number) => void;
   onGust: (dx: number, dz: number) => void;
   armed: string | null;
@@ -49,257 +82,21 @@ interface Props {
   driverId: number | null;
   driverInput: { current: DriverInput };
   driverFocus: { current: boolean };
+  /** Vehicle whose targets stand out while the others dim. Defaults to `selected` in a round. */
+  highlightVehicle?: number | null;
+  /** Fewer, steadier effects, as with the system's reduced motion setting. */
+  calm?: boolean;
+  /** Camera shake on pops. On unless told otherwise; calm turns it off too. */
+  shake?: boolean;
+  /** Lets the overview lean toward the fight in a round, until the player pans or zooms. */
+  follow?: boolean;
+  /** Low: no real-time shadows, fewer particles and props, one pixel per CSS pixel. */
+  quality?: Quality;
+  /** Stops rendering while something else covers the whole arena. */
+  frozen?: boolean;
 }
-const Terrain = memo(function Terrain({ run, grid }: { run: Run; grid: boolean }) {
-  const a = useMemo(
-    () => arenaFor(run.arena, run.round, run.seed),
-    [run.arena, run.round, run.seed],
-  );
-  const barn = a.kind === 'barn';
-  return (
-    <group>
-      <Box
-        position={[a.width / 2, -0.48, a.depth / 2]}
-        size={[a.width + 0.6, 0.9, a.depth + 0.6]}
-        color={barn ? '#aa8763' : '#a2a38a'}
-      />
-      <Box
-        position={[a.width / 2, -0.045, a.depth / 2]}
-        size={[a.width, 0.07, a.depth]}
-        color={barn ? '#d6ac73' : '#b9b2a0'}
-        surface={barn ? 'soil' : 'concrete'}
-      />
-      {barn ? (
-        <>
-          <Box
-            position={[a.width * 0.455, 0.003, 2.5]}
-            size={[a.width * 0.23, 0.016, 3]}
-            color="#a09274"
-          />
-          <Box
-            position={[a.width / 2, 0.003, a.depth - 3]}
-            size={[a.width - 2, 0.018, 4]}
-            color="#cab278"
-          />
-          {Array.from({ length: Math.floor(a.width / 1.3) }, (_, i) => (
-            <Box
-              key={i}
-              position={[i * 1.3 + 1, 0.012, a.depth - 3]}
-              size={[0.3, 0.018, 3]}
-              color={i % 2 ? '#c9b47e' : '#d0bb83'}
-            />
-          ))}
-        </>
-      ) : (
-        <>
-          <Box
-            position={[a.width / 2, 0.005, a.depth * 0.79]}
-            size={[a.width * 0.24, 0.018, a.depth * 0.42]}
-            color="#9d9b80"
-          />
-          <Box position={[a.width / 2, 0.005, 4]} size={[a.width - 2, 0.02, 7]} color="#d3d1ba" />
-          {Array.from({ length: Math.floor(a.width / 6) }, (_, i) => (i + 1) * 6).map((x) => (
-            <Box key={x} position={[x, 0.02, 4]} size={[0.06, 0.025, 7]} color="#b6b9a5" />
-          ))}
-        </>
-      )}
-      <SurfacePatches patches={a.surfaces ?? []} />
-      {grid && (
-        <group>
-          {Array.from({ length: a.width + 1 }, (_, i) => (
-            <Box
-              key={`x${i}`}
-              position={[i, 0.03, a.depth / 2]}
-              size={[0.022, 0.013, a.depth]}
-              color="#b3a381"
-            />
-          ))}
-          {Array.from({ length: a.depth + 1 }, (_, i) => (
-            <Box
-              key={`z${i}`}
-              position={[a.width / 2, 0.03, i]}
-              size={[a.width, 0.013, 0.022]}
-              color="#b3a381"
-            />
-          ))}
-        </group>
-      )}
-      {a.obstacles
-        .filter((o) => !o.loose)
-        .map((o, i) => (
-          <group key={i}>
-            {o.kind === 'hay' ? (
-              <>
-                <Hay x={o.x} z={o.z} w={o.w} d={o.d} h={o.h * 0.5} />
-                <group position={[0.2, o.h * 0.5, 0]}>
-                  <Hay x={o.x} z={o.z} w={o.w * 0.8} d={o.d * 0.9} h={o.h * 0.5} />
-                </group>
-              </>
-            ) : o.kind === 'stall' ? (
-              <>
-                <Box
-                  position={[o.x, 0.55, o.z]}
-                  size={[o.w, 0.2, o.d]}
-                  color="#aa7744"
-                  surface="wood"
-                />
-                {[-o.w / 2, o.w / 2].map((x) => (
-                  <Box
-                    key={x}
-                    position={[o.x + x, 1.3, o.z]}
-                    size={[0.2, 2.6, o.d]}
-                    color="#976334"
-                    surface="wood"
-                  />
-                ))}
-                <Box
-                  position={[o.x, 2.6, o.z]}
-                  size={[o.w, 0.2, o.d]}
-                  color="#c8934a"
-                  surface="wood"
-                />
-              </>
-            ) : (
-              <>
-                <Box
-                  position={[o.x, o.h / 2, o.z]}
-                  size={[o.w, o.h, o.d]}
-                  color={o.kind === 'platform' ? '#8f998f' : '#b4b0a0'}
-                />
-                {Array.from({ length: 3 }, (_, j) => (
-                  <Box
-                    key={j}
-                    position={[o.x, o.h + 0.1 + j * 0.2, o.z]}
-                    size={[o.w * 0.9, 0.16, o.d * 0.5]}
-                    color="#aa8561"
-                  />
-                ))}
-              </>
-            )}
-          </group>
-        ))}
-      {barn ? (
-        <>
-          <Box
-            position={[a.width / 2, 1.25, -0.35]}
-            size={[a.width, 2.5, 0.45]}
-            color="#bd3c2b"
-            surface="wood"
-          />
-          {Array.from({ length: a.width + 1 }, (_, i) => (
-            <Box key={i} position={[i, 1.2, -0.105]} size={[0.045, 2.4, 0.02]} color="#9e3027" />
-          ))}
-          <Box
-            position={[a.width / 2, 2.6, -0.35]}
-            size={[a.width + 0.5, 0.16, 0.65]}
-            color="#e5d2a5"
-          />
-          {[0, a.width].map((x) => (
-            <group key={x}>
-              <Box position={[x, 1.1, 3]} size={[0.4, 2.2, 6]} color="#bd3c2b" surface="wood" />
-              <Box
-                position={[x, 1.1, a.depth - 3]}
-                size={[0.4, 2.2, 6]}
-                color="#bd3c2b"
-                surface="wood"
-              />
-              {[0.5, 5.5, a.depth - 5.5, a.depth - 0.5].map((z) => (
-                <Box key={z} position={[x, 1.7, z]} size={[0.45, 3.4, 0.45]} color="#ecdbb4" />
-              ))}
-              <Box
-                position={[x, 3.5, a.depth / 2]}
-                size={[0.32, 0.22, a.depth + 0.8]}
-                color="#976334"
-                surface="wood"
-              />
-            </group>
-          ))}
-          {[4, a.width / 2, a.width - 4].map((x) => (
-            <group key={x}>
-              <Box
-                position={[x, 2.9, -0.4]}
-                size={[0.35, 5.8, 0.35]}
-                color="#976334"
-                surface="wood"
-              />
-              <Box position={[x, 5.8, 1.3]} size={[0.3, 0.3, 3.4]} color="#976334" surface="wood" />
-            </group>
-          ))}
-          <group position={[-3, 0, -1]}>
-            <mesh position={[0, 2.1, 0]} castShadow>
-              <cylinderGeometry args={[1.2, 1.2, 4.2, 16]} />
-              <meshStandardMaterial color="#a7b6aa" flatShading />
-            </mesh>
-            <mesh position={[0, 4.75, 0]} castShadow>
-              <coneGeometry args={[1.3, 1.3, 16]} />
-              <meshStandardMaterial color="#738d7f" flatShading />
-            </mesh>
-            {[1, 2.7].map((y) => (
-              <mesh key={y} position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]}>
-                <torusGeometry args={[1.205, 0.035, 4, 16]} />
-                <meshStandardMaterial color="#748d7f" />
-              </mesh>
-            ))}
-          </group>
-          <Hay x={a.width + 2} z={a.depth - 2} />
-          <Hay x={a.width + 3.5} z={a.depth - 2} />
-        </>
-      ) : (
-        <>
-          {[0, a.width].map((x) => (
-            <group key={x}>
-              {Array.from({ length: Math.ceil(a.depth / 4) }, (_, i) => 1 + i * 4).map((z) => (
-                <Box key={z} position={[x, 1, z]} size={[0.12, 2, 0.12]} color="#798f85" />
-              ))}
-              <Box position={[x, 1, a.depth / 2]} size={[0.04, 0.04, a.depth]} color="#7e9488" />
-            </group>
-          ))}
-          <Box position={[a.width / 2, 0.8, -0.3]} size={[a.width, 1.6, 0.3]} color="#8b9e90" />
-          {[a.width * 0.3, a.width * 0.7].map((x) => (
-            <group key={x} position={[x, 0, -2]}>
-              <Box position={[0, 0.4, 0]} size={[3, 0.8, 0.2]} color="#f0be62" />
-              {[-1, 1].map((xx) => (
-                <Box key={xx} position={[xx, 0.8, 0]} size={[0.16, 1.6, 0.16]} color="#f2d199" />
-              ))}
-              {[-1, -0.5, 0, 0.5, 1].map((xx) => (
-                <Box
-                  key={xx}
-                  position={[xx, 0.45, -0.12]}
-                  size={[0.2, 0.7, 0.025]}
-                  rotation={[0, 0, -0.4]}
-                  color="#3f4b41"
-                />
-              ))}
-            </group>
-          ))}
-        </>
-      )}
-      <Box
-        position={[a.width / 2, -0.95, a.depth / 2]}
-        size={[a.width + 24, 0.1, a.depth + 24]}
-        color="#6aa259"
-        surface="grass"
-      />
-      {[
-        [-5, 5],
-        [a.width + 5, 3],
-        [-4, a.depth + 3],
-        [a.width + 5, a.depth + 4],
-        [a.width - 3, -5],
-      ].map(([x, z], i) => (
-        <Tree key={i} x={x} z={z} scale={i % 2 ? 1 : 1.25} />
-      ))}
-      {Array.from({ length: Math.floor(a.width / 2.4) }, (_, i) => (
-        <group key={i} position={[3 + i * 2.4, -0.8, a.depth + 4]}>
-          <Box position={[0, 0.7, 0]} size={[0.15, 1.5, 0.15]} color="#a9794c" surface="wood" />
-          <Box position={[1.2, 1, 0]} size={[2.5, 0.13, 0.12]} color="#dfb574" surface="wood" />
-          <Box position={[1.2, 0.5, 0]} size={[2.5, 0.13, 0.12]} color="#dfb574" surface="wood" />
-        </group>
-      ))}
-      <Box position={[a.width + 2, 0.05, 6]} size={[1, 0.1, 2]} color="#8ca28c" />
-    </group>
-  );
-});
+/** Metres above the floor that always stay in the free part of the screen. */
+const AIR = 3.5;
 function CameraRig({
   rotation,
   zoom,
@@ -307,7 +104,15 @@ function CameraRig({
   depth,
   sim,
   driving,
+  safeArea,
+  shaking,
+  follow,
+  round,
 }: {
+  safeArea?: SafeArea;
+  shaking: boolean;
+  follow: boolean;
+  round: boolean;
   rotation: number;
   zoom: number;
   width: number;
@@ -323,43 +128,116 @@ function CameraRig({
     shake = useRef(0),
     previousSim = useRef(sim),
     time = useRef(0);
-  const target = useMemo(() => new Vector3(), []);
-  const reduceMotion = useMemo(
-    () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-    [],
-  );
+  const offset = useRef({ x: 0, y: 0 });
+  const settled = useRef(false);
+  const turn = useRef(rotation),
+    framed = useRef(0);
+  const focus = useMemo(() => new Vector3(), []);
+  const reduceMotion = useCalm();
+  const lean = useMemo(() => new FollowCamera(), []);
+  const watch = useRef({ since: 0, zoom, x: 0, z: 0 });
+  const action = useMemo(() => new Action(), []),
+    soon = useMemo(() => new Action(), []);
+  const following = follow && round && !reduceMotion && sim !== null;
   useFrame(({ camera, size }, delta) => {
     if (driving) return;
     time.current += delta;
+    // Glide between framings at any frame rate, but open on the final one.
+    const glide = settled.current ? 1 - Math.exp(-Math.min(delta, 0.1) * 6) : 1;
     if (sim !== previousSim.current) {
       previousSim.current = sim;
       seenPops.current = sim?.pops ?? 0;
       shake.current = 0;
     }
     if (sim && sim.pops > seenPops.current) {
-      shake.current = reduceMotion
-        ? 0
-        : Math.min(0.38, 0.1 + (sim.pops - seenPops.current) * 0.035);
+      shake.current =
+        reduceMotion || !shaking ? 0 : Math.min(0.38, 0.1 + (sim.pops - seenPops.current) * 0.035);
       seenPops.current = sim.pops;
     }
     shake.current = Math.max(0, shake.current - delta * 1.5);
     if (controls.current) {
       const angle = Math.PI / 4 + (rotation * Math.PI) / 2;
-      target.set(Math.sin(angle) * 35, 30, Math.cos(angle) * 35).add(controls.current.target);
-      camera.position.lerp(target, 0.08);
+      const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+      // Only a turn of the view glides here, the short way round. The camera itself keeps up
+      // with its focus: being late behind it would make the picture sway.
+      const quarters = rotation - turn.current;
+      turn.current += (quarters - 4 * Math.round(quarters / 4)) * glide;
+      const facing = Math.PI / 4 + (turn.current * Math.PI) / 2;
+      const [s, k] = [Math.sin(facing), Math.cos(facing)];
+      // The lean toward the fight is added to the player's own pan.
+      const [aside, up] = [lean.right.value, lean.up.value];
+      const lie = Math.sin(ELEVATION) * up;
+      focus
+        .set(k * aside - s * lie, Math.cos(ELEVATION) * up, -s * aside - k * lie)
+        .add(controls.current.target);
+      camera.position.set(s * 35, 30, k * 35).add(focus);
       camera.position.x += Math.sin(time.current * 83) * shake.current;
       camera.position.z += Math.cos(time.current * 71) * shake.current;
-      camera.lookAt(controls.current.target);
+      camera.lookAt(focus);
       const c = camera as OrthographicCamera;
       const across = Math.abs(Math.cos(angle)) * width + Math.abs(Math.sin(angle)) * depth;
       const along = Math.abs(Math.sin(angle)) * width + Math.abs(Math.cos(angle)) * depth;
+      const { left, right, top, bottom } = safeArea ?? { left: 60, right: 60, top: 72, bottom: 72 };
+      // The floor from tip to tip, plus the air above it that walls and balloons take up.
+      const air = AIR * Math.cos(ELEVATION);
+      const tall = along * Math.sin(ELEVATION) + air;
       const base = Math.min(
-        Math.max(250, size.width - (size.width < 760 ? 35 : 120)) / (across + 8),
-        Math.max(260, size.height - 145) / (along * Math.sin(Math.atan2(30, 35)) + 7),
+        Math.max(250, size.width - left - right) / across,
+        Math.max(240, size.height - top - bottom) / tall,
       );
       const rushZoom = !reduceMotion && sim?.rhythm.active(sim.tick) ? 1.035 : 1;
-      c.zoom += (zoom * base * rushZoom - c.zoom) * 0.1;
+      const seen = watch.current,
+        pan = controls.current.target;
+      const moved = Math.hypot(pan.x - seen.x, pan.z - seen.z) > 0.01 || zoom !== seen.zoom;
+      seen.x = pan.x;
+      seen.z = pan.z;
+      seen.zoom = zoom;
+      if (!following) lean.release();
+      else if (moved) lean.hold();
+      else if ((seen.since += delta) > 0.2) {
+        const stage: Stage = {
+          width: size.width,
+          height: size.height,
+          x: (size.width + left - right) / 2,
+          y: (size.height + top - bottom) / 2,
+          scale: zoom * base * rushZoom,
+          sink: air / 2,
+          right: pan.x * cos - pan.z * sin,
+          up: -(pan.x * sin + pan.z * cos) * Math.sin(ELEVATION),
+          arenaWidth: across / 2,
+          arenaHeight: tall / 2,
+          zones: safeArea?.zones ?? [
+            { edge: 'top', align: 'left', width: left, depth: Infinity },
+            { edge: 'top', align: 'right', width: right, depth: Infinity },
+            { edge: 'top', align: 'center', width: size.width, depth: top },
+            { edge: 'bottom', align: 'center', width: size.width, depth: bottom },
+          ],
+        };
+        const busy = findAction(sim, angle, action);
+        if (busy) findAction(sim, angle, soon, AHEAD);
+        lean.look(busy ? action : null, stage, seen.since, busy ? soon : null);
+        seen.since = 0;
+      }
+      lean.step(Math.min(delta, 0.1));
+      // Slide the picture, not the world: panning and raycasts keep working.
+      const shiftX = (right - left) / 2,
+        shiftY = (bottom - top) / 2 - (c.zoom * air) / 2;
+      offset.current.x += (shiftX - offset.current.x) * glide;
+      offset.current.y += (shiftY - offset.current.y) * glide;
+      c.setViewOffset(
+        size.width,
+        size.height,
+        offset.current.x,
+        offset.current.y,
+        size.width,
+        size.height,
+      );
+      framed.current += (zoom * base * rushZoom - framed.current) * glide;
+      c.zoom = framed.current * lean.zoom.value;
+      settled.current = true;
       c.updateProjectionMatrix();
+      // Whatever is placed on the screen this frame needs this frame's camera.
+      c.updateMatrixWorld();
     }
   });
   return (
@@ -375,204 +253,107 @@ function CameraRig({
     />
   );
 }
-function BalloonInstances({
-  sim,
-  interpolation,
-}: {
-  sim: SimView;
-  interpolation: { current: number };
-}) {
-  const balls = useRef<InstancedMesh>(null),
-    knots = useRef<InstancedMesh>(null),
-    strings = useRef<InstancedMesh>(null),
-    halo = useRef<InstancedMesh>(null),
-    shine = useRef<InstancedMesh>(null),
-    armor = useRef<InstancedMesh>(null),
-    cargo = useRef<InstancedMesh>(null),
-    wings = useRef<InstancedMesh>(null);
-  const obj = useMemo(() => new Object3D(), []);
-  const color = useMemo(() => new Color(), []);
-  const flashColor = useMemo(() => new Color('#fff7c4'), []);
+/** Seen from above, the land around the arena steps back so the arena leads. */
+function Spotlight({ width, depth }: { width: number; depth: number }) {
+  const uniforms = useMemo(() => ({ extent: { value: new Vector2(width / 2, depth / 2) } }), []);
+  uniforms.extent.value.set(width / 2, depth / 2);
+  return (
+    <mesh
+      rotation={[-Math.PI / 2, 0, 0]}
+      position={[width / 2, 0, depth / 2]}
+      raycast={() => null}
+      frustumCulled={false}
+    >
+      <planeGeometry args={[420, 420]} />
+      <shaderMaterial
+        transparent
+        depthTest={false}
+        depthWrite={false}
+        toneMapped={false}
+        uniforms={uniforms}
+        vertexShader={`varying vec2 at; void main() { at = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`}
+        fragmentShader={`uniform vec2 extent; varying vec2 at;
+          void main() {
+            float d = length(max(abs(at) - extent, 0.0));
+            gl_FragColor = vec4(0.02, 0.16, 0.17, smoothstep(3.0, 32.0, d) * 0.34);
+          }`}
+      />
+    </mesh>
+  );
+}
+/** Keeps the pointer from looking into a group that is not drawn. */
+const skip = () => false as unknown as void;
+const look = Object3D.prototype.raycast;
+/**
+ * Holds the detailed model of a vehicle, which only the driver's view shows. From above it
+ * is drawn for a few frames as a speck inside the simple one, so that whoever takes a seat
+ * later does not wait for shapes and shaders, and then rests.
+ */
+function CloseUp({ shown, children }: { shown: boolean; children: ReactNode }) {
+  const ref = useRef<Group>(null),
+    drawn = useRef(0);
   useFrame(() => {
-    if (
-      !balls.current ||
-      !knots.current ||
-      !strings.current ||
-      !halo.current ||
-      !shine.current ||
-      !armor.current ||
-      !cargo.current ||
-      !wings.current
-    )
-      return;
-    // Optional parts only get instances for balloons that show them.
-    let armored = 0,
-      carriers = 0,
-      regens = 0,
-      marked = 0;
-    sim.balloons.forEach((b, i) => {
-      const r = BALLOONS[b.kind].radius;
-      const age = sim.effectTick - b.hitTick;
-      const hit = b.hitTick === b.spawned && b.hp === b.maxHp ? 0 : Math.max(0, 1 - age / 14);
-      const squeeze = hit * Math.cos(age * 0.46) * (b.armor ? 0.38 : 1);
-      const appear = Math.min(
-        1,
-        Math.max(0.2, (sim.tick - b.spawned + interpolation.current) / 12),
-      );
-      const x = b.px + (b.x - b.px) * interpolation.current;
-      const y = b.py + (b.y - b.py) * interpolation.current;
-      const z = b.pz + (b.z - b.pz) * interpolation.current;
-      obj.position.set(x, y, z);
-      obj.rotation.set(0, 0, Math.sin(sim.tick / 90 + b.id) * 0.08);
-      obj.scale.set(
-        r * (1 + squeeze * 0.17) * appear,
-        r * (1.25 - squeeze * 0.32) * appear,
-        r * (1 + squeeze * 0.12) * appear,
-      );
-      obj.updateMatrix();
-      balls.current!.setMatrixAt(i, obj.matrix);
-      color.set(b.kind === 'layered' ? LAYER_COLORS[b.layer - 1] : BALLOONS[b.kind].color);
-      color.lerp(flashColor, hit * 0.55);
-      balls.current!.setColorAt(i, color);
-      obj.position.set(
-        x + r * 0.38,
-        y + r * (0.52 - squeeze * 0.15),
-        z + r * (0.77 + squeeze * 0.1),
-      );
-      obj.scale.set(r * 0.15, r * 0.31, r * 0.06);
-      obj.rotation.set(0, 0.5, -0.3);
-      obj.updateMatrix();
-      shine.current!.setMatrixAt(i, obj.matrix);
-      if (b.armor) {
-        obj.position.set(x, y, z);
-        obj.rotation.set(Math.PI / 2, 0, 0);
-        obj.scale.setScalar(r * 1.03);
-        obj.updateMatrix();
-        armor.current!.setMatrixAt(armored++, obj.matrix);
-      }
-      obj.rotation.set(0, 0, 0);
-      if (b.kind === 'carrier') {
-        obj.position.set(x, y - r * 1.5, z);
-        obj.scale.setScalar(0.8);
-        obj.updateMatrix();
-        cargo.current!.setMatrixAt(carriers++, obj.matrix);
-      }
-      // Fleeing and shielded balloons carry a pair of wing markers.
-      if (b.fleeing || (b.armor && b.kind !== 'armored'))
-        for (const side of [-1, 1]) {
-          obj.position.set(x + side * 0.52, y, z);
-          obj.rotation.set(0, 0, side * 0.3);
-          obj.scale.setScalar(1);
-          obj.updateMatrix();
-          wings.current!.setMatrixAt(marked++, obj.matrix);
-        }
-      obj.rotation.set(0, 0, 0);
-      const knotY = y - r * (1.2 - squeeze * 0.32) * appear;
-      obj.position.set(x, knotY, z);
-      obj.scale.set(0.065, 0.12, 0.065);
-      obj.updateMatrix();
-      knots.current!.setMatrixAt(i, obj.matrix);
-      knots.current!.setColorAt(i, color);
-      obj.position.y = knotY - 0.4;
-      obj.scale.set(0.008, 0.7, 0.008);
-      obj.updateMatrix();
-      strings.current!.setMatrixAt(i, obj.matrix);
-      if (b.regen) {
-        obj.position.set(x, y, z);
-        obj.scale.setScalar(r * 1.6);
-        obj.updateMatrix();
-        halo.current!.setMatrixAt(regens++, obj.matrix);
-      }
-    });
-    const counts = new Map([
-      [balls.current, sim.balloons.length],
-      [knots.current, sim.balloons.length],
-      [strings.current, sim.balloons.length],
-      [shine.current, sim.balloons.length],
-      [armor.current, armored],
-      [cargo.current, carriers],
-      [halo.current, regens],
-      [wings.current, marked],
-    ]);
-    for (const [mesh, count] of counts) {
-      mesh.count = count;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    }
+    if (!ref.current) return;
+    const warming = !shown && drawn.current < 3;
+    if (warming) drawn.current++;
+    ref.current.visible = shown || warming;
+    ref.current.scale.setScalar(warming ? 0.001 : 1);
   });
   return (
-    <>
-      <instancedMesh
-        ref={balls}
-        args={[undefined, undefined, 300]}
-        castShadow
-        frustumCulled={false}
-      >
-        <sphereGeometry args={[1, 24, 16]} />
-        <meshStandardMaterial roughness={0.2} metalness={0.12} />
-      </instancedMesh>
-      <instancedMesh ref={knots} args={[undefined, undefined, 300]} frustumCulled={false}>
-        <coneGeometry args={[1, 1, 5]} />
-        <meshStandardMaterial />
-      </instancedMesh>
-      <instancedMesh ref={strings} args={[undefined, undefined, 300]} frustumCulled={false}>
-        <cylinderGeometry args={[1, 1, 1, 4]} />
-        <meshStandardMaterial color="#746e58" />
-      </instancedMesh>
-      <instancedMesh ref={shine} args={[undefined, undefined, 300]} frustumCulled={false}>
-        <sphereGeometry args={[1, 12, 8]} />
-        <meshBasicMaterial color="#ffffff" transparent opacity={0.55} depthWrite={false} />
-      </instancedMesh>
-      <instancedMesh ref={armor} args={[undefined, undefined, 300]} frustumCulled={false}>
-        <torusGeometry args={[1, 0.075, 6, 20]} />
-        <meshStandardMaterial color="#b2c8da" metalness={0.7} roughness={0.35} />
-      </instancedMesh>
-      <instancedMesh
-        ref={cargo}
-        args={[undefined, undefined, 300]}
-        castShadow
-        frustumCulled={false}
-      >
-        <boxGeometry args={[0.9, 0.45, 0.6]} />
-        <meshStandardMaterial color="#dca448" roughness={0.9} />
-      </instancedMesh>
-      <instancedMesh ref={halo} args={[undefined, undefined, 300]} frustumCulled={false}>
-        <sphereGeometry args={[1, 10, 8]} />
-        <meshBasicMaterial color="#fff0be" wireframe transparent opacity={0.3} />
-      </instancedMesh>
-      <instancedMesh
-        ref={wings}
-        args={[undefined, undefined, 600]}
-        castShadow
-        receiveShadow
-        frustumCulled={false}
-      >
-        <boxGeometry args={[0.5, 0.06, 0.25]} />
-        <meshStandardMaterial color="#faf0d5" roughness={0.85} />
-      </instancedMesh>
-    </>
+    <group ref={ref} raycast={shown ? look : skip}>
+      {children}
+    </group>
   );
 }
 function ActiveVehicle({
   sim,
   id,
   selected,
+  through,
   onClick,
   onHover,
   interpolation,
   cockpit,
+  overview,
+  scales,
+  outline,
+  input,
+  rig,
 }: {
+  /** Seen from above, where broad shapes read better than fine ones. */
+  overview: boolean;
+  outline: FleetOutline;
+  scales: VehicleScales;
+  input: { current: DriverInput };
+  rig: DriverRig;
   sim: SimView;
   id: number;
   selected: boolean;
+  /** Something is aimed at the floor, so the pointer looks through the vehicle. */
+  through: boolean;
   onClick: () => void;
   onHover: Props['onVehicleHover'];
   interpolation: { current: number };
   cockpit: boolean;
 }) {
-  const ref = useRef<Group>(null);
+  const ref = useRef<Group>(null),
+    model = useRef<Group>(null),
+    toy = useRef<Group>(null),
+    cab = useRef<Group>(null);
   const v = sim.vehicles.find((v) => v.id === id)!;
+  useLayoutEffect(() => {
+    outline.models.set(id, toy.current!);
+    return () => void outline.models.delete(id);
+  }, [outline, id]);
+  // The cab shows the way ahead. The tail tool is seen on the vehicle itself.
+  const switches = cockpit && canSwitchDriverSide(v);
   useFrame(() => {
+    if (cockpit && model.current && cab.current) {
+      const rear = driverSide(v, input.current) === 'rear';
+      model.current.visible = rear;
+      cab.current.visible = !rear;
+    } else if (model.current) model.current.visible = true;
+    model.current?.scale.setScalar(cockpit ? 1 : scales.get(id));
     if (ref.current) {
       ref.current.position.set(
         v.px + (v.x - v.px) * interpolation.current,
@@ -587,24 +368,45 @@ function ActiveVehicle({
     <group
       ref={ref}
       onPointerOver={(e) => {
+        if (through) return;
         e.stopPropagation();
-        onHover(v.kind, e.clientX, e.clientY);
+        onHover(v.id);
       }}
       onPointerOut={() => onHover(null)}
       onClick={(e) => {
+        if (through) return;
         e.stopPropagation();
         onClick();
       }}
     >
-      <VehicleModel
-        grounded
-        kind={v.kind}
-        vehicle={v}
-        sim={sim}
-        interpolation={interpolation}
-        cockpit={cockpit}
-      />
-      {selected && !cockpit && <Selection range={vehicleStats(v).range} />}{' '}
+      <group ref={model}>
+        <group ref={toy} visible={overview} raycast={overview ? look : skip}>
+          <OverviewVehicle
+            kind={v.kind}
+            vehicle={v}
+            sim={sim}
+            interpolation={interpolation}
+            mark={markOf(id)}
+          />
+        </group>
+        <CloseUp shown={!overview}>
+          {(!cockpit || switches) && (
+            <VehicleModel
+              kind={v.kind}
+              vehicle={v}
+              sim={sim}
+              interpolation={interpolation}
+              cockpit={cockpit}
+            />
+          )}
+        </CloseUp>
+      </group>
+      {cockpit && (
+        <group ref={cab}>
+          <Cockpit vehicle={v} sim={sim} input={input} rig={rig} />
+        </group>
+      )}
+      {selected && !cockpit && <Selection range={vehicleStats(v).range} />}
       {v.state === 'stuck' && (
         <group position={[0, 3, 0]}>
           <Box size={[0.15, 0.45, 0.15]} color="#edb766" />
@@ -613,6 +415,26 @@ function ActiveVehicle({
       )}
     </group>
   );
+}
+/** Draws a parked vehicle at its overview size; what is said about its reach stays true. */
+function Sized({
+  scales,
+  outline,
+  id,
+  children,
+}: {
+  scales: VehicleScales;
+  outline: FleetOutline;
+  id: number;
+  children: ReactNode;
+}) {
+  const ref = useRef<Group>(null);
+  useLayoutEffect(() => {
+    outline.models.set(id, ref.current!);
+    return () => void outline.models.delete(id);
+  }, [outline, id]);
+  useFrame(() => ref.current?.scale.setScalar(scales.get(id)));
+  return <group ref={ref}>{children}</group>;
 }
 function LiveHay({ bale }: { bale: Bale }) {
   const ref = useRef<Group>(null);
@@ -627,160 +449,66 @@ function LiveHay({ bale }: { bale: Bale }) {
     </group>
   );
 }
-function Selection({ range = 3, color = '#eff4c2' }: { range?: number; color?: string }) {
+function Selection({ range = 3, color = '#fff6e2' }: { range?: number; color?: string }) {
   return (
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.05, 0]}>
-      <ringGeometry args={[range - 0.045, range, 64]} />
-      <meshBasicMaterial color={color} transparent opacity={0.7} depthWrite={false} />
+      <ringGeometry args={[range - 0.1, range, 72]} />
+      <meshBasicMaterial color={color} transparent opacity={0.85} depthWrite={false} />
     </mesh>
   );
 }
-function Confetti({ sim }: { sim: SimView }) {
-  const ref = useRef<InstancedMesh>(null);
-  const obj = useMemo(() => new Object3D(), []);
-  const fragmentColor = useMemo(() => new Color(), []);
-  useFrame(() => {
-    if (!ref.current) return;
-    let index = 0;
-    for (const e of sim.events)
-      for (let i = 0; i < 16; i++) {
-        if (index >= 1200) break;
-        const t = (sim.effectTick - e.tick) / 60;
-        const angle = i * 2.399 + e.id * 0.37,
-          speed = 2 + (i % 4) * 0.7;
-        obj.position.set(
-          e.x + Math.cos(angle) * t * speed,
-          Math.max(0.08, e.y + t * (2.5 + (i % 3)) - t * t * 5),
-          e.z + Math.sin(angle) * t * speed,
-        );
-        obj.rotation.set(t * 5 + i, t * 3, i);
-        obj.scale.setScalar(Math.max(0, 1 - t / 1.2) * (1 + (i % 3) * 0.25));
-        obj.updateMatrix();
-        ref.current.setMatrixAt(index, obj.matrix);
-        fragmentColor.set(i % 4 === 0 ? '#fff4b5' : i % 4 === 1 ? '#ffd265' : e.color);
-        ref.current.setColorAt(index, fragmentColor);
-        index++;
-      }
-    ref.current.count = index;
-    ref.current.instanceMatrix.needsUpdate = true;
-    if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;
-  });
-  return (
-    <instancedMesh ref={ref} args={[undefined, undefined, 1200]} frustumCulled={false}>
-      <boxGeometry args={[0.17, 0.07, 0.23]} />
-      <meshBasicMaterial />
-    </instancedMesh>
-  );
-}
-function PlacementGhost({ vehicle }: { vehicle: OwnedVehicle }) {
-  const ref = useRef<Group>(null);
-  useLayoutEffect(() => {
-    ref.current?.traverseVisible((object) => {
-      if (object instanceof Mesh) {
-        const materials = Array.isArray(object.material) ? object.material : [object.material];
-        for (const material of materials) {
-          material.transparent = true;
-          material.opacity = 0.5;
-          material.depthWrite = false;
-        }
-      }
-    });
-  }, [vehicle.kind, vehicle.upgrades]);
-  return (
-    <group ref={ref}>
-      <VehicleModel kind={vehicle.kind} upgrades={vehicle.upgrades} />
-    </group>
-  );
-}
-function StagingBalloons({ run }: { run: Run }) {
-  const group = useRef<Group>(null),
-    a = arenaFor(run.arena, run.round, run.seed);
-  const types = waveTypes(run.round, run.seed, run.mode);
-  useFrame(({ clock }) => {
-    group.current?.children.forEach((child, i) => {
-      child.position.y = 1.6 + (i % 3) * 0.4 + Math.sin(clock.elapsedTime * 1.5 + i) * 0.18;
-      child.rotation.z = Math.sin(clock.elapsedTime + i) * 0.08;
-    });
-  });
-  return (
-    <group ref={group}>
-      {Array.from({ length: 6 }, (_, i) => {
-        const color = BALLOONS[types[i % types.length]].color;
-        return (
-          <group
-            key={i}
-            position={[-1.6 - (i % 3) * 1.1, 1.6, a.depth / 2 + (Math.floor(i / 3) - 0.5) * 1.1]}
-          >
-            <mesh castShadow scale={[0.48, 0.62, 0.48]}>
-              <sphereGeometry args={[1, 24, 16]} />
-              <meshStandardMaterial color={color} roughness={0.2} metalness={0.1} />
-            </mesh>
-            <mesh
-              position={[0.2, 0.28, 0.37]}
-              scale={[0.07, 0.17, 0.03]}
-              rotation={[0, 0.3, -0.35]}
-            >
-              <sphereGeometry args={[1, 12, 8]} />
-              <meshBasicMaterial color="#fff" transparent opacity={0.55} />
-            </mesh>
-            <mesh position={[0, -0.67, 0]}>
-              <coneGeometry args={[0.07, 0.12, 5]} />
-              <meshStandardMaterial color={color} />
-            </mesh>
-            <mesh position={[0, -1.15, 0]}>
-              <cylinderGeometry args={[0.012, 0.012, 0.85, 4]} />
-              <meshStandardMaterial color="#7a6842" />
-            </mesh>
-          </group>
-        );
-      })}
-    </group>
-  );
-}
+const FLOOR = new Plane(new Vector3(0, 1, 0), 0);
 function Scene(props: Props) {
   const { run, sim, phase, selected, shopKind, grid, armed } = props;
   const a = useMemo(
     () => arenaFor(run.arena, run.round, run.seed),
     [run.arena, run.round, run.seed],
   );
+  const overview = props.driverId === null;
+  const scales = useMemo(() => new VehicleScales(), []);
+  const outline = useMemo(() => new FleetOutline(), []);
+  const rig = useMemo(() => new DriverRig(), [props.driverId]);
+  const cab = useMemo(
+    () => (props.driverId === null ? null : new CabView(props.driverId, props.driverInput, rig)),
+    [props.driverId, props.driverInput, rig],
+  );
+  const arrivals = useMemo(() => new Arrivals(), []);
+  const live = phase === 'round' || phase === 'summary';
+  const driver = overview ? undefined : sim?.vehicles.find((v) => v.id === props.driverId);
+  // What the driver's own tool does is drawn for the cab, see CockpitEffects.
+  const others = useMemo(
+    () => (sim && props.driverId !== null ? withoutDriver(sim, props.driverId) : null),
+    [sim, props.driverId],
+  );
+  // The driver's own vehicle is always selected; do not dim the view from its cab.
+  const highlight =
+    props.highlightVehicle !== undefined
+      ? props.highlightVehicle
+      : phase === 'round' && overview
+        ? selected
+        : null;
   const [hover, setHover] = useState<[number, number] | null>(null);
-  const start = useRef<[number, number] | null>(null);
+  const aim = useRef(noAim());
+  if (aim.current.armed !== armed) aim.current = { ...aim.current, armed, from: null };
   const vehicle = run.fleet.find((v) => v.id === props.placementId);
-  const valid = vehicle && hover && canPlace(a, run.fleet, vehicle, hover[0], hover[1]);
-  function point(e: ThreeEvent<PointerEvent | MouseEvent>) {
-    const x = e.point.x + a.width / 2,
-      z = e.point.z + a.depth / 2;
-    // The target marker and command add the cell-center offset. Preserve exact
-    // cursor aim for pitchforks while placement and gust drags use grid cells.
-    return (armed === 'pitchfork' ? [x - 0.5, z - 0.5] : [Math.floor(x), Math.floor(z)]) as [
-      number,
-      number,
-    ];
-  }
+  const placed = useMemo(() => run.fleet.filter((v) => v.placed), [run.fleet]);
+  const held = useRef<Held | null>(null);
+  const carried = phase === 'setup' && vehicle && hover ? vehicle : null;
+  const shown = useMemo(
+    () => (carried && !carried.placed ? [...placed, carried] : placed),
+    [placed, carried],
+  );
+  /** Where the pointer is on the floor, in metres, also while a drag leaves the arena. */
+  const point = (e: ThreeEvent<PointerEvent | MouseEvent>): [number, number] => {
+    const at = e.ray.intersectPlane(FLOOR, new Vector3()) ?? e.point;
+    return [at.x + a.width / 2, at.z + a.depth / 2];
+  };
   return (
     <>
-      <color attach="background" args={['#94bb95']} />
-      {props.driverId !== null && (
-        <Sky distance={450000} sunPosition={[-80, 65, 90]} turbidity={5} rayleigh={1.5} />
-      )}
-      <fog attach="fog" args={['#94bb95', 65, 110]} />
-      <ambientLight intensity={0.25} />
-      <hemisphereLight args={['#cfeaff', '#485a40', 0.9]} />
-      <directionalLight
-        position={[-16, 30, 18]}
-        intensity={2.8}
-        color="#fff3dd"
-        castShadow
-        shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-40}
-        shadow-camera-right={40}
-        shadow-camera-top={40}
-        shadow-camera-bottom={-40}
-        shadow-normalBias={0.04}
-        shadow-bias={-0.0001}
-        shadow-radius={3}
-      />
-      <directionalLight position={[20, 15, -25]} intensity={0.65} color="#c1e6ff" />
+      <color attach="background" args={['#b9d08d']} />
+      {props.driverId !== null && <SkyDome />}
+      <fog attach="fog" args={['#c6d98f', 72, 170]} />
+      <Lighting sim={sim} width={a.width} depth={a.depth} />
       <CameraRig
         rotation={props.rotation}
         zoom={props.zoom}
@@ -788,6 +516,10 @@ function Scene(props: Props) {
         depth={a.depth}
         sim={sim}
         driving={props.driverId !== null}
+        safeArea={props.safeArea}
+        shaking={props.shake !== false}
+        follow={!!props.follow}
+        round={phase === 'round'}
       />
       {sim && props.driverId !== null && (
         <DriverCamera
@@ -796,19 +528,40 @@ function Scene(props: Props) {
           input={props.driverInput}
           focus={props.driverFocus}
           interpolation={props.interpolation}
+          rig={rig}
         />
       )}
       <group position={[-a.width / 2, 0, -a.depth / 2]}>
-        <StaticBatch deps={[a, grid && phase === 'setup']}>
-          <Terrain run={run} grid={grid && phase === 'setup'} />
-          <Scenery kind={run.arena} />
-          <ArenaDetails arena={a} />
-        </StaticBatch>
+        <Countryside arena={a} close={!overview} />
+        {!overview && <Hills width={a.width} depth={a.depth} />}
+        {!overview && <CockpitScenery arena={a} />}
+        {overview && <Spotlight width={a.width} depth={a.depth} />}
+        <ArenaTerrain arena={a} grid={grid && phase === 'setup'} />
+        <ContactShadows
+          sim={live ? sim : null}
+          fleet={run.fleet}
+          arena={a}
+          interpolation={props.interpolation}
+          scales={scales}
+          large={overview}
+          held={held}
+        />
+        <ScreenPoints arena={a} />
+        <ArrivalFx arrivals={arrivals} fleet={run.fleet} placing={phase === 'setup'} />
+        <SurfacePatches patches={a.surfaces ?? []} />
         {!(phase === 'round' || phase === 'summary') &&
           a.obstacles
             .filter((o) => o.loose)
             .map((o) => <Hay key={o.id} x={o.x} z={o.z} w={o.w} d={o.d} h={o.h} />)}
-        {(phase === 'setup' || phase === 'countdown') && <StagingBalloons run={run} />}
+        {(phase === 'setup' || phase === 'countdown') && (
+          <GatePreview
+            run={run}
+            arena={a}
+            chevrons={phase === 'setup'}
+            overview={overview}
+            highlight={props.highlightVehicle ?? null}
+          />
+        )}
         {phase === 'garage' && !run.fleet.some((v) => v.placed) && (
           <group position={[a.width / 2, 0, a.depth / 2]} rotation={[0, 0.25, 0]}>
             <VehicleModel kind={shopKind} preview />
@@ -816,7 +569,7 @@ function Scene(props: Props) {
         )}
         {!(phase === 'round' || phase === 'summary') &&
           run.fleet
-            .filter((v) => v.placed)
+            .filter((v) => v.placed && v.id !== carried?.id)
             .map((v) => {
               const [w, d] = footprint(v);
               return (
@@ -825,51 +578,65 @@ function Scene(props: Props) {
                   position={[v.x + w / 2, 0, v.z + d / 2]}
                   rotation={[0, v.rotation, 0]}
                   onPointerOver={(e) => {
+                    if (props.placementId !== null) return;
                     e.stopPropagation();
-                    if (phase === 'setup' && props.placementId === null)
-                      props.onVehicleHover(v.kind, e.clientX, e.clientY);
+                    if (phase === 'setup' && props.placementId === null) props.onVehicleHover(v.id);
                   }}
                   onPointerOut={() => props.onVehicleHover(null)}
                   onClick={(e) => {
+                    // The spot under the pointer decides, not the vehicle in front of it.
+                    if (props.placementId !== null) return;
                     e.stopPropagation();
                     props.onVehicle(v.id);
                   }}
                 >
-                  <VehicleModel grounded kind={v.kind} upgrades={v.upgrades} />
+                  <Dropped arrivals={arrivals} id={v.id}>
+                    <Sized scales={scales} outline={outline} id={v.id}>
+                      <OverviewVehicle kind={v.kind} upgrades={v.upgrades} mark={markOf(v.id)} />
+                    </Sized>
+                    <CloseUp shown={false}>
+                      <VehicleModel kind={v.kind} upgrades={v.upgrades} />
+                    </CloseUp>
+                  </Dropped>
                   {v.id === selected && <Selection range={vehicleStats(v).range} />}
                 </group>
               );
             })}
-        {phase === 'setup' && vehicle && hover && (
-          <group
-            position={[
-              hover[0] + footprint(vehicle)[0] / 2,
-              0.03,
-              hover[1] + footprint(vehicle)[1] / 2,
-            ]}
-            rotation={[0, vehicle.rotation, 0]}
+        {carried && hover && (
+          <HeldVehicle
+            vehicle={carried}
+            at={hover}
+            arena={a}
+            fleet={run.fleet}
+            outline={outline}
+            held={held}
+            scales={scales}
           >
-            <PlacementGhost vehicle={vehicle} />
-            <Box
-              position={[0, 0, 0]}
-              size={[
-                ...([footprint(vehicle)[0], 0.05, footprint(vehicle)[1]] as [
-                  number,
-                  number,
-                  number,
-                ]),
-              ]}
-              color={valid ? '#a9c59a' : '#d68c7c'}
-            />
-            <Selection range={1.5} color={valid ? '#ecf5c8' : '#f8b6a4'} />
-          </group>
+            <Sized scales={scales} outline={outline} id={carried.id}>
+              <OverviewVehicle
+                kind={carried.kind}
+                upgrades={carried.upgrades}
+                mark={markOf(carried.id)}
+                held
+              />
+            </Sized>
+          </HeldVehicle>
         )}
         {sim && (phase === 'round' || phase === 'summary') && (
           <>
-            <BalloonInstances sim={sim} interpolation={props.interpolation} />
-            <CombatEffects sim={sim} />
-            <Projectiles sim={sim} />
-            <ImpactWords sim={sim} />
+            <BalloonInstances
+              sim={sim}
+              interpolation={props.interpolation}
+              overview={overview}
+              highlight={highlight}
+              cab={cab}
+              fleetMap={outline.map}
+              aim={aim}
+            />
+            {overview && armed && <AimFx aim={aim} sim={sim} arena={a} outline={outline} />}
+            <CombatEffects sim={others ?? sim} overview={overview} />
+            <Projectiles sim={sim} driverId={props.driverId} rig={rig} />
+            <ImpactWords sim={sim} safeArea={props.safeArea} outline={outline} />
             {sim.vehicles.map((v) => (
               <ActiveVehicle
                 key={v.id}
@@ -877,58 +644,94 @@ function Scene(props: Props) {
                 id={v.id}
                 interpolation={props.interpolation}
                 selected={selected === v.id}
+                through={armed === 'pitchfork' || armed === 'gust'}
                 cockpit={props.driverId === v.id}
+                overview={overview}
+                scales={scales}
+                outline={outline}
+                input={props.driverInput}
+                rig={rig}
                 onClick={() => props.onVehicle(v.id)}
-                onHover={props.onVehicleHover}
+                onHover={(id) => {
+                  aim.current.vehicle = id;
+                  props.onVehicleHover(id);
+                }}
               />
             ))}
+            {overview && <RushDusk sim={sim} width={a.width} depth={a.depth} />}
+            {driver && (
+              <CockpitEffects
+                sim={sim}
+                vehicle={driver}
+                input={props.driverInput}
+                rig={rig}
+                interpolation={props.interpolation}
+              />
+            )}
             {sim.bales.map((b) => (
               <LiveHay key={b.id} bale={b} />
             ))}
-            <Confetti sim={sim} />
           </>
+        )}
+        {overview && (
+          <VehicleOutlines fleet={sim && live ? sim.vehicles : shown} outline={outline} />
+        )}
+        {overview && (
+          <FleetTags
+            fleet={sim && live ? sim.vehicles : run.fleet}
+            sim={live ? sim : null}
+            outline={outline}
+            held={carried?.id}
+          />
         )}
         <mesh
           rotation={[-Math.PI / 2, 0, 0]}
           position={[a.width / 2, 0.06, a.depth / 2]}
           onPointerMove={(e) => {
+            const [x, z] = point(e);
+            Object.assign(aim.current, { x, z, on: true });
             if (phase !== 'setup' || !vehicle) return;
-            const p = point(e);
+            const p = cornerAt(vehicle, x, z);
             setHover((previous) => (previous?.[0] === p[0] && previous[1] === p[1] ? previous : p));
           }}
           onPointerOut={() => {
+            aim.current.on = false;
             setHover(null);
           }}
           onPointerDown={(e) => {
-            start.current = point(e);
+            if (armed !== 'gust' || e.button) return;
+            const [x, z] = point(e);
+            Object.assign(aim.current, { x, z, on: true, from: { x, z } });
+            // The drag may end anywhere, also beside the arena.
+            (e.target as Element).setPointerCapture(e.pointerId);
           }}
           onPointerUp={(e) => {
-            if (armed === 'gust' && start.current) {
-              const end = point(e);
-              props.onGust(end[0] - start.current[0], end[1] - start.current[1]);
-              start.current = null;
-            }
+            const now = aim.current;
+            if (armed !== 'gust' || !now.from) return;
+            [now.x, now.z] = point(e);
+            const way = gustWay(now);
+            now.from = null;
+            // A click without a drag has no direction, and would waste the gust.
+            if (way) props.onGust(way.dx, way.dz);
+          }}
+          onPointerCancel={() => {
+            aim.current.from = null;
           }}
           onClick={(e) => {
             if (armed === 'gust') return;
-            const p = point(e);
-            if (phase === 'setup') props.onPlace(...p);
-            else if (armed) props.onPoint(...p);
+            const [x, z] = point(e);
+            if (phase === 'setup') {
+              if (vehicle) props.onPlace(...cornerAt(vehicle, x, z));
+              else props.onPlace(Math.floor(x), Math.floor(z));
+            }
+            // The command adds half a cell.
+            else if (armed) props.onPoint(x - 0.5, z - 0.5);
           }}
         >
           <planeGeometry args={[a.width, a.depth]} />
-          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          {/* Only there to be pointed at. */}
+          <meshBasicMaterial visible={false} />
         </mesh>
-        {phase !== 'round' && (
-          <>
-            <group position={[0.8, 0, a.depth / 2]}>
-              <Selection range={0.75} color="#f4e7b2" />
-            </group>
-            <group position={[a.width - 0.8, 0, a.depth / 2]}>
-              <Selection range={0.75} color="#f4e7b2" />
-            </group>
-          </>
-        )}
       </group>
     </>
   );
@@ -936,14 +739,27 @@ function Scene(props: Props) {
 export function ArenaScene(props: Props) {
   return (
     <Canvas
+      frameloop={props.frozen ? 'never' : 'always'}
       shadows
       orthographic
-      camera={{ position: [35, 30, 35], zoom: 25, near: 0.1, far: 150 }}
-      dpr={[1, 1.5]}
-      gl={{ antialias: true }}
+      camera={{ position: [35, 30, 35], zoom: 25, near: -80, far: 320 }}
+      dpr={props.quality === 'low' ? 1 : [1, 1.5]}
+      // The stencil keeps balloons and pops off the vehicles seen from above.
+      gl={{ antialias: true, stencil: true }}
     >
       <Suspense fallback={null}>
-        <Scene {...props} />
+        <CalmContext.Provider value={!!props.calm}>
+          <QualityContext.Provider value={props.quality ?? 'high'}>
+            {props.cinematic ? (
+              <CinematicStage
+                {...props}
+                mode={props.cinematic === true ? 'title' : props.cinematic}
+              />
+            ) : (
+              <Scene {...props} />
+            )}
+          </QualityContext.Provider>
+        </CalmContext.Provider>
       </Suspense>
     </Canvas>
   );

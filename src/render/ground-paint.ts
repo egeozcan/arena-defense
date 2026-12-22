@@ -1,0 +1,255 @@
+import type { CanvasTexture } from 'three';
+import type { ArenaKind } from '../sim/data';
+import { gateSpan } from './floor-paint';
+import { Painter } from './paint-kit';
+
+/** Metres of land around the arena that are painted in detail. */
+export const APRON = 24;
+/** Side of the whole square of land. */
+export const LAND = 260;
+
+function scatterGrass(p: Painter, count: number, colors: string[], w: number, d: number) {
+  for (let i = 0; i < count; i++) {
+    const x = p.left + p.rng.next() * p.width,
+      z = p.top + p.rng.next() * p.depth;
+    if (x > 0 && x < w && z > 0 && z < d) continue;
+    const s = p.between(0.12, 0.34);
+    p.line(
+      [
+        [x - s * 0.5, z - s],
+        [x, z],
+        [x + s * 0.5, z - s],
+      ],
+      p.pick(colors),
+      0.07,
+      0.5,
+    );
+  }
+}
+
+/** A rutted track leading away from a gate. */
+function lane(p: Painter, w: number, d: number, tones: [string, string, string], half: number) {
+  const [from, to] = gateSpan(d);
+  const middle = (from + to) / 2;
+  const { ctx } = p;
+  for (const side of [0, 1]) {
+    ctx.save();
+    if (side) {
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
+    }
+    // Wide at the gate, then one cart's width, bending away.
+    const shape = (grow: number) => {
+      ctx.beginPath();
+      ctx.moveTo(0.5, from - grow);
+      ctx.bezierCurveTo(-5, from - grow, -6, middle - half - grow, -13, middle - half - 1 - grow);
+      ctx.lineTo(-APRON, middle - half - 3 - grow);
+      ctx.lineTo(-APRON, middle + half - 3 + grow);
+      ctx.lineTo(-13, middle + half - 1 + grow);
+      ctx.bezierCurveTo(-6, middle + half + grow, -5, to + grow, 0.5, to + grow);
+      ctx.closePath();
+    };
+    shape(0.7);
+    ctx.globalAlpha = 0.4;
+    ctx.fillStyle = tones[2];
+    ctx.fill();
+    shape(0);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = tones[0];
+    ctx.fill();
+    ctx.clip();
+    for (let i = 0; i < 60; i++)
+      p.stain(
+        -p.rng.next() * APRON,
+        middle + p.between(-7, 6),
+        p.between(0.8, 3),
+        p.between(0.4, 1.1),
+        p.pick(['255,240,205', '60,40,24']),
+        0.16,
+      );
+    p.tracks([1, middle, -7, middle, -12, middle - 1, -APRON, middle - 3], tones[1], 0.4);
+    p.tracks(
+      [1, middle + 2.6, -8, middle + 2, -9, middle - 1, -APRON, middle - 3.4],
+      tones[1],
+      0.3,
+    );
+    p.tracks(
+      [1, middle - 3, -6, middle - 2, -12, middle - 1, -APRON, middle - 2.7],
+      tones[1],
+      0.26,
+    );
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** The land right beside the arena: roads, trodden edges and the arena's own shade. */
+function nearGround(kind: ArenaKind, w: number, d: number, scale: number) {
+  const p = new Painter(w + APRON * 2, d + APRON * 2, scale, 331, -APRON, -APRON);
+  const barn = kind === 'barn';
+  p.fill(barn ? '#79b153' : '#a3ae7b');
+  for (let i = 0; i < 240; i++)
+    p.stain(
+      p.left + p.rng.next() * p.width,
+      p.top + p.rng.next() * p.depth,
+      p.between(2, 8),
+      p.between(1.4, 5),
+      p.pick(
+        barn
+          ? ['64,120,58', '164,200,92', '92,150,66', '188,205,110']
+          : ['176,164,122', '120,140,92', '198,184,140', '128,146,98'],
+      ),
+      0.26,
+      p.between(0, 3),
+    );
+  // Bare earth where the grass gives up.
+  const bare = barn ? '178,142,96' : '196,180,142';
+  for (let i = 0; i < 190; i++) {
+    const t = p.rng.next();
+    const around = p.between(-0.6, barn ? 2 : 4.4);
+    const along = i % 2 ? w : d;
+    const u = t * (along + 4) - 2;
+    const [x, z] =
+      i % 4 === 0
+        ? [-around, u]
+        : i % 4 === 1
+          ? [u, -around]
+          : i % 4 === 2
+            ? [w + around, u]
+            : [u, d + around];
+    p.stain(x, z, p.between(1, 3.2), p.between(0.7, 1.8), bare, barn ? 0.4 : 0.5, p.between(0, 3));
+  }
+  if (barn) {
+    lane(p, w, d, ['#c2a273', '#7a5a38', '#8f9a55'], 2.6);
+    // The farm road along the fence.
+    p.ctx.lineCap = 'butt';
+    p.line(
+      [
+        [p.left, d + 7.2],
+        [w / 2, d + 6.5],
+        [w + APRON, d + 7.4],
+      ],
+      '#97a556',
+      4.3,
+      0.55,
+    );
+    p.line(
+      [
+        [p.left, d + 7.2],
+        [w / 2, d + 6.5],
+        [w + APRON, d + 7.4],
+      ],
+      '#c6a87a',
+      3.4,
+    );
+    for (const s of [-0.85, 0.85])
+      p.line(
+        [
+          [p.left, d + 7.2 + s],
+          [w / 2, d + 6.5 + s],
+          [w + APRON, d + 7.4 + s],
+        ],
+        '#8d6b45',
+        0.42,
+        0.4,
+      );
+    p.ctx.lineCap = 'round';
+    p.wear(p.left, d + 5, p.width, 4, '#e2c999', 380, 0.4);
+  } else {
+    lane(p, w, d, ['#8d9294', '#4d5458', '#b7a983'], 3.2);
+    // A site road and a gravel hardstanding behind the wall.
+    p.rect(p.left, -11.6, p.width, 11.6, '#b9ab8a', 0.75);
+    for (let i = 0; i < 90; i++)
+      p.stain(
+        p.left + p.rng.next() * p.width,
+        -p.rng.next() * 12,
+        p.between(1, 4),
+        p.between(0.5, 1.6),
+        p.pick(['128,112,82', '220,206,172']),
+        0.26,
+      );
+    p.rect(p.left, d + 3.4, p.width, 5.4, '#a59a7c', 0.8);
+    p.rect(p.left, d + 3.8, p.width, 4.6, '#858b8d');
+    p.line(
+      [
+        [p.left, d + 6.1],
+        [w + APRON, d + 6.1],
+      ],
+      '#e9e3cd',
+      0.2,
+      0.7,
+      [2.4, 2.4],
+    );
+    p.wear(p.left, d + 3.8, p.width, 4.6, '#9ba09f', 420, 0.5);
+    p.tracks([w * 0.3, -1, w * 0.3, -9, w * 0.45, -9, w + 20, -8], '#6d5f45', 0.34);
+    p.tracks([w * 0.62, -1, w * 0.6, -8, w * 0.4, -7, -20, -8], '#6d5f45', 0.3);
+  }
+  scatterGrass(
+    p,
+    2600,
+    barn ? ['#4d8f45', '#a4cb62', '#5d9c4a'] : ['#7f9560', '#b9bd86', '#728a5a'],
+    w,
+    d,
+  );
+  if (barn)
+    for (let i = 0; i < 520; i++) {
+      const x = p.left + p.rng.next() * p.width,
+        z = p.top + p.rng.next() * p.depth;
+      if (z > d + 4 && z < d + 9.5) continue;
+      p.rect(x, z, 0.16, 0.16, p.pick(['#fff7dc', '#f7d766', '#f2b8c6']), 0.85);
+    }
+  // Shade cast on the grass by the raised floor.
+  p.foot(w / 2, d / 2, w + 1, d + 1, 3, 0.72, '18,44,36');
+  p.foot(w / 2, d / 2, w + 0.6, d + 0.6, 0.9, 0.7, '14,30,28');
+  return p.texture();
+}
+
+/** Everything further out, kept quiet: large, pale, nearly flat shapes. */
+function farGround(kind: ArenaKind) {
+  const p = new Painter(LAND, LAND, 1024 / LAND, 4021);
+  const { ctx } = p;
+  const barn = kind === 'barn';
+  p.fill(barn ? '#79b153' : '#a3ae7b');
+  const cells = barn ? 11 : 9;
+  const cell = LAND / cells;
+  const tones = barn
+    ? ['#7fb45a', '#8bb95d', '#a4b663', '#73aa55', '#b2a966', '#83b45b']
+    : ['#aeb084', '#a2ad7a', '#b8b088', '#9cab77', '#b3ac82'];
+  for (let row = 0; row < cells; row++)
+    for (let column = 0; column < cells; column++) {
+      const tone = p.pick(tones),
+        across = p.rng.next() > 0.5;
+      const x = column * cell + 1.1,
+        z = row * cell + 1.1,
+        s = cell - 2.2;
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(x, z, s, s, 2.4);
+      ctx.clip();
+      p.rect(x, z, s, s, tone);
+      const step = barn ? 1.7 : 5.5;
+      for (let i = 0; i < s; i += step)
+        if (across) p.rect(x, z + i, s, step * 0.45, '#2f5a35', barn ? 0.07 : 0.035);
+        else p.rect(x + i, z, step * 0.45, s, '#2f5a35', barn ? 0.07 : 0.035);
+      ctx.restore();
+    }
+  if (!barn)
+    for (const at of [2.5, 6.5]) {
+      p.rect(at * cell - 2, 0, 4, LAND, '#a3a390', 0.55);
+      p.rect(0, at * cell - 2, LAND, 4, '#a3a390', 0.55);
+    }
+  return p.texture();
+}
+
+const painted = new Map<string, CanvasTexture>();
+function once(key: string, paint: () => CanvasTexture) {
+  let texture = painted.get(key);
+  if (!texture) painted.set(key, (texture = paint()));
+  return texture;
+}
+export function groundTextures(kind: ArenaKind, w: number, d: number, fine: boolean) {
+  return {
+    near: once(`near${kind}${fine}`, () => nearGround(kind, w, d, fine ? 21 : 11)),
+    far: once(`far${kind}`, () => farGround(kind)),
+  };
+}

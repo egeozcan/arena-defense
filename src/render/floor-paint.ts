@@ -1,0 +1,643 @@
+import type { CanvasTexture } from 'three';
+import type { Arena } from '../sim/data';
+import { Painter } from './paint-kit';
+
+/** Where balloons drift in: the middle half of both short sides. */
+export function gateSpan(depth: number): [number, number] {
+  return [depth * 0.32, depth * 0.68];
+}
+
+function boards(
+  p: Painter,
+  [x, z, w, d]: [number, number, number, number],
+  colors: string[],
+  { board = 0.55, along = 'x' as 'x' | 'z', length = 4.5, ragged = 0 } = {},
+) {
+  const rows = Math.round((along === 'x' ? d : w) / board);
+  const size = (along === 'x' ? d : w) / rows;
+  const run = along === 'x' ? w : d;
+  const put = (u: number, v: number, lu: number, lv: number, color: string, alpha = 1) =>
+    along === 'x'
+      ? p.rect(x + u, z + v, lu, lv, color, alpha)
+      : p.rect(x + v, z + u, lv, lu, color, alpha);
+  for (let row = 0; row < rows; row++) {
+    const v = row * size;
+    const end = run - p.rng.next() * ragged;
+    for (let u = -p.rng.next() * length; u < end;) {
+      const long = length * p.between(0.75, 1.25);
+      const from = Math.max(0, u),
+        to = Math.min(end, u + long);
+      if (to > from) {
+        put(from, v, to - from, size, p.pick(colors));
+        // Grain, a lit upper edge, a dark gap and the nails at both ends.
+        for (let i = 0; i < 4; i++)
+          put(
+            from + p.rng.next() * (to - from) * 0.6,
+            v + size * p.between(0.12, 0.86),
+            (to - from) * p.between(0.15, 0.4),
+            0.03,
+            '#3b2616',
+            0.13,
+          );
+        put(from, v, to - from, 0.045, '#ffe9c2', 0.24);
+        put(from, v + size - 0.055, to - from, 0.055, '#2c1a0f', 0.6);
+        put(to - 0.045, v, 0.045, size, '#2c1a0f', 0.55);
+        for (const n of [from + 0.13, to - 0.2])
+          for (const m of [0.25, 0.68]) put(n, v + size * m, 0.06, 0.06, '#2c1a0f', 0.5);
+      }
+      u += long;
+    }
+  }
+}
+
+function straw(p: Painter, x: number, z: number, w: number, d: number, count: number, alpha = 0.8) {
+  for (let i = 0; i < count; i++) {
+    const px = x + p.rng.next() * w,
+      pz = z + p.rng.next() * d,
+      angle = p.rng.next() * Math.PI,
+      half = p.between(0.1, 0.3);
+    const dx = Math.cos(angle) * half,
+      dz = Math.sin(angle) * half;
+    p.line(
+      [
+        [px - dx + 0.03, pz - dz + 0.04],
+        [px + dx + 0.03, pz + dz + 0.04],
+      ],
+      '#4a321c',
+      0.05,
+      alpha * 0.3,
+    );
+    p.line(
+      [
+        [px - dx, pz - dz],
+        [px + dx, pz + dz],
+      ],
+      p.pick(['#e6cd8e', '#d3b56f', '#bf9c57', '#efdca6']),
+      p.between(0.035, 0.06),
+      alpha,
+    );
+  }
+}
+
+/** Rain left standing: a damp halo, a flat film of water and two hard glints across it. */
+function puddle(p: Painter, x: number, z: number, rx: number, rz: number) {
+  const { ctx } = p;
+  p.stain(x, z, rx * 1.7, rz * 1.9, '40,36,34', 0.26);
+  p.blob(x, z, rx, rz, 0.62, 11, 2);
+  ctx.save();
+  ctx.fillStyle = '#8fa9b4';
+  ctx.globalAlpha = 0.62;
+  ctx.fill();
+  ctx.clip();
+  for (const [shift, width] of [
+    [-0.1, 0.24],
+    [0.26, 0.09],
+  ])
+    p.line(
+      [
+        [x + (shift - 0.5) * rx, z + rz],
+        [x + (shift + 0.5) * rx, z - rz],
+      ],
+      '#e4f1f4',
+      width * rx,
+      0.5,
+    );
+  ctx.restore();
+}
+
+function grate(p: Painter, x: number, z: number, w: number, d: number, dark: string) {
+  p.rect(x - w / 2 - 0.14, z - d / 2 - 0.14, w + 0.28, d + 0.28, dark, 0.35);
+  p.rect(x - w / 2 - 0.08, z - d / 2 - 0.08, w + 0.16, d + 0.16, '#7c8385');
+  p.rect(x - w / 2, z - d / 2, w, d, '#23282c');
+  const bars = Math.round(w / 0.2);
+  for (let i = 0; i < bars; i++) {
+    p.rect(x - w / 2 + (i + 0.5) * (w / bars) - 0.04, z - d / 2, 0.075, d, '#8d9596');
+    p.rect(x - w / 2 + (i + 0.5) * (w / bars) - 0.04, z - d / 2, 0.025, d, '#c2c8c6');
+  }
+}
+
+/** Shade at the foot of everything that stands still, and a pool of light in the middle. */
+function shade(p: Painter, arena: Arena, rgb: string) {
+  const { width: w, depth: d } = arena;
+  for (const o of arena.obstacles) {
+    if (o.loose) continue;
+    p.foot(o.x, o.z, o.w + 0.5, o.d + 0.5, 1.5, 0.75, rgb);
+    p.foot(o.x, o.z, o.w + 0.12, o.d + 0.12, 0.5, 0.8, rgb);
+  }
+  const { ctx } = p;
+  const edge = (x0: number, z0: number, x1: number, z1: number, alpha: number) => {
+    const gradient = ctx.createLinearGradient(x0, z0, x1, z1);
+    gradient.addColorStop(0, `rgba(${rgb},${alpha})`);
+    gradient.addColorStop(0.18, `rgba(${rgb},${alpha * 0.5})`);
+    gradient.addColorStop(1, `rgba(${rgb},0)`);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, w, d);
+  };
+  edge(0, 0, 0, 3.2, 0.62);
+  edge(0, d, 0, d - 2.4, 0.3);
+  edge(0, 0, 2.6, 0, 0.42);
+  edge(w, 0, w - 2.6, 0, 0.42);
+  p.stain(w * 0.5, d * 0.5, w * 0.5, d * 0.52, '255,240,205', 0.17);
+}
+
+function barnFloor(arena: Arena, scale: number) {
+  const { width: w, depth: d } = arena;
+  const p = new Painter(w, d, scale, 611);
+  const { ctx } = p;
+  p.fill('#b7946b');
+  // Packed earth: broad patches first, then smaller ones, then grit.
+  for (let i = 0; i < 70; i++) {
+    const big = i < 26;
+    p.stain(
+      p.rng.next() * w,
+      p.rng.next() * d,
+      p.between(big ? 4 : 1.2, big ? 9 : 3.4),
+      p.between(big ? 2.5 : 0.8, big ? 5 : 2),
+      p.pick(['94,64,38', '232,203,157', '120,88,58', '205,172,122']),
+      big ? 0.2 : 0.17,
+      p.between(-0.4, 0.4),
+    );
+  }
+  // Two trodden ways between the gates.
+  for (const z of [d * 0.36, d * 0.62])
+    for (let i = 0; i < 22; i++)
+      p.stain(
+        (i / 21) * w,
+        z + Math.sin(i * 0.8 + z) * 0.7,
+        3.6,
+        p.between(1.3, 2),
+        '226,199,156',
+        0.2,
+      );
+  p.speckle(['#6d4c30', '#e6cda0', '#8a6743'], 5200, 0.03, 0.1, 0.34);
+  for (let i = 0; i < 46; i++) {
+    const x = p.rng.next() * w,
+      z = p.rng.next() * (d - 7);
+    const turn = p.between(0, 6.28);
+    const long = p.between(0.5, 1.5);
+    p.line(
+      [
+        [x, z],
+        [x + Math.cos(turn) * long * 0.5, z + Math.sin(turn) * long * 0.4],
+        [x + Math.cos(turn + 0.5) * long, z + Math.sin(turn + 0.5) * long],
+      ],
+      '#6d4c30',
+      0.035,
+      0.4,
+    );
+  }
+
+  // The ring where shows used to be held: whitewash, almost worn away.
+  const ring = (radius: number, width: number, alpha: number) => {
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = '#f6ead0';
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.arc(w / 2, 17.4, radius, 0, 7);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  };
+  ring(6.3, 0.34, 0.5);
+  ring(5.7, 0.1, 0.42);
+  ctx.save();
+  ctx.translate(w / 2, 17.4);
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? 1.75 : 4.3,
+      a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+    ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  ctx.closePath();
+  ctx.globalAlpha = 0.3;
+  ctx.fillStyle = '#f6ead0';
+  ctx.fill();
+  ctx.restore();
+  ctx.globalAlpha = 1;
+  // Lane lines from gate to gate.
+  const [from, to] = gateSpan(d);
+  for (const z of [from, to])
+    p.line(
+      [
+        [6.6, z],
+        [w - 6.6, z],
+      ],
+      '#f6ead0',
+      0.17,
+      0.42,
+      [2.2, 1.3],
+    );
+  p.wear(5, 10, w - 10, 16, '#b7946b', 1500, 0.62);
+
+  // Tyre tracks: long arcs through the ways and turning loops.
+  const mud = '#5a3c24';
+  p.tracks([5, 13, 16, 12, 28, 15, 43, 13], mud, 0.26);
+  p.tracks([5, 22.6, 18, 25, 26, 20, 43, 23], mud, 0.26);
+  p.tracks([21, 5, 20, 14, 28, 20, 40, 20], mud, 0.24);
+  p.tracks([9, 28, 12, 18, 18, 20, 16, 9], mud, 0.18, { gauge: 1.3, width: 0.26 });
+  p.tracks([39, 28, 31, 26, 33, 12, 41, 10], mud, 0.18, { gauge: 1.3, width: 0.26 });
+
+  // A walkway along the barn, and planks where the gates open.
+  const deck = ['#a57d53', '#96704a', '#b08a60', '#8b6643', '#9d7a55'];
+  boards(p, [0, 0, w * 0.34 - 0.6, 1.65], deck, { board: 0.55 });
+  boards(p, [w * 0.57 + 0.6, 0, w * 0.43 - 0.6, 1.65], deck, { board: 0.55 });
+  for (const right of [false, true]) {
+    ctx.save();
+    if (right) {
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
+    }
+    boards(p, [0, from, 5.4, to - from], deck, { board: 0.72, length: 3, ragged: 1.1 });
+    ctx.restore();
+  }
+
+  // Slippery straw covers the whole bay near the road, up to a sill in the floor.
+  boards(p, [0, d - 6, w, 6], ['#8f6d49', '#99764f', '#83623f', '#a07c55'], {
+    board: 0.6,
+    length: 5,
+  });
+  for (let i = 0; i < 60; i++)
+    p.stain(
+      p.rng.next() * w,
+      d - 6 + p.between(0.8, 5.6),
+      p.between(1.6, 4.4),
+      p.between(0.7, 1.7),
+      p.pick(['222,192,120', '205,172,98', '233,209,146']),
+      0.44,
+    );
+  p.rect(0, d - 5.85, w, 5.85, '#c9a868', 0.34);
+  straw(p, 0, d - 5.7, w, 5.7, 4600, 0.62);
+  p.foot(w / 2, d - 6, w, 0.1, 0.8, 0.8);
+  p.rect(0, d - 6.17, w, 0.34, '#7a5534');
+  p.rect(0, d - 6.17, w, 0.07, '#d5ab74', 0.8);
+  p.rect(0, d - 5.88, w, 0.07, '#2c1a0f', 0.7);
+  for (let x = 1.5; x < w; x += 3) p.rect(x, d - 6.08, 0.12, 0.12, '#2c1a0f', 0.8);
+
+  // Mud by the big door.
+  const [mx, mw] = [w * 0.455, w * 0.23];
+  p.blob(mx, 2.42, mw / 2 + 0.35, 2.75, 0.09, 40, 6);
+  ctx.globalAlpha = 0.5;
+  ctx.fillStyle = '#7d5c3c';
+  ctx.fill();
+  p.blob(mx, 2.4, mw / 2, 2.52, 0.09, 40, 6);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#846243';
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  for (let i = 0; i < 26; i++)
+    p.stain(
+      mx + p.between(-0.5, 0.5) * mw,
+      p.between(0, 5),
+      p.between(0.6, 2),
+      p.between(0.4, 1),
+      p.pick(['70,46,28', '160,122,84']),
+      0.4,
+    );
+  p.tracks([mx - 4.4, 5.4, mx - 3, 2, mx + 1, 4, mx + 2, -1], '#4a301c', 0.55);
+  p.tracks([mx + 4.6, 5.4, mx + 4, 3, mx + 1, 2, mx - 1, -1], '#4a301c', 0.45);
+  ctx.restore();
+
+  // Loose straw drops off the stacks and blows into the corners.
+  for (const o of arena.obstacles)
+    if (o.kind === 'hay' && !o.loose)
+      straw(p, o.x - o.w / 2 - 1.3, o.z - o.d / 2 - 1.1, o.w + 2.6, o.d + 2.2, 150);
+  straw(p, 0, 1.2, w, d - 7, 720, 0.6);
+
+  // A trapdoor to the root cellar and two drains.
+  const hatch = (x: number, z: number) => {
+    p.foot(x, z, 2.9, 2.1, 0.5, 0.6);
+    p.rect(x - 1.42, z - 1.02, 2.84, 2.04, '#5d4028');
+    boards(p, [x - 1.28, z - 0.88, 2.56, 1.76], ['#a27a50', '#93693f', '#ad8559'], {
+      board: 0.44,
+      length: 9,
+    });
+    for (const s of [-0.75, 0.75]) p.rect(x + s - 0.1, z - 0.94, 0.2, 1.3, '#3d4246', 0.95);
+    ctx.strokeStyle = '#3d4246';
+    ctx.lineWidth = 0.09;
+    ctx.beginPath();
+    ctx.arc(x, z + 0.55, 0.2, 0, 7);
+    ctx.stroke();
+  };
+  hatch(37.4, 7.2);
+  grate(p, 11, 17.9, 1.3, 0.7, '#3b2616');
+  grate(p, 37.6, 26.6, 1.3, 0.7, '#3b2616');
+  shade(p, arena, '44,26,16');
+  return p.texture();
+}
+
+function crack(p: Painter, x: number, z: number, turn: number, steps: number, depth = 0) {
+  const points: [number, number][] = [[x, z]];
+  for (let i = 0; i < steps; i++) {
+    turn += p.between(-0.7, 0.7);
+    const long = p.between(0.25, 0.75);
+    x += Math.cos(turn) * long;
+    z += Math.sin(turn) * long;
+    points.push([x, z]);
+    if (depth < 2 && p.rng.next() < 0.2)
+      crack(p, x, z, turn + p.pick([-1, 1]), Math.ceil(steps * 0.45), depth + 1);
+  }
+  const shift = points.map(([a, b]): [number, number] => [a + 0.035, b + 0.045]);
+  p.line(shift, '#f1f1ea', 0.04, 0.35);
+  p.line(points, '#474b4e', 0.055 - depth * 0.012, 0.75);
+}
+
+/** Yellow and dark bars along a strip, leaning like tape. */
+function hazard(p: Painter, x: number, z: number, w: number, d: number, alpha = 0.85) {
+  const { ctx } = p;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, z, w, d);
+  ctx.clip();
+  p.rect(x, z, w, d, '#d9ab3f', alpha);
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = '#3b4146';
+  const wide = w > d,
+    run = wide ? w : d,
+    thick = wide ? d : w,
+    step = 0.9;
+  for (let u = -thick; u < run + thick; u += step) {
+    ctx.beginPath();
+    const at = (a: number, b: number): [number, number] => (wide ? [x + a, z + b] : [x + b, z + a]);
+    ctx.moveTo(...at(u, 0));
+    ctx.lineTo(...at(u + step / 2, 0));
+    ctx.lineTo(...at(u + step / 2 + thick, thick));
+    ctx.lineTo(...at(u + thick, thick));
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function yardFloor(arena: Arena, scale: number) {
+  const { width: w, depth: d } = arena;
+  const p = new Painter(w, d, scale, 907);
+  const { ctx } = p;
+  const slab = 5.333;
+  p.fill('#a3a7a8');
+  // Cast slabs, no two of one tone; a few were poured again later.
+  for (let x = 0; x < w; x += slab)
+    for (let z = 9; z < d; z += slab)
+      p.rect(
+        x,
+        z,
+        slab,
+        slab,
+        p.pick(['#a9acab', '#9ea2a4', '#a5a8a4', '#b0b2ae', '#989da0', '#a8aaa9']),
+      );
+  for (let i = 0; i < 74; i++)
+    p.stain(
+      p.rng.next() * w,
+      p.rng.next() * d,
+      p.between(1.4, 6),
+      p.between(0.9, 3.4),
+      p.pick(['70,78,84', '205,203,190', '96,92,82', '190,195,196']),
+      0.15,
+      p.between(0, 3),
+    );
+  p.speckle(['#5e6569', '#d8d9d2', '#83898b'], 5600, 0.03, 0.09, 0.32);
+
+  // The loading strip along the wall: smooth new concrete, marked in bays.
+  p.rect(0, 0, w, 9, '#bab9ae');
+  for (let i = 0; i < 26; i++)
+    p.stain(
+      p.rng.next() * w,
+      p.rng.next() * 9,
+      p.between(2, 5),
+      p.between(1, 2.4),
+      p.pick(['130,128,116', '222,220,205']),
+      0.24,
+    );
+  // Joints: a dark groove with one lit lip.
+  const joint = (points: [number, number][]) => {
+    p.line(
+      points.map(([x, z]): [number, number] => [x + 0.06, z + 0.06]),
+      '#dfe0da',
+      0.06,
+      0.5,
+    );
+    p.line(points, '#5a6064', 0.09, 0.8);
+  };
+  for (let x = slab; x < w - 1; x += slab)
+    joint([
+      [x, 0],
+      [x, d],
+    ]);
+  for (let z = 9 + slab; z < d - 1; z += slab)
+    joint([
+      [0, z],
+      [w, z],
+    ]);
+  const white = '#eceadb';
+  for (let i = 0; i < 6; i++) {
+    const x = w / 2 - 24 + i * 8 + 4;
+    if (Math.abs(x - 33) < 4.4 || x < 8 || x > w - 8) continue;
+    p.line(
+      [
+        [x - 3.4, 7.8],
+        [x - 3.4, 2.4],
+        [x + 3.4, 2.4],
+        [x + 3.4, 7.8],
+      ],
+      white,
+      0.16,
+      0.75,
+    );
+    p.text(String(i + 1), x, 5.3, 2.5, white, 0.55);
+  }
+  p.wear(0, 1.5, w, 7, '#bab9ae', 760, 0.55);
+  hazard(p, 0, 8.76, w, 0.42, 0.72);
+
+  // The tarmac road between the gates, mended more than once.
+  const [from, to] = gateSpan(d);
+  const road = d * 0.47,
+    half = 2.9;
+  p.rect(0, road - half - 0.16, w, half * 2 + 0.32, '#5e6568', 0.55);
+  p.rect(0, road - half, w, half * 2, '#83898c');
+  for (let i = 0; i < 40; i++)
+    p.stain(
+      p.rng.next() * w,
+      road + p.between(-1, 1) * half,
+      p.between(1.5, 5),
+      p.between(0.3, 0.9),
+      p.pick(['66,72,77', '158,162,160']),
+      0.28,
+    );
+  for (const [x, z, a, b] of [
+    [13, road - 2.6, 4.2, 2.3],
+    [25.4, road + 0.3, 6.4, 2.2],
+    [45, road - 1.7, 3.4, 3],
+    [52.8, road + 0.6, 4.6, 1.7],
+  ]) {
+    p.rect(x, z, a, b, '#6d7377');
+    ctx.strokeStyle = '#4b5155';
+    ctx.lineWidth = 0.13;
+    ctx.globalAlpha = 0.9;
+    ctx.strokeRect(x, z, a, b);
+    ctx.globalAlpha = 1;
+  }
+  for (const s of [-half + 0.28, half - 0.28])
+    p.line(
+      [
+        [0, road + s],
+        [w, road + s],
+      ],
+      '#e0cf9c',
+      0.13,
+      0.7,
+    );
+  p.line(
+    [
+      [2.4, road],
+      [w - 2, road],
+    ],
+    '#e9e3cd',
+    0.2,
+    0.75,
+    [2.6, 2],
+  );
+  p.wear(0, road - half, w, half * 2, '#7f8588', 900, 0.6);
+
+  // Loose gravel near the trench: slow going, and it has to look that way.
+  const [gx, gw, gz] = [w * 0.38, w * 0.24, d * 0.58];
+  p.foot(gx + gw / 2, (gz + d) / 2 + 1, gw + 0.2, d - gz + 2, 0.9, 0.5, '60,48,34');
+  p.blob(gx + gw / 2, gz + (d - gz) / 2 + 0.5, gw / 2 + 0.1, (d - gz) / 2 + 0.6, 0.035, 60, 10);
+  ctx.fillStyle = '#b09d7d';
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  for (let i = 0; i < 50; i++)
+    p.stain(
+      gx + p.rng.next() * gw,
+      p.between(gz, d),
+      p.between(1, 3.4),
+      p.between(0.6, 1.8),
+      p.pick(['112,92,66', '205,188,152', '140,120,92']),
+      0.3,
+    );
+  for (let i = 0; i < 3400; i++) {
+    const size = p.between(0.06, 0.2),
+      x = gx + p.rng.next() * gw,
+      z = p.between(gz, d);
+    p.rect(x + 0.03, z + 0.05, size, size * 0.75, '#4a3c2a', 0.4);
+    p.rect(x, z, size, size * 0.75, p.pick(['#cdbd9c', '#9c8a6c', '#ded2b6', '#86775f']), 0.85);
+  }
+  p.tracks([gx + 2, d, gx + 4, 40, gx + 6, 34, gx + 3, gz - 2], '#5f4d36', 0.5);
+  p.tracks([gx + gw - 2, d, gx + 10, 42, gx + 12, 34, gx + 13, gz - 2], '#5f4d36', 0.44);
+  ctx.restore();
+
+  // A turning circle left of the gravel, a cargo square on the right.
+  ctx.strokeStyle = '#d8b250';
+  ctx.globalAlpha = 0.6;
+  ctx.lineWidth = 0.42;
+  ctx.setLineDash([1.7, 0.8]);
+  ctx.lineCap = 'butt';
+  ctx.beginPath();
+  ctx.arc(15.2, 35.6, 4.6, 0, 7);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 0.42;
+  ctx.lineWidth = 0.14;
+  ctx.strokeStyle = white;
+  ctx.beginPath();
+  ctx.arc(15.2, 35.6, 3.9, 0, 7);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.lineCap = 'round';
+  p.text('P', 15.2, 35.8, 4.2, white, 0.34);
+  hazard(p, 44.8, 31.2, 8.6, 0.42, 0.62);
+  hazard(p, 44.8, 37.4, 8.6, 0.42, 0.62);
+  p.line(
+    [
+      [44.8, 31.6],
+      [53.4, 37.4],
+    ],
+    white,
+    0.16,
+    0.4,
+  );
+  p.line(
+    [
+      [53.4, 31.6],
+      [44.8, 37.4],
+    ],
+    white,
+    0.16,
+    0.4,
+  );
+  // Stop lines and arrows where the balloons come in.
+  for (const side of [0, 1]) {
+    const x = side ? w - 7.6 : 7.2;
+    hazard(p, x, from + 0.4, 0.42, road - half - from - 0.8, 0.66);
+    hazard(p, x, road + half + 0.4, 0.42, to - road - half - 0.8, 0.66);
+  }
+  p.wear(7, 30, 50, 14, '#a3a7a8', 520, 0.55);
+  p.wear(6, from, 3, to - from, '#a3a7a8', 100, 0.5);
+  p.wear(w - 9, from, 3, to - from, '#a3a7a8', 100, 0.5);
+
+  for (let i = 0; i < 15; i++)
+    crack(
+      p,
+      p.rng.next() * w,
+      p.between(10, d - 1),
+      p.between(0, 6),
+      5 + Math.floor(p.between(0, 6)),
+    );
+  const rubber = '#33383c';
+  p.tracks([4, 21, 18, 21, 24, 26, 20, 38], rubber, 0.24);
+  p.tracks([60, 24, 48, 24, 42, 16, 46, 4], rubber, 0.24);
+  p.tracks([12, 4, 14, 14, 26, 14, 34, 19], rubber, 0.2, { gauge: 1.8 });
+  p.tracks([56, 44, 50, 34, 44, 30, 44, 24], rubber, 0.2, { gauge: 1.8 });
+  p.tracks([8, 44, 24, 44, 14, 28, 8, 28], rubber, 0.14, { gauge: 1.4, tread: false });
+  for (const [x, z, r] of [
+    [22, 13.6, 1.5],
+    [50.6, 12.2, 1.1],
+    [8.6, 32.6, 0.9],
+    [47.4, 28.2, 1.3],
+    [21.5, 42.6, 1],
+    [29, 4.6, 0.8],
+  ]) {
+    p.stain(x, z, r * 1.5, r, '38,38,46', 0.55, x);
+    p.stain(x + r, z + r * 0.8, r * 0.4, r * 0.3, '38,38,46', 0.5);
+    p.stain(x - r * 0.2, z - r * 0.1, r * 0.55, r * 0.35, '94,104,128', 0.4, x);
+  }
+  puddle(p, 11.4, 15.2, 1.7, 0.72);
+  puddle(p, 54.2, 28.6, 1.3, 0.6);
+  puddle(p, 42.8, 44.6, 1.9, 0.7);
+  puddle(p, 24.4, 24.6, 1.1, 0.34);
+  for (const [x, z] of [
+    [18.6, 9.8],
+    [45.4, 9.8],
+    [10.6, 26.8],
+    [54, 18.4],
+  ])
+    grate(p, x, z, 1.7, 0.6, '#3e4549');
+  for (const [x, z] of [
+    [31.6, 12.6],
+    [18.8, 29.4],
+    [50.2, 41.8],
+  ]) {
+    p.stain(x, z, 0.95, 0.95, '30,34,38', 0.5);
+    ctx.fillStyle = '#6b7276';
+    ctx.beginPath();
+    ctx.arc(x, z, 0.62, 0, 7);
+    ctx.fill();
+    ctx.strokeStyle = '#a7aeae';
+    ctx.lineWidth = 0.08;
+    ctx.stroke();
+    for (let a = -2; a <= 2; a++) p.rect(x - 0.42, z + a * 0.19 - 0.04, 0.84, 0.07, '#4a5155');
+  }
+  shade(p, arena, '30,32,44');
+  return p.texture();
+}
+
+const painted = new Map<string, CanvasTexture>();
+/** The painted floor of an arena. Its fixed scenery never moves, so one per arena is enough. */
+export function floorTexture(arena: Arena, fine: boolean) {
+  const key = `${arena.kind}${fine}`;
+  let texture = painted.get(key);
+  if (!texture) {
+    texture =
+      arena.kind === 'barn' ? barnFloor(arena, fine ? 42 : 24) : yardFloor(arena, fine ? 38 : 20);
+    painted.set(key, texture);
+  }
+  return texture;
+}

@@ -1,0 +1,721 @@
+/* Owned by the deploy screens. */
+@layer screens {
+  .deploy {
+    /* Words grow with the text size, so their panel does too. */
+    --wide: calc(21.5rem + (var(--text) - 1) * 8rem);
+    --dock: 11rem;
+  }
+  .deploy-tabs {
+    display: none;
+  }
+
+  /* NEXT WAVE */
+  .wave-panel {
+    position: absolute;
+    left: var(--gap);
+    top: 5.75rem;
+    width: var(--wide);
+    max-height: calc(100vh - 5.75rem - var(--dock) - 1.125rem);
+    pointer-events: auto;
+  }
+  .wave-panel > .label {
+    margin-top: 0.125rem;
+  }
+  .wave-details {
+    margin: -0.375rem -0.625rem -0.375rem 0;
+    text-shadow: inherit;
+  }
+  .wave-details .icon {
+    font-size: 0.875rem;
+  }
+  .wave-chart {
+    margin: 0.75rem 0 0.875rem;
+  }
+  .wave-panel .firepower {
+    margin: 0 0.125rem 0.875rem;
+    white-space: nowrap;
+  }
+  .wave-line {
+    font-weight: 600;
+    line-height: 1.4;
+    color: #d5def2;
+  }
+  .wave-line + .firepower {
+    margin: 0.625rem 0 0;
+  }
+  .wave-ready p:first-child {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    font-weight: 600;
+    color: var(--good);
+  }
+  .wave-ahead {
+    margin: 0.25rem 0 0 1.875rem;
+    color: #d5def2;
+  }
+  .wave-advice {
+    position: relative;
+    overflow: hidden;
+    margin-bottom: -0.25rem;
+    padding: 0.75rem 0.75rem 0.875rem 1.125rem;
+    border-radius: 0.75rem;
+    background: var(--warn-ink);
+    box-shadow: inset 0 0 0 0.125rem var(--warn);
+    color: #f5d9cb;
+    font-size: max(14px, calc(0.875rem * var(--text)));
+  }
+  /* Risk is the one place for hazard tape. */
+  .wave-advice::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 0.5rem;
+    background: repeating-linear-gradient(-45deg, var(--go) 0 0.75rem, #1a1a22 0.75rem 1.5rem);
+  }
+  .wave-advice h3 {
+    font: 600 max(14px, calc(1rem * var(--text))) / 1.35 var(--body);
+    color: #ffd9c2;
+  }
+  .wave-advice > p {
+    margin-top: 0.125rem;
+  }
+  .wave-advice > .key {
+    width: 100%;
+    margin-top: 0.75rem;
+    padding: 0.625rem;
+    white-space: normal;
+    text-align: center;
+  }
+  .wave-advice > .key .icon {
+    font-size: 0.875rem;
+  }
+  .wave-step {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4375rem 0.625rem;
+    border-radius: 0.5rem;
+    background: #1a0f16;
+    font-weight: 600;
+  }
+  .wave-advice > .wave-step {
+    margin-top: 0.375rem;
+  }
+  .wave-step > .icon:first-child {
+    color: var(--warn);
+  }
+  .wave-step .is-light {
+    color: var(--bad);
+  }
+  .wave-step .is-fair {
+    color: #ffd9a0;
+  }
+  .wave-step .is-strong {
+    color: var(--good);
+  }
+  .wave-advice > .wave-also {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    margin-top: 0.8125rem;
+  }
+  /* What a carrier drops floats under it, not beside it. */
+  :is(.wave-chart, .launch-chart) .reach-lane.is-cargo {
+    position: absolute;
+    left: 50%;
+    width: 1.625rem;
+    translate: -50% 0;
+  }
+  :is(.wave-chart, .launch-chart) .reach-lane.is-split:first-of-type:has(+ .is-cargo) {
+    width: 3rem;
+  }
+  :is(.wave-chart, .launch-chart).is-crowded .reach-lane.is-split:first-of-type:has(+ .is-cargo) {
+    width: 2.25rem;
+  }
+  .wave-panel:not([data-tight='0']) .wave-why:has(+ .wave-step),
+  .wave-panel:is([data-tight='2'], [data-tight='3']) .wave-also,
+  .wave-panel[data-tight='3'] > .label {
+    display: none;
+  }
+  .deploy:has(.coach-buy) .wave-panel {
+    /* Room for the foreman. */
+    max-height: calc(100vh - 5.75rem - var(--dock) - 9.125rem);
+  }
+  /* No room for "Your reach" beside the first capsule. */
+  .is-bare .reach-zone {
+    font-size: 0;
+  }
+  .reach-heads > div {
+    position: relative;
+  }
+  .reach-tip {
+    position: absolute;
+    z-index: 3;
+    left: 50%;
+    bottom: calc(100% + 0.375rem);
+    translate: -50% 0;
+    padding: 0.1875rem 0.5rem;
+    border-radius: 0.375rem;
+    font: 600 var(--t-small) / 1.3 var(--body);
+    white-space: nowrap;
+    color: #22305a;
+    background: var(--cream);
+    box-shadow: 0 0.1875rem 0 var(--edge);
+    pointer-events: none;
+  }
+
+  /* FLEET */
+  .deploy-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.625rem 0.5rem;
+  }
+  .deploy-actions .key {
+    justify-content: flex-start;
+    padding-inline: 0.5rem 0.4375rem;
+    gap: 0.3125rem;
+    font-size: max(13px, calc(0.875rem * (0.4 + 0.6 * var(--text))));
+  }
+  .deploy-actions .key > .icon {
+    /* Gone at the largest text size: the words need the room. */
+    width: clamp(0rem, (1.25 - var(--text)) * 99rem, 1rem);
+  }
+  .deploy-actions .kbd {
+    min-width: 1.25rem;
+    padding-inline: 0.25rem;
+  }
+  .deploy .fleet-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .deploy .select {
+    min-width: 0;
+  }
+  .deploy .fleet-head {
+    transition: opacity 120ms;
+  }
+  .deploy .fleet-head:has(.deploy-idle) {
+    opacity: 0.35;
+  }
+
+  /* DOCK */
+  .dock {
+    position: absolute;
+    left: var(--gap);
+    right: 20.5rem;
+    bottom: 1.75rem;
+    display: flex;
+    align-items: stretch;
+    gap: 0.625rem;
+    padding: 0.75rem 0.75rem 1rem;
+  }
+  /* A little roller door. */
+  .dock-garage {
+    flex: none;
+    flex-direction: column;
+    gap: 0.25rem;
+    width: 6.25rem;
+    padding: 0.5rem 0.25rem;
+    background:
+      repeating-linear-gradient(
+        #ffffff26 0 0.125rem,
+        transparent 0.125rem 0.5rem,
+        #0003 0.5rem 0.625rem
+      ),
+      linear-gradient(#6f86bd, #40558c);
+  }
+  .dock-garage > .icon {
+    font-size: 1.75rem;
+  }
+  .dock-garage .display {
+    font-size: 1.125rem;
+    text-shadow: 0 0.125rem 0 #1a254799;
+  }
+  .dock-tiles {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+  .dock-tile {
+    isolation: isolate;
+    padding: 0.375rem 0.25rem 0.5rem;
+    border-radius: 0.625rem;
+    transition: transform 160ms ease-out;
+  }
+  .dock-tile.key-quiet,
+  .dock-tile.key-quiet:hover:not(:disabled) {
+    background: #0e1630;
+    box-shadow:
+      inset 0 0.1875rem 0 #070b1a,
+      0 0.0625rem 0 #ffffff1c;
+  }
+  .dock-tile:hover {
+    transform: translateY(-0.1875rem);
+  }
+  .dock-tile:active:not(:disabled) {
+    transform: translateY(0.125rem);
+  }
+  .dock-tile .key-text {
+    justify-items: center;
+    gap: 0;
+    width: 100%;
+  }
+  .dock-tile .key-label {
+    display: grid;
+    justify-items: center;
+    width: 100%;
+  }
+  .dock-tile .kbd {
+    position: absolute;
+    z-index: 2;
+    left: 0.375rem;
+    top: 0.375rem;
+  }
+  .deploy .dock-tile .vehicle-thumb {
+    max-width: calc(100% + 0.5rem);
+  }
+  .dock-name {
+    position: relative;
+    font: 600 max(14px, calc(0.875rem * var(--text))) / 1.3 var(--body);
+  }
+  .dock-price,
+  .dock-yours {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: 1.5rem;
+  }
+  .dock-price {
+    font-size: max(16px, calc(1.1875rem * (0.6 + 0.4 * var(--text))));
+    color: var(--go);
+  }
+  .dock-yours {
+    font: 700 max(13px, calc(0.875rem * (0.5 + 0.5 * var(--text)))) / 1.2 var(--body);
+    white-space: nowrap;
+  }
+  .dock-tag {
+    position: absolute;
+    z-index: 2;
+    right: -0.25rem;
+    top: -0.75rem;
+    padding: 0.125rem 0.5rem;
+    border-radius: 0.5rem;
+    font: 700 var(--t-small) / 1.3 var(--body);
+    color: #10182f;
+    background: var(--warn);
+  }
+  .dock-tile.is-parked {
+    box-shadow: 0 0 0 0.1875rem var(--warn) !important;
+  }
+  .is-short .vehicle-tile {
+    filter: saturate(0.45) brightness(0.6);
+  }
+  .deploy .is-short .vehicle-thumb {
+    filter: saturate(0.55) brightness(0.75);
+  }
+  .is-short .dock-price {
+    color: var(--steel);
+  }
+  .is-refused .dock-price {
+    color: var(--bad);
+    animation: deploy-refuse 320ms;
+  }
+  .dock-tile.key-gold {
+    background: linear-gradient(#ffe07a, #ffb91e);
+    box-shadow:
+      0 0 0 0.125rem #4d2c00,
+      inset 0 0.1875rem 0 #fff3b8,
+      0 0.3125rem 0 0.125rem var(--go-lip),
+      0 0 1.5rem 0.25rem #ffc629a0;
+  }
+  .dock-tile.key-gold .dock-price {
+    color: inherit;
+  }
+  @keyframes deploy-refuse {
+    20% {
+      transform: translateX(-0.25rem);
+    }
+    50% {
+      transform: translateX(0.25rem);
+    }
+    75% {
+      transform: translateX(-0.125rem);
+    }
+  }
+  .dock-card {
+    --tile: calc((100vw - 29.875rem) / 8);
+    position: absolute;
+    z-index: 5;
+    bottom: calc(100% + 1.25rem);
+    /* Over its tile, but never over Next wave, where its reach is being drawn. */
+    left: clamp(
+      var(--wide) + 0.75rem,
+      7.625rem + var(--tile) * (var(--slot) + 0.5) - 11rem,
+      100vw - 22rem - 22rem
+    );
+    width: 22rem;
+    padding: 0.75rem 1rem 1rem;
+    pointer-events: none !important;
+    animation: fade 120ms both;
+  }
+  .dock-card header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.125rem 0.75rem;
+  }
+  .dock-card header b {
+    font-size: 1.375rem;
+  }
+  .dock-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    margin-top: 0.625rem;
+  }
+  .dock-card .chip {
+    padding: 0.1875rem 0.5rem;
+    font-size: var(--t-small);
+  }
+  .dock-cannot .icon {
+    color: var(--warn);
+  }
+  .dock-short {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin-top: 0.625rem;
+    font: 600 var(--t-small) / 1.3 var(--body);
+    color: var(--fog);
+  }
+
+  .deploy-start {
+    position: absolute;
+    right: var(--gap);
+    bottom: 1.75rem;
+    width: 17.5rem;
+    white-space: normal;
+  }
+  .deploy-start .icon {
+    font-size: 1.75rem;
+  }
+
+  /* Little room: portraits and prices, then one side panel at a time. */
+  @media (max-width: 1279px) {
+    .dock-name {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .dock-yours {
+      white-space: normal;
+      text-align: center;
+    }
+  }
+  @media (max-width: 959px) {
+    .deploy {
+      --panels: 9.25rem;
+    }
+    .deploy-tabs {
+      position: absolute;
+      left: var(--gap);
+      top: 5.5rem;
+      display: flex;
+      gap: 0.5rem;
+    }
+    .deploy .wave-panel {
+      top: var(--panels);
+      max-height: calc(100vh - var(--panels) - var(--dock) - 1.125rem);
+    }
+    .deploy .fleet-rail {
+      top: var(--panels);
+      left: var(--gap);
+      right: auto;
+    }
+    .deploy:not([data-side='wave']) .wave-panel,
+    .deploy:not([data-side='fleet']) .fleet-rail {
+      display: none;
+    }
+    .dock {
+      right: 14.5rem;
+    }
+    .dock-garage {
+      width: 4.5rem;
+    }
+    .dock-garage .display {
+      font-size: 0.9375rem;
+    }
+    .dock-tiles {
+      gap: 0.25rem;
+    }
+    .dock-tile .kbd,
+    .dock-price .icon {
+      display: none;
+    }
+    .dock-tag {
+      top: -1rem;
+    }
+    .dock-card {
+      left: auto;
+      right: 0;
+    }
+    .deploy-start {
+      width: 12rem;
+      padding-inline: 1rem;
+    }
+    .deploy-start,
+    .deploy-start .key-label {
+      font-size: 1.25rem;
+    }
+    .deploy .deploy-placing {
+      gap: 0.875rem;
+    }
+    .deploy .deploy-click {
+      display: none;
+    }
+  }
+
+  /* PLACING */
+  .deploy-placing {
+    position: absolute;
+    /* Not translate: the plate comes in with a transform of its own. */
+    left: 50%;
+    translate: -50% 0;
+    bottom: 1.75rem;
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    padding: 0.875rem 1.25rem 1.125rem;
+    white-space: nowrap;
+  }
+  .deploy-placing .vehicle-thumb {
+    width: 5rem;
+  }
+  .deploy-placing-name {
+    display: grid;
+    gap: 0.125rem;
+    font-weight: 600;
+  }
+  .deploy-placing-name b {
+    font-size: 1.5rem;
+  }
+  .deploy-placing .is-paid {
+    color: var(--go);
+  }
+  .deploy-placing .is-free {
+    color: var(--good);
+  }
+  .deploy-click {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 600;
+  }
+  .deploy-why {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.875rem 0.6875rem 0.75rem;
+    border-radius: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: none !important;
+  }
+  .deploy-why.is-off {
+    visibility: hidden;
+  }
+  .deploy-why .icon {
+    color: var(--bad);
+    font-size: 1.125rem;
+  }
+
+  /* COACH MARKS. The foreman stands behind the dock, so that no button is covered. */
+  .dock,
+  .deploy-start,
+  .deploy-placing {
+    z-index: 21;
+  }
+  .hint:is(.coach-buy, .coach-place, .coach-start) .foreman {
+    width: var(--foreman);
+    margin-right: -2.25rem;
+  }
+  .coach-buy {
+    --foreman: 9.5rem;
+    --tail: 3.5rem;
+    left: 1rem;
+    bottom: 10.625rem;
+  }
+  .coach-place {
+    --foreman: 11rem;
+    --tail: 2rem;
+    right: 3rem;
+    bottom: 9.5rem;
+  }
+  .coach-start {
+    --foreman: 10rem;
+    --tail: 9rem;
+    right: var(--gap);
+    bottom: 7.75rem;
+  }
+
+  /* LAUNCH CHECK */
+  @media (max-height: 800px) {
+    .launch .dialog-panel {
+      margin-top: 2.5rem;
+    }
+    .launch .dialog-panel > .dialog-prop {
+      left: -5.75rem;
+      top: -5.875rem;
+      width: 9.5rem;
+    }
+  }
+  .launch-lead {
+    font-size: max(15px, calc(1.0625rem * var(--text)));
+    color: #d5def2;
+  }
+  .launch-chart {
+    margin: 0.75rem 0 1.125rem;
+  }
+  .launch .firepower {
+    margin: 0 0.125rem 1.125rem;
+  }
+  .launch-fix {
+    width: 100%;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    justify-items: start;
+    gap: 1rem;
+    padding: 0.875rem 1.25rem 1.125rem;
+    text-align: left;
+    white-space: normal;
+  }
+  .launch-fix .key-label {
+    font: 400 1.625rem/1.1 var(--display);
+  }
+  .launch-fix .key-sub {
+    font-size: var(--t-body);
+  }
+  .launch-fix .key-text {
+    grid-column: 1 / -1;
+    align-content: center;
+    min-height: 3.375rem;
+    padding-left: 5rem;
+  }
+  .launch-fix .vehicle-thumb {
+    position: absolute;
+    left: 1.25rem;
+    top: 50%;
+    width: 4.25rem;
+    translate: 0 -52%;
+  }
+  .launch-fix.is-start {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .launch-fix.is-start .key-text {
+    min-height: 0;
+    padding: 0.375rem 0;
+  }
+  .launch-fix.is-start .icon {
+    font-size: 1.5rem;
+  }
+  .launch-ways {
+    display: flex;
+    gap: 0.875rem;
+    margin-top: 1.125rem;
+  }
+  .launch-ways .key {
+    flex: 1;
+    padding: 0.75rem;
+  }
+
+  /* DETAILS */
+  /* Clear of the text, which runs to the edge here. */
+  .details .dialog-panel > .dialog-prop {
+    right: -12.375rem;
+  }
+  .details-lead {
+    margin-bottom: 0.5rem;
+    font-size: max(15px, calc(1.0625rem * var(--text)));
+    color: #d5def2;
+  }
+  .details h2.display:not(.sign h2) {
+    margin: 1rem 0 0.125rem;
+    font-size: 1.375rem;
+  }
+  .details-fact {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.875rem;
+    padding: 0.75rem 0;
+    box-shadow: inset 0 -0.0625rem 0 #ffffff1c;
+  }
+  .details-fact h3 {
+    font: 700 var(--t-large) / 1.35 var(--body);
+  }
+  .details-fact p {
+    margin-top: 0.125rem;
+    color: #d5def2;
+  }
+  .details-fact p.label {
+    margin-top: 0.375rem;
+    color: var(--fog);
+  }
+  .details-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    font-size: 1.75rem;
+    color: var(--go);
+  }
+  .is-ahead .details-icon {
+    width: 1.75rem;
+    font-size: 1.375rem;
+    color: var(--p-traction);
+  }
+  .details-round {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 50%;
+    font-size: 1.125rem;
+    color: #22305a;
+    background: #fff0cc;
+  }
+  .details-who {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin-top: 0.375rem;
+  }
+  .details-who li {
+    position: relative;
+  }
+  .details-who .vehicle-thumb {
+    width: 2.75rem;
+  }
+  .details-who .is-part .vehicle-thumb {
+    opacity: 0.4;
+  }
+  .details-who b {
+    position: absolute;
+    inset: auto 0 -0.125rem;
+    text-align: center;
+    font: 700 var(--t-small) / 1.1 var(--body);
+    color: var(--warn);
+  }
+}

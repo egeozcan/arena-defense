@@ -25,7 +25,10 @@ test('all 160 upgrade SVG graphics exist and are valid SVGs', () => {
         assert.ok(content.includes('</svg>'), `Missing </svg> in ${filename}`);
         assert.ok(content.includes('viewBox="0 0 64 64"'), `Missing viewBox in ${filename}`);
         assert.ok(
-          content.includes(`>T${tier}</text>`),
+          content
+            .split('tier-pips')[1]
+            ?.split('</g>')[0]
+            .match(/<circle/g)?.length === tier,
           `Missing tier T${tier} badge in ${filename}`,
         );
         checked++;

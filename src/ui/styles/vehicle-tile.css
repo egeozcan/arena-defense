@@ -1,0 +1,93 @@
+/* The backdrop of a vehicle's portrait: a lit stage in a hue that sets off its paint, kept to
+   the cool half of the wheel so that eight in a row stay calm on the navy dock. Give the
+   element behind the picture class="vehicle-tile" and data-kind. */
+@layer kit {
+  .vehicle-tile {
+    --lit: #6f9bf0;
+    --mid: #3560b8;
+    --low: #1b2f69;
+    position: relative;
+    isolation: isolate;
+    background:
+      radial-gradient(38% 9% at 50% 86%, #070b1cb8 30%, transparent),
+      radial-gradient(68% 64% at 50% 44%, var(--lit), transparent),
+      linear-gradient(var(--mid), var(--low));
+  }
+  /* Rays from behind the vehicle, fading before they reach the edge. */
+  .vehicle-tile::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: repeating-conic-gradient(
+      from 9deg at 50% 52%,
+      #fff 0deg 9deg,
+      transparent 11deg 28deg,
+      #fff 30deg
+    );
+    -webkit-mask: radial-gradient(75% 90% at 50% 52%, #000 25%, transparent);
+    mask: radial-gradient(75% 90% at 50% 52%, #000 25%, transparent);
+    opacity: 0.16;
+  }
+  /* At the head of a dock tile: runs out into the well above the name. */
+  .vehicle-tile.is-head {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 4.875rem;
+    border-radius: inherit;
+    -webkit-mask: linear-gradient(#000 72%, transparent);
+    mask: linear-gradient(#000 72%, transparent);
+  }
+  /* The picture that follows it: clear of the key badge and over the upper edge. */
+  .vehicle-tile.is-head + .vehicle-thumb {
+    position: relative;
+    width: 6.375rem;
+    margin: -1.0625rem 0 -0.0625rem;
+    translate: 0.25rem;
+    filter: drop-shadow(0 0.1875rem 0.125rem #070b1c99);
+  }
+  .vehicle-tile.is-head[data-kind='crane'] + .vehicle-thumb {
+    translate: 0.75rem;
+  }
+  .vehicle-tile[data-kind='harvester'] {
+    --lit: #5fbfd4;
+    --mid: #23758f;
+    --low: #143f5f;
+  }
+  .vehicle-tile[data-kind='sprayer'] {
+    --lit: #9a8ee8;
+    --mid: #5450ac;
+    --low: #2b2a6c;
+  }
+  .vehicle-tile[data-kind='excavator'] {
+    --lit: #6f9ff2;
+    --mid: #365eb6;
+    --low: #1d3170;
+  }
+  .vehicle-tile[data-kind='crane'] {
+    --lit: #5cb4e6;
+    --mid: #2870aa;
+    --low: #173c6c;
+  }
+  .vehicle-tile[data-kind='baler'] {
+    --lit: #62c4b4;
+    --mid: #267c80;
+    --low: #154457;
+  }
+  .vehicle-tile[data-kind='blower'] {
+    --lit: #b58ae0;
+    --mid: #6d4aa6;
+    --low: #372766;
+  }
+  .vehicle-tile[data-kind='bulldozer'] {
+    --lit: #838fee;
+    --mid: #4553b4;
+    --low: #25306f;
+  }
+  .vehicle-tile[data-kind='mixer'] {
+    --lit: #5fc6cc;
+    --mid: #23798d;
+    --low: #14435f;
+  }
+}

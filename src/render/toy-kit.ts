@@ -1,0 +1,285 @@
+import {
+  BufferAttribute,
+  BufferGeometry,
+  CylinderGeometry,
+  Euler,
+  ExtrudeGeometry,
+  LatheGeometry,
+  Matrix4,
+  Quaternion,
+  ReplaceStencilOp,
+  ShaderMaterial,
+  Shape,
+  Sphere,
+  SphereGeometry,
+  TorusGeometry,
+  Vector2,
+  Vector3,
+} from 'three';
+import { RoundedBoxGeometry } from 'three-stdlib';
+import { merge, paint } from './toon-props';
+
+export type Vec = [number, number, number];
+interface Turn {
+  rx?: number;
+  ry?: number;
+  rz?: number;
+}
+
+const UP = new Vector3(0, 1, 0);
+/** Track links pass by every so many metres: a few pixels each in the overview. */
+const PITCH = 0.36;
+
+/**
+ * Collects the broad painted solids of one moving part into a single geometry. Meant for
+ * the overview, where a metre is some twenty pixels: nothing here should be under 0.08 m.
+ */
+export class Toy {
+  private readonly parts: BufferGeometry[] = [];
+  /** Every solid as a ball, for whoever has to keep clear of the vehicle. */
+  private readonly balls: Sphere[] = [];
+
+  add(source: BufferGeometry, hue: string, at: Vec = [0, 0, 0], turn: Turn = {}) {
+    const part = paint(source, hue);
+    if (part !== source) source.dispose();
+    part.applyMatrix4(
+      new Matrix4().compose(
+        new Vector3(...at),
+        new Quaternion().setFromEuler(new Euler(turn.rx ?? 0, turn.ry ?? 0, turn.rz ?? 0)),
+        new Vector3(1, 1, 1),
+      ),
+    );
+    if (!part.attributes.aBelt)
+      part.setAttribute(
+        'aBelt',
+        new BufferAttribute(new Float32Array(part.attributes.position.count * 2), 2),
+      );
+    part.computeBoundingSphere();
+    this.balls.push(part.boundingSphere!.clone());
+    this.parts.push(part);
+    return this;
+  }
+
+  /** A moulded block centred on the point. */
+  box(at: Vec, size: Vec, hue: string, turn: Turn & { round?: number } = {}) {
+    const round = Math.min(turn.round ?? 0.085, Math.min(...size) * 0.42);
+    return this.add(new RoundedBoxGeometry(...size, 1, round), hue, at, turn);
+  }
+
+  /** A round bar between two points; `end` is its radius at the far one. */
+  rod(from: Vec, to: Vec, radius: number, hue: string, end = radius, facets = 14) {
+    const [a, b] = [new Vector3(...from), new Vector3(...to)];
+    const way = b.clone().sub(a),
+      length = way.length();
+    const bar = new CylinderGeometry(end, radius, length, facets);
+    bar.applyQuaternion(new Quaternion().setFromUnitVectors(UP, way.normalize()));
+    const [x, y, z] = a.add(b).multiplyScalar(0.5).toArray();
+    return this.add(bar, hue, [x, y, z]);
+  }
+
+  ball(at: Vec, radius: number, hue: string) {
+    return this.add(new SphereGeometry(radius, 14, 9), hue, at);
+  }
+
+  /** A hoop in the plane of x and y. */
+  hoop(at: Vec, radius: number, wire: number, hue: string) {
+    return this.add(new TorusGeometry(radius, wire, 8, 28), hue, at);
+  }
+
+  /** A body of revolution along z, given as pairs of radius and z. */
+  turned(at: Vec, profile: [number, number][], hue: string, rx = 0) {
+    const shape = new LatheGeometry(
+      profile.map(([r, z]) => new Vector2(Math.max(0.0001, r), z)),
+      24,
+    );
+    return this.add(shape.rotateX(Math.PI / 2), hue, at, { rx });
+  }
+
+  /** One of `count` sectors of a body of revolution along z, wound by `twist` radians. */
+  stave(profile: [number, number][], index: number, count: number, twist: number, hue: string) {
+    const step = (Math.PI * 2) / count;
+    const shape = new LatheGeometry(
+      profile.map(([r, z]) => new Vector2(Math.max(0.0001, r), z)),
+      5,
+      index * step,
+      step,
+    );
+    const at = shape.attributes.position,
+      facing = shape.attributes.normal;
+    for (let i = 0; i < at.count; i++) {
+      const turn = at.getY(i) * twist,
+        [s, c] = [Math.sin(turn), Math.cos(turn)];
+      for (const a of [at, facing]) {
+        const [x, z] = [a.getX(i), a.getZ(i)];
+        a.setX(i, x * c + z * s);
+        a.setZ(i, z * c - x * s);
+      }
+    }
+    return this.add(shape.rotateX(Math.PI / 2), hue);
+  }
+
+  /** A slab across the vehicle, cut to its side elevation in z and y. */
+  plate(x: number, width: number, outline: [number, number][], hue: string, bevel = 0.05) {
+    const shape = new Shape();
+    outline.forEach(([z, y], i) => (i ? shape.lineTo(z, y) : shape.moveTo(z, y)));
+    shape.closePath();
+    const slab = new ExtrudeGeometry(shape, {
+      depth: width - bevel * 2,
+      bevelSize: bevel * 0.7,
+      bevelThickness: bevel,
+      bevelSegments: 1,
+    });
+    // The extrusion runs along its own z; turn that to x and the drawing to z and y.
+    return this.add(slab.rotateY(-Math.PI / 2), hue, [x + width / 2 - bevel, 0, 0]);
+  }
+
+  /** A crawler track. Its links are painted by the shader, see `toyMaterial`. */
+  belt(side: number, x: number, width: number, half: number, radius: number, hue: string) {
+    const at: number[] = [],
+      belt: number[] = [];
+    const steps = 9,
+      soft = 0.07;
+    // Over the top to the front, round it, back along the floor and up again.
+    const path: { y: number; z: number; ny: number; nz: number; s: number }[] = [];
+    for (let i = 0; i <= steps * 2 + 1; i++) {
+      const front = i <= steps,
+        a = ((front ? i : i - 1) / steps) * Math.PI,
+        [ny, nz] = [Math.cos(a), Math.sin(a)];
+      const y = radius + ny * radius,
+        z = (front ? half : -half) + nz * radius;
+      const last = path[path.length - 1];
+      path.push({ y, z, ny, nz, s: last ? last.s + Math.hypot(y - last.y, z - last.z) : 0 });
+    }
+    path.push({ ...path[0], s: path[path.length - 1].s + half * 2 });
+    const point = (i: number, across: number, inset: number) => {
+      const p = path[i];
+      return [across, p.y - p.ny * inset, p.z - p.nz * inset];
+    };
+    const w = width / 2;
+    const strips: [number, number, number, number, boolean][] = [
+      [-w, soft, -w + soft, 0, true],
+      [-w + soft, 0, w - soft, 0, true],
+      [w - soft, 0, w, soft, true],
+      [-w, radius * 0.86, -w, soft, false],
+      [w, soft, w, radius * 0.86, false],
+    ];
+    for (const [x0, in0, x1, in1, link] of strips)
+      for (let i = 0; i + 1 < path.length; i++) {
+        const [a, b, c, d] = [
+          point(i, x0, in0),
+          point(i, x1, in1),
+          point(i + 1, x1, in1),
+          point(i + 1, x0, in0),
+        ];
+        at.push(...a, ...c, ...b, ...a, ...d, ...c);
+        for (const k of [i, i + 1, i, i, i + 1, i + 1]) belt.push(link ? side : 0, path[k].s);
+      }
+    const shape = new BufferGeometry();
+    shape.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
+    shape.setAttribute('aBelt', new BufferAttribute(new Float32Array(belt), 2));
+    shape.computeVertexNormals();
+    return this.add(shape, hue, [x, 0, 0]);
+  }
+
+  /** A wheel about the x axis: soft tyre with lugs and a coloured hub on both sides. */
+  wheel(at: Vec, radius: number, width: number, tyre: string, hub: string) {
+    const w = width / 2,
+      soft = 0.1;
+    const shape = new LatheGeometry(
+      [
+        [0.001, -w * 0.8],
+        [radius - soft, -w],
+        [radius, -w + soft],
+        [radius, w - soft],
+        [radius - soft, w],
+        [0.001, w * 0.8],
+      ].map(([r, x]) => new Vector2(r, x)),
+      20,
+    );
+    const place = shape.attributes.position,
+      belt = new Float32Array(place.count * 2);
+    for (let i = 0; i < place.count; i++) {
+      const [x, z] = [place.getX(i), place.getZ(i)];
+      if (Math.hypot(x, z) < radius * 0.8) continue;
+      belt[i * 2] = -1;
+      // The seam of the turned shape repeats its first column at a full turn.
+      belt[i * 2 + 1] = (Math.floor(i / 6) / 20) * Math.PI * 2 * radius;
+    }
+    shape.setAttribute('aBelt', new BufferAttribute(belt, 2));
+    this.add(shape.rotateZ(Math.PI / 2), tyre, at);
+    const [x, y, z] = at;
+    for (const side of [-1, 1]) {
+      this.rod([x, y, z], [x + side * (w + 0.02), y, z], radius * 0.56, hub, radius * 0.5, 16);
+      this.rod([x, y, z], [x + side * (w + 0.06), y, z], radius * 0.22, '#fff1d6');
+    }
+    return this;
+  }
+
+  build() {
+    const geometry = merge(this.parts);
+    geometry.computeBoundingSphere();
+    geometry.userData.balls = this.balls;
+    return geometry;
+  }
+}
+
+const vertexShader = /* glsl */ `
+  attribute vec3 aPaint;
+  attribute vec2 aBelt;
+  varying vec3 vColor;
+  varying vec3 vNormalW;
+  varying vec3 vNormalV;
+  varying vec2 vBelt;
+  varying float vHeight;
+  void main() {
+    vec4 at = modelMatrix * vec4(position, 1.0);
+    vNormalW = mat3(modelMatrix) * normal;
+    vNormalV = (viewMatrix * vec4(vNormalW, 0.0)).xyz;
+    vColor = aPaint;
+    vBelt = aBelt;
+    vHeight = at.y;
+    gl_Position = projectionMatrix * viewMatrix * at;
+  }`;
+// The same light as the balloons and props: a hue that deepens in the shade instead of
+// greying, and display colours, so that a vehicle has the paint of its portrait.
+const fragmentShader = /* glsl */ `
+  uniform vec2 uTravel;
+  varying vec3 vColor;
+  varying vec3 vNormalW;
+  varying vec3 vNormalV;
+  varying vec2 vBelt;
+  varying float vHeight;
+  void main() {
+    vec3 n = normalize(vNormalW);
+    vec3 v = normalize(vNormalV);
+    vec3 base = vColor;
+    if (abs(vBelt.x) > 0.5) {
+      float at = (vBelt.y - (vBelt.x < 0.0 ? uTravel.x : uTravel.y)) / ${PITCH.toFixed(2)};
+      float soft = max(fwidth(at), 0.02);
+      float link = smoothstep(0.25 + soft, 0.25 - soft, abs(fract(at) - 0.5));
+      base = mix(base, base * 1.75 + 0.075, link);
+    }
+    float sun = dot(n, normalize(vec3(-0.5, 0.78, 0.39)));
+    vec3 deep = pow(base, vec3(1.4)) * vec3(0.74, 0.7, 0.86);
+    vec3 color = mix(deep, base, smoothstep(-0.55, 0.36, sun));
+    color = mix(color, min(base * 1.12 + 0.06, vec3(1.0)), smoothstep(0.5, 0.95, sun) * 0.75);
+    // Weight: what is near the floor sinks into its own shade.
+    color *= mix(vec3(0.62, 0.6, 0.76), vec3(1.0), smoothstep(0.0, 1.05, vHeight));
+    // Light runs along the rounded edges that turn toward the sky.
+    float edge = smoothstep(0.55, 0.1, v.z) * smoothstep(0.1, 0.7, v.y - v.x * 0.4);
+    color += (vec3(1.0, 0.97, 0.88) - color) * edge * 0.45;
+    gl_FragColor = vec4(color, 1.0);
+  }`;
+
+/** `mark` is the stencil value of the vehicle's pixels, 0 for none. */
+export function toyMaterial(mark: number) {
+  return new ShaderMaterial({
+    vertexShader,
+    fragmentShader,
+    uniforms: { uTravel: { value: new Vector2() } },
+    toneMapped: false,
+    stencilWrite: mark > 0,
+    stencilRef: mark,
+    stencilZPass: ReplaceStencilOp,
+  });
+}

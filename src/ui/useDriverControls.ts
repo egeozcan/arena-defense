@@ -12,6 +12,7 @@ interface Options {
   onNext: () => void;
   onAbility: () => void;
   onBoost: () => void;
+  onSpeed: (speed: number) => void;
 }
 
 export function useDriverControls(options: Options) {
@@ -92,7 +93,11 @@ export function useDriverControls(options: Options) {
       'KeyP',
       'Escape',
       'Tab',
+      'KeyX',
       'KeyE',
+      'Digit1',
+      'Digit2',
+      'Digit3',
       'KeyQ',
       'KeyR',
       'KeyC',
@@ -142,7 +147,11 @@ export function useDriverControls(options: Options) {
         o.onNext();
         return;
       }
-      if (e.code === 'KeyE') {
+      if (e.code.startsWith('Digit')) {
+        o.onSpeed(Number(e.code.slice(5)));
+        return;
+      }
+      if (e.code === 'KeyX' || e.code === 'KeyE') {
         o.onAbility();
         return;
       }

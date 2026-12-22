@@ -5,6 +5,7 @@ import {
   VEHICLES,
   SURFACE_GRIP,
   type OwnedVehicle,
+  type PathName,
   type VehicleKind,
   type Spawn,
 } from '../src/sim/data';
@@ -13,7 +14,8 @@ import { Simulation, initPhysics, type Balloon } from '../src/sim/engine';
 import { driveVehicle, motionAt } from '../src/sim/vehicle-motion';
 import { hayHandling } from '../src/sim/hay';
 import { stockVehicle } from '../src/ui/wave-forecast';
-import { upgradeChanges, upgradeCommitment } from '../src/ui/upgrade-preview';
+import { changesBetween, withTier } from '../src/ui/screens/garage/tiers';
+import { closedBecause, closesForGood } from '../src/ui/screens/garage/upgrade-copy';
 
 await initPhysics();
 const kinds = Object.keys(VEHICLES) as VehicleKind[];
@@ -384,16 +386,26 @@ test('Specialist 5 transforms actual crowd outcomes for every chassis', () => {
 
 test('garage previews show actual stat gains and the exact path commitment', () => {
   const v = stockVehicle('harvester');
-  assert.match(upgradeChanges(v, 'attack', 1), /Damage 1 → 1.25/);
-  assert.match(upgradeChanges(v, 'attack', 1), /Attacks/);
-  assert.match(upgradeChanges(stockVehicle('sprayer'), 'unique', 2), /Sweep 40 → 60°/);
-  assert.match(upgradeChanges(stockVehicle('sprayer'), 'traction', 3), /Rough control.*Hay push/);
+  const changes = (of: OwnedVehicle, path: PathName, tier: number) =>
+    changesBetween(withTier(of, path, tier - 1), withTier(of, path, tier));
+  const gain = (of: OwnedVehicle, path: PathName, tier: number, label: string) => {
+    const change = changes(of, path, tier).find((c) => c.label === label);
+    return change && `${change.from} to ${change.to}`;
+  };
+  assert.equal(gain(v, 'attack', 1, 'Damage'), '1 to 1.25');
+  assert.ok(gain(v, 'attack', 1, 'Hits per second'));
+  const sprayer = stockVehicle('sprayer');
+  assert.equal(gain(sprayer, 'unique', 2, 'Sweep'), '40° to 60°');
+  assert.ok(gain(sprayer, 'traction', 3, 'On rough ground'));
+  assert.ok(gain(sprayer, 'traction', 3, 'Pushes hay'));
   v.upgrades.speed = 1;
-  assert.match(upgradeCommitment(v, 'unique', 1), /Locks Attack and Traction/);
+  assert.match(closesForGood(v, 'unique', 1) ?? '', /Closes Attack and Traction for good/);
   v.upgrades.unique = 2;
-  assert.match(upgradeCommitment(v, 'unique', 3), /Header becomes primary.*Speed stops at tier 2/);
+  assert.match(closesForGood(v, 'unique', 3) ?? '', /Speed then stops at tier 2/);
   v.upgrades.unique = 3;
-  assert.match(upgradeCommitment(v, 'speed', 3), /Header is primary.*Speed stops at tier 2/);
+  v.upgrades.speed = 2;
+  assert.match(closedBecause(v, 'speed') ?? '', /Header is the main path.*stops at tier 2/);
+  assert.match(closedBecause(v, 'attack') ?? '', /Closed. You chose Header and Speed/);
 });
 
 test('Speed wins one-hit streams while Attack wins durable armor', () => {

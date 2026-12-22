@@ -1,0 +1,298 @@
+import {
+  AddEquation,
+  CustomBlending,
+  DoubleSide,
+  DynamicDrawUsage,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  Float32BufferAttribute,
+  Mesh,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
+  ShaderMaterial,
+} from 'three';
+
+/** Shapes the sprite shader can draw. Order matches the fragment shader. */
+export const SHAPE = {
+  glow: 0,
+  ring: 1,
+  sparkle: 2,
+  burst: 3,
+  shadow: 4,
+  marker: 5,
+  dashes: 6,
+  dot: 7,
+  streak: 8,
+  slash: 9,
+  halo: 10,
+  plus: 11,
+  chevrons: 12,
+  slab: 13,
+  /** A footprint: the parameter is depth by width, negative where nothing may stand. */
+  pad: 14,
+  /** An arrow toward +y: the parameter is half its length by half its width. */
+  arrow: 15,
+  /** A ring that runs out clockwise: the parameter is the share left. */
+  timer: 16,
+  no: 17,
+} as const;
+/**
+ * How a sprite is placed: facing the camera, flat on the floor, hanging down from its point,
+ * or facing the camera behind whatever is round the point, as shade on the things beyond.
+ */
+export const LAY = { face: 0, floor: 1, drop: 2, behind: 3 } as const;
+
+// Display-space colour channels. Sprites and balloons are painted after tone mapping,
+// so a balloon has exactly the colour of its icon in the interface.
+const parsed = new Map<string, readonly [number, number, number]>();
+export function rgb(hex: string) {
+  let value = parsed.get(hex);
+  if (!value) {
+    const n = parseInt(hex.slice(1), 16);
+    value = [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+    parsed.set(hex, value);
+  }
+  return value;
+}
+
+const vertexShader = /* glsl */ `
+  attribute vec3 aAt;
+  attribute vec3 aSize;
+  attribute vec4 aColor;
+  attribute vec4 aStyle;
+  varying vec2 vP;
+  varying vec4 vColor;
+  varying vec3 vStyle;
+  void main() {
+    vP = position.xy;
+    vColor = aColor;
+    vStyle = aStyle.xyz;
+    float s = sin(aSize.z), c = cos(aSize.z);
+    vec2 corner = position.xy * aSize.xy;
+    vec4 view;
+    if (aStyle.w < 0.5 || aStyle.w > 2.5) {
+      view = modelViewMatrix * vec4(aAt, 1.0);
+      view.xy += vec2(c * corner.x - s * corner.y, s * corner.x + c * corner.y);
+    } else if (aStyle.w < 1.5) {
+      view = modelViewMatrix * vec4(aAt + vec3(c, 0.0, -s) * corner.x + vec3(s, 0.0, c) * corner.y, 1.0);
+    } else {
+      view = modelViewMatrix * vec4(aAt - vec3(0.0, (0.5 - position.y * 0.5) * aSize.y, 0.0), 1.0);
+      view.x += corner.x;
+      // Dashes keep one length however long the line is.
+      vP.y = (0.5 - position.y * 0.5) * aSize.y;
+    }
+    gl_Position = projectionMatrix * view;
+    if (aStyle.w < 0.5) {
+      // Sort a facing sprite by its near side, so the floor does not cut through it.
+      vec4 near = projectionMatrix * (view + vec4(0.0, 0.0, min(max(aSize.x, aSize.y), -view.z * 0.5 + 1e3 * float(isOrthographic)), 0.0));
+      gl_Position.z = near.z / near.w * gl_Position.w;
+    }
+  }`;
+const fragmentShader = /* glsl */ `
+  varying vec2 vP;
+  varying vec4 vColor;
+  varying vec3 vStyle;
+  const vec3 INK = vec3(0.09, 0.12, 0.23);
+  // 1 inside, 0 outside, one pixel soft.
+  float inside(float d) { return clamp(0.5 - d / max(fwidth(d), 1e-5), 0.0, 1.0); }
+  float box(vec2 p, vec2 b) { vec2 d = abs(p) - b; return max(d.x, d.y); }
+  float chevron(vec2 p) {
+    p.x = abs(p.x);
+    return max(abs(p.y + p.x * 0.6) - 0.15, p.x - 0.74);
+  }
+  void main() {
+    int shape = int(vStyle.x + 0.5);
+    float param = vStyle.y;
+    float r = length(vP);
+    vec3 color = vColor.rgb;
+    float a = 0.0;
+    if (shape == 0) {
+      a = 1.0 - smoothstep(0.0, 1.0, r);
+      a *= a;
+    } else if (shape == 1) {
+      a = inside(abs(r - 1.0 + param * 0.5) - param * 0.5);
+    } else if (shape == 2) {
+      vec2 p = abs(vP);
+      a = inside(pow(p.x, 0.5) + pow(p.y, 0.5) - 0.98);
+    } else if (shape == 3) {
+      float angle = atan(vP.y, vP.x);
+      float spikes = abs(fract(angle * 1.4324 + param) - 0.5) * 2.0;
+      a = inside(r - mix(0.5, 0.97, spikes * spikes));
+    } else if (shape == 4) {
+      a = 1.0 - smoothstep(0.45, 1.0, r);
+    } else if (shape == 5) {
+      // A bright band between two dark ones reads on straw, concrete and grass alike.
+      float band = abs(r - 0.86);
+      a = inside(band - 0.115);
+      color = mix(INK, color, inside(band - 0.06));
+    } else if (shape == 6) {
+      float dash = abs(fract(vP.y * 1.3 - param) - 0.5);
+      float across = abs(vP.x);
+      a = inside(dash - 0.33) * inside(across - 1.0);
+      color = mix(INK, color, inside(across - 0.6));
+    } else if (shape == 7) {
+      a = inside(r - 0.95);
+      color = mix(INK, color, inside(r - 0.62));
+    } else if (shape == 8) {
+      float t = vP.y * 0.5 + 0.5;
+      a = smoothstep(1.0, 0.2, abs(vP.x) / max(t, 0.02)) * t * t;
+    } else if (shape == 9) {
+      // A tapering crescent swept across the reach of a blade or bucket.
+      float angle = atan(vP.x, vP.y);
+      float head = param * 2.0 - 1.0;
+      float t = clamp((angle / 1.25 - head + 1.1) / 1.1, 0.0, 1.0) * step(angle / 1.25, head);
+      a = smoothstep(1.0, 0.95, r) * smoothstep(1.0 - 0.34 * t - 0.02, 1.0 - 0.1 * t, r) * t;
+    } else if (shape == 10) {
+      float angle = atan(vP.y, vP.x) + param;
+      float notch = smoothstep(0.16, 0.24, abs(fract(angle * 0.9549) - 0.5));
+      a = inside(abs(r - 0.92) - 0.055) * notch;
+      float inner = smoothstep(0.35, 0.9, r) * step(r, 0.9);
+      a = max(a, inner * inner * 0.5);
+    } else if (shape == 11) {
+      float d = min(box(vP, vec2(0.78, 0.26)), box(vP, vec2(0.26, 0.78)));
+      a = inside(d - 0.2);
+      color = mix(INK, color, inside(d));
+    } else if (shape == 13) {
+      // A soft-edged slab: shade under something square. The parameter is its softness.
+      vec2 q = abs(vP) - vec2(1.0 - param);
+      a = 1.0 - smoothstep(0.0, param, length(max(q, 0.0)));
+      a *= a;
+    } else if (shape == 14) {
+      float deep = abs(param);
+      vec2 p = vP * (vec2(1.0, deep) + 0.16);
+      vec2 q = abs(p) - vec2(1.0, deep) + 0.3;
+      float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.3;
+      float stripe = param < 0.0 ? inside(abs(fract((p.x + p.y) * 1.1) - 0.5) - 0.25) : 0.6;
+      a = mix(0.3, 0.85, stripe);
+      a = mix(a, 1.0, inside(-0.16 - d)) * inside(d - 0.12);
+      color = mix(INK, color, max(inside(d - 0.02) * (1.0 - inside(d + 0.1)), inside(d + 0.16)));
+    } else if (shape == 15) {
+      vec2 p = vec2(abs(vP.x), vP.y * param);
+      float head = max(dot(p - vec2(0.0, param - 0.1), normalize(vec2(1.75, 1.0))), param - 1.75 - p.y);
+      float shaft = max(p.x - 0.36, max(p.y - param + 1.6, 0.1 - param - p.y));
+      float d = min(head, shaft);
+      a = inside(d);
+      color = mix(INK, color, inside(d + 0.13));
+    } else if (shape == 16) {
+      float turn = fract(atan(vP.x, vP.y) / 6.2831853);
+      float band = abs(r - 0.86);
+      a = inside(band - 0.14) * mix(0.8, 1.0, step(turn, param));
+      color = mix(INK, color, inside(band - 0.085) * step(turn, param));
+    } else if (shape == 17) {
+      vec2 q = abs(vec2(vP.x + vP.y, vP.x - vP.y)) * 0.7071;
+      a = inside(r - 0.96);
+      color = mix(INK, vec3(1.0, 0.965, 0.863), inside(r - 0.88));
+      color = mix(color, vColor.rgb, inside(r - 0.74));
+      color = mix(color, vec3(1.0), inside(max(min(q.x, q.y) - 0.13, max(q.x, q.y) - 0.48)));
+    } else {
+      // Four chevrons marching toward +y, fading out at both ends of the lane.
+      float lane = vP.y * 0.5 + 0.5;
+      float n = 4.0;
+      float cell = fract(lane * n - param);
+      vec2 q = vec2(vP.x * 0.92, (cell - 0.62) * 0.9);
+      float d = chevron(q);
+      float ends = smoothstep(0.0, 0.16, lane) * smoothstep(1.0, 0.8, lane);
+      float lead = 0.72 + 0.28 * lane;
+      a = inside(d - 0.07) * ends * lead;
+      color = mix(INK, color, inside(d));
+      a *= mix(0.55, 1.0, inside(d));
+    }
+    a *= vColor.a;
+    if (a < 0.004) discard;
+    gl_FragColor = vec4(color * a, a * (1.0 - vStyle.z));
+  }`;
+
+/** Many flat effects in one draw call: rings, glows, shadows, markers and sparkles. */
+export class SpriteBatch {
+  readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>;
+  private count = 0;
+  private readonly at: InstancedBufferAttribute;
+  private readonly size: InstancedBufferAttribute;
+  private readonly color: InstancedBufferAttribute;
+  private readonly style: InstancedBufferAttribute;
+
+  constructor(
+    private readonly limit: number,
+    renderOrder: number,
+  ) {
+    const geometry = new InstancedBufferGeometry();
+    geometry.setAttribute(
+      'position',
+      new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3),
+    );
+    geometry.setIndex([0, 1, 2, 0, 2, 3]);
+    const attribute = (name: string, width: number) => {
+      const value = new InstancedBufferAttribute(new Float32Array(limit * width), width);
+      value.setUsage(DynamicDrawUsage);
+      geometry.setAttribute(name, value);
+      return value;
+    };
+    this.at = attribute('aAt', 3);
+    this.size = attribute('aSize', 3);
+    this.color = attribute('aColor', 4);
+    this.style = attribute('aStyle', 4);
+    geometry.instanceCount = 0;
+    this.mesh = new Mesh(
+      geometry,
+      new ShaderMaterial({
+        vertexShader,
+        fragmentShader,
+        transparent: true,
+        depthWrite: false,
+        side: DoubleSide,
+        toneMapped: false,
+        // Premultiplied output lets one batch mix solid and additive sprites.
+        blending: CustomBlending,
+        blendEquation: AddEquation,
+        blendSrc: OneFactor,
+        blendDst: OneMinusSrcAlphaFactor,
+      }),
+    );
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = renderOrder;
+    this.mesh.raycast = () => {};
+  }
+
+  begin() {
+    this.count = 0;
+  }
+
+  add(
+    shape: number,
+    lay: number,
+    x: number,
+    y: number,
+    z: number,
+    width: number,
+    height: number,
+    hue: string,
+    alpha: number,
+    param = 0,
+    additive = 0,
+    angle = 0,
+  ) {
+    if (this.count >= this.limit || alpha <= 0.004 || width <= 0 || height <= 0) return;
+    const i = this.count++,
+      c = rgb(hue);
+    this.at.setXYZ(i, x, y, z);
+    this.size.setXYZ(i, width, height, angle);
+    this.color.setXYZW(i, c[0], c[1], c[2], Math.min(1, alpha));
+    this.style.setXYZW(i, shape, param, additive, lay);
+  }
+
+  commit() {
+    this.mesh.geometry.instanceCount = this.count;
+    this.mesh.visible = this.count > 0;
+    if (!this.count) return;
+    for (const attribute of [this.at, this.size, this.color, this.style]) {
+      attribute.clearUpdateRanges();
+      attribute.addUpdateRange(0, this.count * attribute.itemSize);
+      attribute.needsUpdate = true;
+    }
+  }
+
+  dispose() {
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+  }
+}
