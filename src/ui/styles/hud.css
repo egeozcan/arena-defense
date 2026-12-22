@@ -1,0 +1,375 @@
+@layer hud {
+  .game {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    isolation: isolate;
+  }
+  .world,
+  .world > div:first-child {
+    position: absolute;
+    inset: 0;
+  }
+  .world.is-aiming {
+    cursor: crosshair;
+  }
+  .world.is-lost {
+    filter: grayscale(0.75) brightness(0.85);
+    transition: filter 900ms;
+  }
+  .world-vignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      linear-gradient(#0d142840, transparent 16%, transparent 76%, #0d142866),
+      radial-gradient(ellipse at 50% 48%, transparent 52%, #0d142859);
+  }
+  /* Screens lie over the arena and let clicks through wherever they have no panel. */
+  .screen {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .screen :is(.plate, .key, button, a, input, select, label) {
+    pointer-events: auto;
+  }
+
+  .hud-resources {
+    position: absolute;
+    left: var(--gap);
+    top: var(--gap);
+    display: flex;
+    gap: 0.875rem;
+  }
+  .resource {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.5rem 1.125rem 0.75rem 0.75rem;
+  }
+  .resource b {
+    font-size: 1.75rem;
+  }
+  .resource .icon {
+    font-size: 1.625rem;
+  }
+  .resource-lives .icon {
+    color: var(--bad);
+  }
+  .resource-cash {
+    color: var(--go);
+  }
+
+  .types-left {
+    position: absolute;
+    left: var(--gap);
+    top: 5.75rem;
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    margin: 0;
+    padding: 0.4375rem 0.875rem 0.6875rem 0.75rem;
+    list-style: none;
+  }
+  .types-left li {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+  .types-left b {
+    font-size: 1.1875rem;
+  }
+  .types-left .is-lost {
+    color: var(--warn);
+  }
+  .round-plate {
+    position: absolute;
+    left: 50%;
+    top: 1.125rem;
+    translate: -50% 0;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.5rem 1.375rem 0.75rem 0.5rem;
+    border-radius: 3rem 1.25rem 1.25rem 3rem;
+    white-space: nowrap;
+  }
+  .roundel {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 4.5rem;
+    height: 4.5rem;
+    border-radius: 50%;
+    font-size: 2.75rem;
+    color: #22305a;
+    background: radial-gradient(circle at 50% 35%, #fff, #fff0cc 70%);
+    box-shadow:
+      inset 0 0 0 0.25rem #22305a,
+      inset 0 0 0 0.5rem var(--arena, var(--go)),
+      0 0.25rem 0 #0b1128;
+  }
+  /* Each arena leaves its mark: barn paint, yard steel. */
+  .round-plate[data-arena='barn'] {
+    --arena: #e2583e;
+  }
+  .round-plate[data-arena='yard'] {
+    --arena: #a9bcd8;
+  }
+  .roundel[data-digits='2'] {
+    font-size: 2.25rem;
+  }
+  .roundel[data-digits='3'],
+  .roundel[data-digits='4'] {
+    font-size: 1.5rem;
+  }
+  .round-main {
+    min-width: 10.5rem;
+  }
+  .round-title {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .round-title .display {
+    font-size: 2rem;
+  }
+  .round-aside {
+    color: var(--cream);
+  }
+
+  .wave-bar {
+    position: relative;
+    width: 17rem;
+    height: 0.875rem;
+    margin-top: 0.25rem;
+    overflow: hidden;
+  }
+  .wave-bar i {
+    position: absolute;
+    inset: 0.125rem;
+    transform-origin: 0 50%;
+    border-radius: 0.25rem;
+    transition:
+      scale 200ms linear,
+      translate 200ms linear;
+  }
+  .wave-done {
+    background: linear-gradient(#8df5c0, #3fc987);
+  }
+  .wave-field {
+    background: linear-gradient(#ff9d93, #f4503f);
+  }
+
+  /* Between the money and the buttons there is only room for the clock and the chain. */
+  @media (max-width: 1199px) {
+    :is(.combat, .drive) {
+      .round-main {
+        min-width: 7.5rem;
+      }
+      .round-aside {
+        display: none;
+      }
+      .wave-bar {
+        width: 100%;
+      }
+      .round-plate {
+        gap: 0.625rem;
+        padding-right: 1rem;
+      }
+    }
+  }
+
+  .system-bar {
+    position: absolute;
+    right: var(--gap);
+    top: var(--gap);
+    display: flex;
+    gap: 0.625rem;
+  }
+  .system-gap {
+    width: 0.375rem;
+  }
+
+  .fleet-rail {
+    position: absolute;
+    right: calc(var(--gap) - 0.5rem);
+    top: 5.25rem;
+    bottom: 8rem;
+    width: 18.5rem;
+    /* Room for lips and rings inside the scroll box. */
+    padding: 0.5rem 0.5rem 1rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 0.75rem;
+    overflow: hidden auto;
+    scrollbar-width: none;
+    pointer-events: none;
+  }
+  .fleet-card {
+    padding: 0.375rem 0.75rem 0.625rem 0.375rem;
+  }
+  .fleet-card.is-hovered:not(.is-chosen) {
+    background: linear-gradient(#2f4070, #22305a);
+  }
+  .fleet-head {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    width: 100%;
+  }
+  .portrait {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 4.75rem;
+    height: 3.5rem;
+    border-radius: 0.75rem;
+  }
+  .portrait .vehicle-thumb {
+    width: 4.25rem;
+  }
+  .fleet-text {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: 0.1875rem;
+  }
+  .fleet-text b {
+    font-size: 1.1875rem;
+  }
+  .fleet-text small {
+    color: var(--dim);
+    font-size: 0.875rem;
+  }
+  .fleet-state {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    font: 600 var(--t-small) / 1.2 var(--body);
+  }
+  .fleet-state > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tone-good {
+    color: var(--good);
+  }
+  .tone-warn {
+    color: var(--warn);
+  }
+  .tone-info {
+    color: var(--info);
+  }
+  .tone-rush {
+    color: var(--go);
+  }
+  .tone-dim {
+    color: var(--fog);
+  }
+  .fleet-target {
+    padding: 0.1875rem 0.5rem;
+    font: 600 var(--t-small) / 1.3 var(--body);
+  }
+  .fleet-panel {
+    margin: 0.75rem 0 0.125rem 0.375rem;
+    display: grid;
+    gap: 0.75rem;
+  }
+  .fleet-rail.is-long {
+    gap: 0.5rem;
+  }
+  .is-long .fleet-card:not(.is-chosen) {
+    padding: 0.25rem 0.75rem 0.4375rem 0.25rem;
+  }
+  .is-long .fleet-card:not(.is-chosen) .portrait {
+    width: 2.75rem;
+    height: 2.125rem;
+  }
+  .is-long .fleet-card:not(.is-chosen) .vehicle-thumb {
+    width: 2.625rem;
+  }
+  .is-long .fleet-card:not(.is-chosen) .fleet-text {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .is-long .fleet-card:not(.is-chosen) .fleet-state {
+    justify-self: end;
+    max-width: 100%;
+  }
+  .is-long .fleet-card:not(.is-chosen) b {
+    font-size: 1rem;
+  }
+  .goes-for {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .select {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 1;
+    max-width: 11rem;
+  }
+  .select select {
+    appearance: none;
+    width: 100%;
+    padding: 0.4375rem 1.875rem 0.4375rem 0.75rem;
+    border: 0;
+    border-radius: inherit;
+    background: none;
+    font: 600 var(--t-small) / 1.3 var(--body);
+    cursor: pointer;
+  }
+  .select option {
+    background: var(--ink-800);
+    color: var(--cream);
+  }
+  .select .icon {
+    position: absolute;
+    right: 0.625rem;
+    rotate: 90deg;
+    pointer-events: none;
+  }
+
+  .notices {
+    position: fixed;
+    left: 50%;
+    bottom: 11.5rem;
+    translate: -50% 0;
+    z-index: 70;
+    display: grid;
+    gap: 0.75rem;
+    justify-items: center;
+    pointer-events: none;
+  }
+  .notice {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    max-width: 36rem;
+    padding: 0.75rem 1.25rem 1rem;
+    font-weight: 600;
+    pointer-events: auto;
+  }
+  /* One that waits for an answer stays out of the fight. */
+  .notice.has-action {
+    position: fixed;
+    left: calc(var(--gap) - 50vw);
+    bottom: calc(var(--gap) - 11.5rem);
+    white-space: nowrap;
+  }
+  .notice .icon {
+    color: var(--good);
+  }
+  .notice.is-bad .icon {
+    color: var(--warn);
+  }
+}

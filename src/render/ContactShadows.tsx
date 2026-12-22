@@ -1,0 +1,123 @@
+import { useEffect, useMemo } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { VEHICLES, type Arena, type OwnedVehicle } from '../sim/data';
+import { angleDifference } from '../sim/vehicle-motion';
+import type { SimView } from '../ui/sim-client';
+import { useQuality } from './motion';
+import { LAY, SHAPE, SpriteBatch } from './sprites';
+import { parked, type Held, type VehicleScales } from './vehicle-scale';
+
+const INK = '#17101f';
+
+/**
+ * The dark that gathers under vehicles and loose bales, in one draw call. Also keeps the
+ * drawing size of the fleet, because the shade has to grow with the vehicle above it.
+ */
+export function ContactShadows({
+  sim,
+  fleet,
+  arena,
+  interpolation,
+  scales,
+  large,
+  held,
+}: {
+  sim: SimView | null;
+  fleet: readonly OwnedVehicle[];
+  arena: Arena;
+  interpolation: { current: number };
+  scales: VehicleScales;
+  large: boolean;
+  /** The vehicle in the player's hand, a little above the floor. */
+  held: { current: Held | null };
+}) {
+  const batch = useMemo(() => new SpriteBatch(120, 1), []);
+  useEffect(() => () => batch.dispose(), [batch]);
+  const flat = useQuality() === 'low';
+  const still = useMemo(() => (sim ? [] : parked(fleet)), [sim, fleet]);
+  const loose = useMemo(() => arena.obstacles.filter((o) => o.loose), [arena]);
+  useFrame((_, delta) => {
+    const alpha = interpolation.current;
+    const bales = sim ? sim.bales : loose;
+    const hand = sim ? null : held.current;
+    scales.update(sim ? sim.vehicles : hand ? [...still, hand] : still, arena, bales, large, delta);
+    batch.begin();
+    const under = (id: number, x: number, z: number, angle: number, kind: OwnedVehicle['kind']) => {
+      const s = scales.get(id),
+        long = (VEHICLES[kind].footprint[1] === 3 ? 1.72 : 1.5) * s,
+        wide = 1.32 * s;
+      // Without real shadows the vehicle needs a soft one on the side away from the sun.
+      if (flat)
+        batch.add(
+          SHAPE.slab,
+          LAY.floor,
+          x + 0.75 * s,
+          0.07,
+          z - 0.6 * s,
+          wide * 1.25,
+          long * 1.2,
+          INK,
+          0.42,
+          0.5,
+          0,
+          angle,
+        );
+      batch.add(
+        SHAPE.slab,
+        LAY.floor,
+        x,
+        0.075,
+        z,
+        wide * 1.42,
+        long * 1.36,
+        INK,
+        0.4,
+        0.62,
+        0,
+        angle,
+      );
+      batch.add(
+        SHAPE.slab,
+        LAY.floor,
+        x,
+        0.08,
+        z,
+        wide * 0.98,
+        long * 0.98,
+        INK,
+        0.62,
+        0.3,
+        0,
+        angle,
+      );
+    };
+    if (sim)
+      for (const v of sim.vehicles)
+        under(
+          v.id,
+          v.px + (v.x - v.px) * alpha,
+          v.pz + (v.z - v.pz) * alpha,
+          v.pangle + angleDifference(v.angle, v.pangle) * alpha,
+          v.kind,
+        );
+    else for (const v of still) under(v.id, v.x, v.z, v.angle, v.kind);
+    for (const b of bales) {
+      if (flat)
+        batch.add(
+          SHAPE.slab,
+          LAY.floor,
+          b.x + 0.35,
+          0.07,
+          b.z - 0.3,
+          b.w * 0.75,
+          b.d * 0.8,
+          INK,
+          0.4,
+          0.5,
+        );
+      batch.add(SHAPE.slab, LAY.floor, b.x, 0.075, b.z, b.w * 0.82, b.d * 0.92, INK, 0.62, 0.55);
+    }
+    batch.commit();
+  });
+  return <primitive object={batch.mesh} />;
+}

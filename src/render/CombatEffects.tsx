@@ -1,104 +1,227 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { AdditiveBlending, Color, InstancedMesh, Object3D, Vector3 } from 'three';
-import { drawStreams } from './streams';
+import {
+  BoxGeometry,
+  BufferGeometry,
+  Color,
+  CylinderGeometry,
+  Float32BufferAttribute,
+  IcosahedronGeometry,
+  InstancedMesh,
+  Object3D,
+  Vector3,
+} from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { BALLOONS } from '../sim/data';
+import { vehicleStats } from '../sim/capabilities';
 import { sample } from '../sim/projectiles';
+import type { ImpactEvent, PopEvent } from '../sim/engine';
 import type { SimView } from '../ui/sim-client';
+import { drawStreams } from './streams';
+import { clearOfVehicles, CRUMBS, LEAD, PopRanks, SUPPORT, underBalloons } from './crowd';
+import { useCalm, useQuality } from './motion';
+import { LAY, SHAPE, SpriteBatch } from './sprites';
+import { merge, paint, PropBatch } from './toon-props';
 
 const forward = new Vector3(0, 0, 1);
+const DROPS = 900;
 const debrisColor = {
-  baler: '#edbd4c',
-  mixer: '#acb5ae',
+  baler: '#ffcf4d',
+  mixer: '#c3ccc4',
   sprayer: '#56f4dc',
   blower: '#baf6ff',
-  harvester: '#e4c577',
-  excavator: '#bc9259',
-  crane: '#8fc5d6',
+  harvester: '#ffe08a',
+  excavator: '#c9975a',
+  crane: '#a9dcec',
   bulldozer: '#dca15b',
 };
+const GOLD = '#ffc53d';
+// What a pop shows by its rank: size of its star, strokes of light, scraps and their life.
+// In the cab every pop leads; from above scraps are few, small and soon gone.
+const SPEND = [
+  { star: 1, sparks: 5, scraps: 7, life: 0.52 },
+  { star: 0.66, sparks: 0, scraps: 3, life: 0.36 },
+  { star: 0.46, sparks: 0, scraps: 1, life: 0.28 },
+];
+const CLOSE = { star: 1, sparks: 7, scraps: 12, life: 0.95 };
+/** Scraps in the air round one gate, at most. */
+const SCRAPS = 18;
+const popKey = (e: PopEvent) => e.id * 1e6 + e.tick;
+const readPop = (e: PopEvent) => ({
+  x: e.x,
+  z: e.z,
+  grand: e.kind === 'carrier',
+});
+const hitKey = (hit: ImpactEvent) =>
+  hit.tick * 4096 + ((Math.floor(hit.at[0] * 53) ^ Math.floor(hit.at[2] * 97)) & 4095);
+const readHit = (hit: ImpactEvent) => ({
+  x: hit.at[0],
+  z: hit.at[2],
+  grand: false,
+});
 
-export function CombatEffects({ sim }: { sim: SimView }) {
-  const drops = useRef<InstancedMesh>(null),
-    flecks = useRef<InstancedMesh>(null),
-    rings = useRef<InstancedMesh>(null),
-    dust = useRef<InstancedMesh>(null),
-    sparks = useRef<InstancedMesh>(null),
-    glows = useRef<InstancedMesh>(null);
+/** A torn scrap of rubber: a soft uneven oval, cupped like the balloon it came from. */
+function shredGeometry() {
+  const steps = 11;
+  const at: number[] = [];
+  const point = (i: number, scale: number) => {
+    const angle = ((i % steps) / steps) * Math.PI * 2;
+    const r = (0.84 + 0.2 * Math.cos(angle * 2 + 0.6) + 0.1 * Math.sin(angle * 3)) * scale;
+    const x = Math.cos(angle) * r,
+      y = Math.sin(angle) * r;
+    return [x, y, -(x * x + y * y) * 0.55];
+  };
+  for (let i = 0; i < steps; i++) {
+    const [a, b] = [point(i, 0.55), point(i + 1, 0.55)],
+      [c, d] = [point(i, 1), point(i + 1, 1)];
+    at.push(0, 0, 0, ...a, ...b, ...a, ...c, ...d, ...a, ...d, ...b);
+  }
+  const scrap = new BufferGeometry();
+  scrap.setAttribute('position', new Float32BufferAttribute(at, 3));
+  const smooth = mergeVertices(scrap);
+  smooth.computeVertexNormals();
+  return paint(smooth, '#ffffff');
+}
+/** A coin on edge: face, milled rim and a raised star-sized boss. */
+function coinGeometry() {
+  return merge([
+    paint(new CylinderGeometry(1, 1, 0.24, 12).rotateX(Math.PI / 2), '#ffc53d'),
+    paint(new CylinderGeometry(0.68, 0.68, 0.3, 10).rotateX(Math.PI / 2), '#fff0a6'),
+  ]);
+}
+/** A lumpy little cloud rather than a ball. */
+function puffGeometry() {
+  const lobes = [
+    [0, 0, 0, 0.78],
+    [0.62, -0.12, 0.2, 0.56],
+    [-0.5, -0.1, 0.42, 0.6],
+    [-0.12, -0.08, -0.62, 0.54],
+    [0.12, 0.5, 0.1, 0.5],
+  ];
+  return merge(
+    lobes.map(([x, y, z, r], i) => {
+      const ball = new IcosahedronGeometry(r, i ? 0 : 1);
+      ball.deleteAttribute('uv');
+      ball.deleteAttribute('normal');
+      const smooth = mergeVertices(ball);
+      ball.dispose();
+      smooth.computeVertexNormals();
+      return paint(smooth.translate(x, y, z), '#ffffff');
+    }),
+  );
+}
+// Repeatable scatter, so an effect looks the same on every frame it is drawn.
+function scatter(seed: number) {
+  const s = Math.sin(seed * 127.1) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+export function CombatEffects({ sim, overview = true }: { sim: SimView; overview?: boolean }) {
+  const drops = useRef<InstancedMesh>(null);
+  const calm = useCalm();
+  // Low quality keeps every kind of effect and draws about a third of each.
+  const thin = useQuality() === 'low' ? 0.34 : 1;
+  const batches = useMemo(
+    () => ({
+      floor: new SpriteBatch(500, 2),
+      air: new SpriteBatch(1400, 5),
+      flecks: new PropBatch(paint(new BoxGeometry(), '#ffffff'), 1200),
+      shreds: new PropBatch(shredGeometry(), 1000, { twoSided: true, shine: 0.8 }),
+      puffs: new PropBatch(puffGeometry(), 320),
+      coins: new PropBatch(coinGeometry(), 90, { shine: 1 }),
+    }),
+    [],
+  );
+  useEffect(
+    () => () => {
+      for (const batch of Object.values(batches)) batch.dispose();
+    },
+    [batches],
+  );
+  // From above, what pops throw about stays off the vehicles and under what is still alive.
+  useLayoutEffect(() => {
+    if (overview) {
+      clearOfVehicles(batches.air.mesh);
+      clearOfVehicles(drops.current!);
+      for (const { mesh } of [batches.shreds, batches.puffs, batches.coins, batches.flecks])
+        underBalloons(mesh);
+    }
+  }, [batches, overview]);
+  const ranks = useMemo(
+    () => ({
+      pops: new PopRanks(16, 2.8, 11, { cap: SCRAPS, spend: SPEND }),
+      hits: new PopRanks(12, 2.2, 8),
+    }),
+    [sim],
+  );
   const obj = useMemo(() => new Object3D(), []),
     color = useMemo(() => new Color(), []),
     offset = useMemo(() => new Vector3(), []);
   useFrame(({ camera }) => {
-    if (
-      !flecks.current ||
-      !drops.current ||
-      !rings.current ||
-      !dust.current ||
-      !sparks.current ||
-      !glows.current
-    )
-      return;
-    let d = 0,
-      f = 0,
-      r = 0,
-      p = 0,
-      s = 0,
-      g = 0;
-    const ring = (
-      x: number,
-      y: number,
-      z: number,
-      size: number,
-      hue: string,
-      billboard = false,
-    ) => {
-      if (r >= 400 || size <= 0) return;
-      obj.position.set(x, y, z);
-      obj.scale.setScalar(size);
-      if (billboard) obj.quaternion.copy(camera.quaternion);
-      else obj.rotation.set(-Math.PI / 2, 0, 0);
-      obj.updateMatrix();
-      rings.current!.setMatrixAt(r, obj.matrix);
-      color.set(hue);
-      rings.current!.setColorAt(r++, color);
-    };
-    const glow = (x: number, y: number, z: number, size: number, hue: string) => {
-      if (g >= 300 || size <= 0) return;
-      obj.position.set(x, y, z);
-      obj.scale.setScalar(size);
-      obj.quaternion.copy(camera.quaternion);
-      obj.updateMatrix();
-      glows.current!.setMatrixAt(g, obj.matrix);
-      color.set(hue);
-      glows.current!.setColorAt(g++, color);
-    };
-    const burst = (
-      x: number,
-      y: number,
-      z: number,
-      age: number,
-      hue: string,
-      seed: number,
-      power = 1,
-    ) => {
-      if (age < 0 || age > 0.48) return;
-      const fade = Math.pow(1 - age / 0.48, 1.5);
-      for (let i = 0; i < 12 && s < 1800; i++) {
-        const angle = (i * Math.PI) / 6 + seed * 0.71;
-        const radius = (0.15 + age * (4.5 + (i % 3))) * power;
-        offset
-          .set(Math.cos(angle) * radius, Math.sin(angle) * radius, 0)
-          .applyQuaternion(camera.quaternion);
-        obj.position.set(x + offset.x, y + offset.y, z + offset.z);
-        obj.quaternion.copy(camera.quaternion);
-        obj.rotateZ(angle);
-        obj.scale.set((0.25 + age * 1.6) * fade * power, fade * power, 1);
-        obj.updateMatrix();
-        sparks.current!.setMatrixAt(s, obj.matrix);
-        color.set(i % 3 === 0 ? '#fffce1' : hue);
-        sparks.current!.setColorAt(s++, color);
-      }
-    };
+    if (!drops.current) return;
+    const { floor, air, flecks, shreds, puffs, coins } = batches;
+    for (const batch of Object.values(batches)) batch.begin();
+    let d = 0;
     const now = sim.effectTick;
+    const rushing = sim.rhythm.active(sim.tick);
+    if (overview) {
+      ranks.pops.update(sim.events, now, popKey, readPop);
+      ranks.hits.update(sim.impacts, now, hitKey, readHit);
+    }
+    // From above, effects are drawn bolder to match the enlarged balloons.
+    const bold = overview ? 1.3 : 0.9;
+    // In the cockpit the same scraps fly past the driver's face, so they are drawn
+    // small; far away they keep enough size to be seen.
+    const some = (count: number) => (count ? Math.max(1, Math.round(count * thin)) : 0);
+    const eyeX = camera.position.x + sim.arena.width / 2,
+      eyeY = camera.position.y,
+      eyeZ = camera.position.z + sim.arena.depth / 2;
+    const small = (x: number, y: number, z: number) =>
+      overview
+        ? 1
+        : 0.26 +
+          0.5 * Math.min(1, Math.max(0, Math.hypot(x - eyeX, y - eyeY, z - eyeZ) / 24 - 0.25));
+    /** 1 in the open, fading to nothing for what comes within two metres of the driver. */
+    const clear = (x: number, y: number, z: number) =>
+      overview ? 1 : Math.min(1, Math.max(0, Math.hypot(x - eyeX, y - eyeY, z - eyeZ) * 0.8 - 0.9));
+    const sprite = (
+      batch: SpriteBatch,
+      shape: number,
+      lay: number,
+      x: number,
+      y: number,
+      z: number,
+      width: number,
+      height: number,
+      hue: string,
+      alpha: number,
+      param = 0,
+      additive = 0,
+      angle = 0,
+    ) =>
+      batch.add(
+        shape,
+        lay,
+        x,
+        y,
+        z,
+        width,
+        height,
+        hue,
+        alpha * clear(x, y, z),
+        param,
+        additive,
+        angle,
+      );
+
+    const puff = (x: number, y: number, z: number, size: number, hue: string) => {
+      size *= clear(x, y, z) * (overview ? 1 : 0.5);
+      if (size <= 0.02) return;
+      obj.position.set(x, Math.max(size * 0.5, y), z);
+      obj.rotation.set(0, x * 3 + z, 0);
+      obj.scale.set(size, size * 0.86, size);
+      puffs.add(obj, hue);
+    };
     // The local Z axis is the long axis for both a water jet and a straw sliver.
     const particle = (
       x: number,
@@ -112,24 +235,36 @@ export function CombatEffects({ sim }: { sim: SimView }) {
       hue: string,
       solid = false,
     ) => {
-      if (width <= 0 || (solid ? f >= 1200 : d >= 900)) return;
+      const near = clear(x, y, z) * (overview ? 1 : 0.3);
+      if (width <= 0 || near <= 0.01 || (!solid && d >= DROPS)) return;
+      width *= near;
+      length *= near * (overview ? 1 : 1.5);
       obj.position.set(x, Math.max(0.055, y), z);
       offset.set(dx, dy, dz).normalize();
       obj.quaternion.setFromUnitVectors(forward, offset);
-      obj.scale.set(width, width, length);
-      obj.updateMatrix();
-      color.set(hue);
-      if (solid) {
-        flecks.current!.setMatrixAt(f, obj.matrix);
-        flecks.current!.setColorAt(f++, color);
-      } else {
+      obj.scale.set(width * bold, width * bold, length * bold);
+      if (solid) flecks.add(obj, hue);
+      else {
+        obj.updateMatrix();
         drops.current!.setMatrixAt(d, obj.matrix);
-        drops.current!.setColorAt(d++, color);
+        drops.current!.setColorAt(d++, color.set(hue));
       }
     };
+
+    // A crowd popping at once shares one amount of light, or it would wash out to white.
+    let fresh = 0;
+    for (const e of sim.events) if (now - e.tick < 20) fresh++;
+    const share = Math.min(1, 7 / Math.max(1, fresh));
+    const crowded = overview && fresh > 5;
+
+    let nth = 0;
+    const sparse: typeof particle = (...drop) => {
+      if (nth++ % 3 === 0) particle(...drop);
+    };
+
     for (const shot of sim.shots) {
       if (shot.kind !== 'baler') continue;
-      for (let i = 0; i < 7; i++) {
+      for (let i = 0; i < some(7); i++) {
         const t = (sim.flightTick - shot.tick - i * 0.68) / shot.ticks;
         if (t <= 0 || t > 1) continue;
         const [x, y, z] = sample(shot, t);
@@ -143,13 +278,14 @@ export function CombatEffects({ sim }: { sim: SimView }) {
           dx,
           0.5,
           dz,
-          0.045 - i * 0.004,
-          0.22,
+          0.06 - i * 0.005,
+          0.26,
           '#ffdb76',
           true,
         );
       }
     }
+
     for (let index = sim.attacks.length - 1; index >= 0; index--) {
       const hit = sim.attacks[index];
       const age = (now - hit.tick) / 60;
@@ -158,11 +294,26 @@ export function CombatEffects({ sim }: { sim: SimView }) {
       const fade = 1 - age / 0.4;
       if (hit.kind === 'sprayer' || hit.kind === 'blower') {
         const vehicle = sim.vehicles.find((v) => v.id === hit.vehicleId);
-        if (vehicle) drawStreams(hit, vehicle, sim.winds, age, particle);
+        if (vehicle) drawStreams(hit, vehicle, sim.winds, age, thin < 1 ? sparse : particle);
+        if (!calm)
+          sprite(
+            air,
+            SHAPE.glow,
+            LAY.face,
+            x,
+            y,
+            z,
+            bold * 0.9,
+            bold * 0.9,
+            '#e8fffb',
+            fade * 0.4,
+            0,
+            1,
+          );
         continue;
       }
       if (hit.kind === 'mixer' && hit.ability) {
-        for (let i = 0; i < 14; i++) {
+        for (let i = 0; i < some(14); i++) {
           const a = i * 2.4,
             r = (0.2 + age * 7) * (0.8 + (i % 3) * 0.1);
           particle(
@@ -172,8 +323,8 @@ export function CombatEffects({ sim }: { sim: SimView }) {
             0,
             1,
             0,
-            0.14 * fade,
-            0.25 * fade,
+            0.17 * fade,
+            0.3 * fade,
             '#c7caba',
             true,
           );
@@ -182,7 +333,30 @@ export function CombatEffects({ sim }: { sim: SimView }) {
       }
       if (hit.kind === 'baler' || hit.kind === 'mixer') {
         const hay = hit.kind === 'baler';
-        for (let i = 0; i < 10; i++) {
+        // Muzzle: a flash, a puff and a spray of the load.
+        if (!calm && age < 0.1)
+          sprite(
+            air,
+            SHAPE.burst,
+            LAY.face,
+            x,
+            y,
+            z,
+            bold * (0.6 + age * 6),
+            bold * (0.6 + age * 6),
+            '#fff6d8',
+            1 - age * 6,
+            hit.tick * 0.37,
+          );
+        for (let i = 0; i < some(3); i++)
+          puff(
+            x + Math.sin(hit.angle) * (0.3 + age * (2 + i)) + (i - 1) * 0.22,
+            y + age * 0.8,
+            z + Math.cos(hit.angle) * (0.3 + age * (2 + i)),
+            bold * 0.34 * Math.sin(Math.min(1, age / 0.36) * Math.PI) * (1 - i * 0.18),
+            hay ? '#fff0c4' : '#eceee6',
+          );
+        for (let i = 0; i < some(10); i++) {
           const a = hit.angle + Math.sin(i * 2.4 + hit.tick) * 1.25;
           const speed = 1.3 + (i % 4);
           const dx = Math.sin(a) * speed,
@@ -195,14 +369,39 @@ export function CombatEffects({ sim }: { sim: SimView }) {
             dx,
             dy - 12 * age,
             dz,
-            (hay ? 0.055 : 0.11) * fade,
-            (hay ? 0.32 : 0.15) * fade,
+            (hay ? 0.065 : 0.13) * fade,
+            (hay ? 0.36 : 0.18) * fade,
             hay ? '#ffda75' : '#d6d6c9',
             true,
           );
         }
+        continue;
       }
+      // Blades, reels, buckets and hooks sweep a pale crescent over their reach.
+      const vehicle = sim.vehicles.find((v) => v.id === hit.vehicleId);
+      if (!vehicle || age > 0.26) continue;
+      const sweep = Math.min(1, age / 0.15);
+      const reach =
+        hit.kind === 'crane' || hit.kind === 'excavator' ? 1.7 : vehicleStats(vehicle).range + 0.5;
+      const contact = hit.kind === 'crane' || hit.kind === 'excavator';
+      sprite(
+        // From above the sweep passes under the balloons it has not reached.
+        overview ? floor : air,
+        SHAPE.slash,
+        LAY.floor,
+        contact ? hit.to[0] - Math.sin(hit.angle) : hit.center[0],
+        contact ? Math.max(0.4, hit.to[1]) : 0.75,
+        contact ? hit.to[2] - Math.cos(hit.angle) : hit.center[1],
+        reach,
+        reach,
+        rushing ? '#fff0b0' : '#ffffff',
+        (calm || crowded ? 0.35 : 0.72) * (1 - age / 0.26),
+        calm ? 1 : sweep,
+        0.35,
+        hit.angle,
+      );
     }
+
     for (let index = sim.impacts.length - 1; index >= 0; index--) {
       const hit = sim.impacts[index];
       const age = (now - hit.tick) / 60;
@@ -210,23 +409,27 @@ export function CombatEffects({ sim }: { sim: SimView }) {
       const [x, y, z] = hit.at;
       const [dx, dy, dz] = hit.direction;
       const fade = 1 - age / 0.48;
+      const rank = overview ? ranks.hits.level(hitKey(hit)) : LEAD;
+      if (rank === CRUMBS && age > 0.2) continue;
       const armor = hit.material === 'armor';
       const endpoint = !armor && hit.material !== 'rubber';
       const wet = hit.kind === 'mixer' || hit.kind === 'sprayer';
       const heavy = hit.kind === 'bulldozer' || hit.kind === 'excavator';
-      const hue = armor ? '#deedff' : debrisColor[hit.kind];
+      const hue = armor ? '#ffe9a6' : debrisColor[hit.kind];
       const crumble = hit.material === 'crumble';
-      const count = crumble ? 7 : endpoint ? (hit.radius ? 24 : 13) : hit.popped ? 4 : 8;
-      const power = crumble ? 0.42 : endpoint ? Math.max(1, hit.radius) : heavy ? 1.2 : 0.85;
+      const full = crumble ? 7 : endpoint ? (hit.radius ? 22 : 12) : hit.popped ? 4 : 8;
+      const count =
+        rank === LEAD ? full / (crowded ? 2 : 1) : rank === SUPPORT ? full / 3 : crowded ? 0 : 1;
+      const power = crumble ? 0.42 : endpoint ? Math.max(1, hit.radius) : heavy ? 1.25 : 0.95;
       const direction = endpoint && hit.material !== 'range' && !crumble ? -1 : 1;
-      for (let i = 0; i < count && f < 1200; i++) {
+      for (let i = 0; i < some(calm ? Math.ceil(count / 2) : count); i++) {
         const a = i * 2.4 + hit.tick * 0.35 + hit.vehicleId;
-        const speed = (2 + (i % 4)) * power;
+        const speed = (2.3 + (i % 4)) * power;
         const vx = (Math.sin(a) + dx * direction * 0.65) * speed;
         const vz = (Math.cos(a) + dz * direction * 0.65) * speed;
-        const vy = (0.45 + 0.75 * Math.cos(i * 4.1) + dy * direction * 0.4) * speed;
+        const vy = (0.55 + 0.75 * Math.cos(i * 4.1) + dy * direction * 0.4) * speed;
         const t = age * (1 - age * 0.75);
-        const width = (armor ? 0.075 : wet ? 0.12 : 0.062) * fade;
+        const width = (armor ? 0.07 : wet ? 0.13 : 0.075) * fade;
         particle(
           x + vx * t,
           y + vy * t - age * age * 7,
@@ -235,146 +438,433 @@ export function CombatEffects({ sim }: { sim: SimView }) {
           vy - age * 14,
           vz,
           width,
-          (wet ? 0.19 : 0.34) * fade,
-          i % 4 === 0 ? (armor ? '#ffba3a' : '#fff3cd') : hue,
-          armor || !wet || crumble,
+          (wet ? 0.21 : armor ? 0.5 : 0.36) * fade,
+          i % 4 === 0 ? (armor ? '#ff9a2e' : '#fff3cd') : hue,
+          (armor || !wet || crumble) && !armor,
         );
       }
-      if (armor) glow(x, y, z, Math.max(0, 1 - age * 9) * 0.82, '#ffe389');
-      if (endpoint && hit.radius && hit.kind === 'baler')
-        burst(x, y, z, age, '#ffda79', hit.tick, 0.92);
-      if ((heavy || (endpoint && wet && !crumble)) && y < 1.6) {
-        for (let i = 0; i < 7 && p < 220; i++) {
-          const a = i * 2.4 + hit.tick;
-          const r = (0.2 + age * 3.3) * power;
-          obj.position.set(x + Math.sin(a) * r, 0.12 + age * 0.62, z + Math.cos(a) * r);
-          obj.scale.set(0.46 * fade, 0.31 * fade, 0.46 * fade);
-          obj.updateMatrix();
-          dust.current.setMatrixAt(p++, obj.matrix);
+      if (!calm && !crumble && hit.material !== 'range' && hit.material !== 'spent') {
+        // Contact star. A pop brings its own, larger one.
+        if (!hit.popped && age < 0.13 && rank !== CRUMBS) {
+          const size = bold * (armor ? 1 : 0.8) * power * (0.55 + age * 4.5);
+          sprite(
+            air,
+            SHAPE.burst,
+            LAY.face,
+            x,
+            y,
+            z,
+            size,
+            size,
+            armor ? '#ffe27a' : '#fffdf2',
+            1 - age * 5,
+            hit.tick * 0.61,
+          );
+        }
+        if (armor && age < 0.24 && rank === LEAD) {
+          const size = bold * (0.5 + age * 5);
+          sprite(air, SHAPE.ring, LAY.face, x, y, z, size, size, '#eaf4ff', 0.9 - age * 3.6, 0.13);
+        }
+      }
+      if (rank === LEAD && (heavy || (endpoint && !crumble && hit.radius > 0)) && y < 2) {
+        const spread = calm || thin < 1 ? 3 : 6;
+        for (let i = 0; i < spread; i++) {
+          const a = (i / spread) * Math.PI * 2 + hit.tick;
+          const r = (0.35 + (1 - (1 - age / 0.48) ** 2) * 1.25) * power;
+          puff(
+            x + Math.sin(a) * r,
+            0.16 + age * 0.9,
+            z + Math.cos(a) * r,
+            bold *
+              (0.28 + scatter(i + hit.tick) * 0.2) *
+              Math.sin((0.25 + (age / 0.48) * 0.75) * Math.PI) *
+              power,
+            hit.kind === 'mixer' ? '#e3e5dc' : '#f0dcb4',
+          );
+        }
+        const wave = (0.6 + age * 6) * power;
+        sprite(
+          floor,
+          SHAPE.ring,
+          LAY.floor,
+          x,
+          0.1,
+          z,
+          wave,
+          wave,
+          '#fff3d2',
+          fade * 0.8,
+          0.16 * fade + 0.02,
+        );
+      }
+    }
+
+    for (let index = sim.events.length - 1; index >= 0; index--) {
+      const e = sim.events[index];
+      const age = (now - e.tick) / 60;
+      if (age < 0) continue;
+      const power =
+        (e.kind === 'carrier'
+          ? 1.75
+          : e.kind === 'armored'
+            ? 1.45
+            : e.kind === 'layered'
+              ? 1.15
+              : 1) * (e.tick >= sim.rhythm.rushStarted && e.tick < sim.rhythm.rushUntil ? 1.12 : 1);
+      const rank = overview ? ranks.pops.level(popKey(e)) : LEAD,
+        lead = rank === LEAD,
+        spend = overview ? SPEND[rank] : CLOSE;
+      const size = bold * (crowded ? 1.25 : power) * small(e.x, e.y, e.z) * spend.star;
+      // One bright beat: a star in the balloon's colour around a white heart, then a ring.
+      if (!calm && age < 0.13) {
+        const t = age / 0.13,
+          star = size * (0.7 + t * 0.6) * (0.72 + 0.28 * share),
+          turn = e.id * 0.37;
+        if (lead)
+          sprite(
+            air,
+            SHAPE.glow,
+            LAY.face,
+            e.x,
+            e.y,
+            e.z,
+            size * 1.7,
+            size * 1.7,
+            e.color,
+            0.7 * (1 - t) * share,
+            0,
+            0.8,
+          );
+        sprite(air, SHAPE.burst, LAY.face, e.x, e.y, e.z, star, star, e.color, 1 - t ** 4, turn);
+        const heart = star * (0.74 - t * 0.3);
+        sprite(
+          air,
+          SHAPE.burst,
+          LAY.face,
+          e.x,
+          e.y,
+          e.z,
+          heart,
+          heart,
+          '#fffef4',
+          1 - t ** 4,
+          turn,
+        );
+      }
+      if (age < 0.36 && (crowded ? lead : rank !== CRUMBS)) {
+        const t = age / 0.36,
+          open = 1 - (1 - t) ** 3;
+        const ring = size * (0.45 + open * 0.85);
+        sprite(
+          air,
+          SHAPE.ring,
+          LAY.face,
+          e.x,
+          e.y,
+          e.z,
+          ring,
+          ring,
+          '#ffffff',
+          (calm ? 0.55 : lead ? 0.95 : 0.6) * Math.min(1, (1 - t) * 2) * Math.sqrt(share),
+          (lead && !crowded ? 0.26 : 0.16) * (1 - t) + 0.02,
+        );
+        if (e.y < 2.4 && !calm && lead)
+          sprite(
+            floor,
+            SHAPE.ring,
+            LAY.floor,
+            e.x,
+            0.1,
+            e.z,
+            ring * 1.15,
+            ring * 1.15,
+            '#fff6df',
+            0.55 * (1 - t) * share,
+            0.12,
+          );
+      }
+      if (!calm && age < 0.62 && lead)
+        for (let i = 0; i < some(share < 0.6 || crowded ? 1 : 3); i++) {
+          const angle = e.id * 1.7 + i * 2.2,
+            r = size * (0.75 + scatter(e.id + i * 7) * 0.75);
+          const t = (age - i * 0.05) / 0.5;
+          if (t <= 0 || t >= 1) continue;
+          const twinkle = size * (0.34 + scatter(e.id * 3 + i) * 0.26) * Math.sin(t * Math.PI);
+          sprite(
+            air,
+            SHAPE.sparkle,
+            LAY.face,
+            e.x + Math.cos(angle) * r * (0.6 + t * 0.6),
+            e.y + Math.sin(angle) * r + t * 0.7,
+            e.z - Math.cos(angle) * r * (0.6 + t * 0.6),
+            twinkle,
+            twinkle,
+            i ? '#fff2a8' : '#ffffff',
+            1,
+            0,
+            0,
+            t * 0.9,
+          );
+        }
+      if (!calm && age < 0.42 && lead)
+        for (let i = 0; i < some(3); i++) {
+          const angle = e.id + i * 2.1,
+            t = age / 0.42,
+            r = size * (0.2 + (1 - (1 - t) ** 2) * 0.85);
+          puff(
+            e.x + Math.cos(angle) * r,
+            e.y + Math.sin(i * 2.1 + e.id) * r * 0.45 + t * 0.35,
+            e.z + Math.sin(angle) * r,
+            size * (0.15 + scatter(e.id + i) * 0.13) * Math.sin((0.35 + t * 0.65) * Math.PI),
+            '#f6ecd9',
+          );
+        }
+      if (!calm && age < 0.3 && spend.sparks) {
+        // Sparks: short bright strokes thrown clear of the ring.
+        const t = age / 0.3,
+          strokes = some(share < 0.6 && !overview ? 3 : spend.sparks);
+        for (let i = 0; i < strokes; i++) {
+          const angle = i * 2.399 + e.id,
+            climb = scatter(e.id * 2.3 + i) * 1.6 - 0.5,
+            r = size * (0.7 + (1 - (1 - t) ** 2) * (1.1 + scatter(e.id + i) * 0.8));
+          const [dx, dz] = [Math.cos(angle), Math.sin(angle)];
+          particle(
+            e.x + dx * r,
+            e.y + climb * r * 0.8,
+            e.z + dz * r,
+            dx,
+            climb * 0.8,
+            dz,
+            0.05 * power * (1 - t),
+            0.42 * power * Math.sin((0.2 + t * 0.8) * Math.PI),
+            i % 3 ? '#fff0a6' : e.color,
+            true,
+          );
+        }
+      }
+      if (!calm && age < 0.85 && lead) {
+        // What the pop earns: coins that hop up, turn over and wink out.
+        const wealth = e.kind === 'carrier' ? (crowded ? 3 : 5) : crowded ? 0 : e.id % 2 ? 1 : 2;
+        for (let i = 0; i < some(wealth) && !coins.full; i++) {
+          const angle = e.id * 1.9 + i * 1.7,
+            out = (0.5 + scatter(e.id + i * 5) * 0.9) * (1 - Math.exp(-age * 5));
+          const [x, y, z] = [
+            e.x + Math.cos(angle) * out,
+            Math.max(0.25, e.y + age * 6.2 - age * age * 9.5),
+            e.z + Math.sin(angle) * out,
+          ];
+          obj.position.set(x, y, z);
+          obj.rotation.set(0.35, age * 13 + i, 0.2);
+          obj.scale.setScalar(
+            0.27 * bold * small(x, y, z) * clear(x, y, z) * Math.min(1, age * 12, (0.85 - age) * 7),
+          );
+          coins.add(obj);
+        }
+      }
+      // Rubber leaves fast, drags, flutters and drops.
+      const life = spend.life,
+        scraps = some(
+          overview
+            ? Math.min(calm ? 3 : SCRAPS, ranks.pops.scraps(popKey(e)))
+            : calm
+              ? 4
+              : e.kind === 'carrier'
+                ? 18
+                : share < 0.5
+                  ? 8
+                  : spend.scraps,
+        );
+      if (age < life) {
+        const reach = BALLOONS[e.kind].radius * bold,
+          scale = reach * small(e.x, e.y, e.z);
+        const drag = 1 - Math.exp(-age * 5.5);
+        for (let i = 0; i < scraps && !shreds.full; i++) {
+          const angle = i * 2.399 + e.id * 0.37,
+            rise = scatter(e.id * 1.3 + i * 3.1),
+            speed = (1.15 + scatter(e.id + i * 1.9) * 1.25) * power;
+          obj.position.set(
+            e.x + Math.cos(angle) * (reach * 0.5 + drag * speed),
+            Math.max(0.1, e.y + (rise * 2.1 - 0.5) * drag * power + age * 0.7 - age * age * 4.4),
+            e.z + Math.sin(angle) * (reach * 0.5 + drag * speed),
+          );
+          obj.rotation.set(age * (5 + rise * 6) + i, angle + age * 3, i * 1.3 + age * 4);
+          obj.scale.setScalar(
+            scale *
+              clear(obj.position.x, obj.position.y, obj.position.z) *
+              (0.52 + rise * 0.4) *
+              (overview ? 0.62 : share < 0.6 ? 0.8 : 1) *
+              Math.min(1, (life - age) / 0.28) *
+              (0.75 + drag * 0.25),
+          );
+          shreds.add(obj, e.kind === 'carrier' && i % 3 === 0 ? '#ffe08a' : e.color);
         }
       }
     }
-    for (const e of sim.events) {
-      const age = (now - e.tick) / 60;
-      const power =
-        (e.kind === 'carrier' ? 1.5 : e.kind === 'armored' ? 1.3 : 1) *
-        (e.tick >= sim.rhythm.rushStarted && e.tick < sim.rhythm.rushUntil ? 1.2 : 1);
-      burst(e.x, e.y, e.z, age, e.color, e.id, power);
-      if (age < 0.5) {
-        const fade = 1 - age / 0.5;
-        ring(e.x, e.y, e.z, (0.45 + age * 4) * fade * power, '#fff4ba', true);
-        if (e.y < 1.2) ring(e.x, 0.08, e.z, (0.4 + age * 5) * fade * power, e.color);
-        glow(e.x, e.y, e.z, Math.max(0, 1 - age / 0.2) * 1.15 * power, '#fff2a4');
-      }
-    }
+
     for (const v of sim.vehicles) {
-      const rushing = sim.rhythm.active(sim.tick);
-      if (v.boostUntil > sim.tick || v.activeUntil > sim.tick || rushing) {
-        const hue = rushing ? '#ffcf57' : '#80f3ef';
-        ring(v.x, 0.09, v.z, 1.35 + Math.sin(sim.tick / 5) * 0.12, hue);
-        glow(v.x, 0.4, v.z, rushing ? 1.4 : 1, hue);
+      const alpha = sim.interpolation;
+      const vx = v.px + (v.x - v.px) * alpha,
+        vz = v.pz + (v.z - v.pz) * alpha;
+      const own = sim.driverId === v.id && !overview;
+      const boosted = v.boostUntil > sim.tick || v.activeUntil > sim.tick;
+      if (boosted || rushing) {
+        const hue = rushing ? GOLD : '#7ff5ef';
+        const pulse = calm ? 0 : Math.sin(now / 7 + v.id) * 0.06;
+        const spin = calm ? 0 : now / 26;
+        const r = 2.35 * (1 + pulse);
+        // On the dusky floor of a Rush every vehicle stands in a pool of light.
+        const pool = r * (rushing && overview ? 2.3 : 1.7);
+        sprite(floor, SHAPE.glow, LAY.floor, vx, 0.1, vz, pool, pool, hue, 0.62, 0, 0.55);
+        // A Rush is on everywhere, so from above the light on the floor is enough.
+        if (!own && !(rushing && overview))
+          sprite(
+            floor,
+            SHAPE.halo,
+            LAY.floor,
+            vx,
+            0.12,
+            vz,
+            r,
+            r,
+            rushing ? '#fff0ae' : '#d9fffc',
+            0.95,
+            spin,
+          );
       }
-      const ignitionAge = (sim.tick - sim.rhythm.rushStarted) / 60;
-      if (ignitionAge >= 0 && ignitionAge < 0.8) {
-        ring(v.x, 0.1, v.z, (1 + ignitionAge * 7) * (1 - ignitionAge / 0.8), '#ffdf73');
-        burst(v.x, 0.5, v.z, ignitionAge, '#ffcf57', v.id, 1.25);
-      }
-      if (rushing && v.state === 'moving') {
-        for (let i = 0; i < 3; i++) {
-          const t = (sim.tick / 12 + i / 3) % 1;
-          glow(
-            v.x - Math.sin(v.angle) * (1 + t * 2),
-            0.3,
-            v.z - Math.cos(v.angle) * (1 + t * 2),
-            (1 - t) * 0.45,
-            '#ffbc45',
+      const ignition = (now - sim.rhythm.rushStarted) / 60;
+      if (ignition >= 0 && ignition < 0.7 && !calm) {
+        const t = ignition / 0.7,
+          r = 1.5 + (1 - (1 - t) ** 3) * 4.2;
+        sprite(
+          floor,
+          SHAPE.ring,
+          LAY.floor,
+          vx,
+          0.11,
+          vz,
+          r,
+          r,
+          '#fff1b5',
+          1 - t,
+          0.22 * (1 - t) + 0.02,
+        );
+        // Round the driver's own seat they would cover the whole view.
+        for (let i = 0; i < 5 && !own; i++) {
+          const angle = i * 1.257 + v.id,
+            s = bold * 0.55 * Math.sin(t * Math.PI);
+          sprite(
+            air,
+            SHAPE.sparkle,
+            LAY.face,
+            vx + Math.cos(angle) * (1 + t * 1.6),
+            0.8 + t * 2.4,
+            vz + Math.sin(angle) * (1 + t * 1.6),
+            s,
+            s,
+            '#fff0a6',
+            1,
           );
         }
       }
       const speed = Math.hypot(v.vx, v.vz);
-      const churning = Math.max(speed, Math.abs(v.yawRate) * 0.65);
-      if (churning < 0.25) continue;
       const forwardX = speed > 0.1 ? v.vx / speed : Math.sin(v.angle);
       const forwardZ = speed > 0.1 ? v.vz / speed : Math.cos(v.angle);
-      const power = Math.min(1.4, churning / 6 + Math.abs(v.steer) * 0.25);
-      for (let i = 0; i < 8 && p < 220; i++) {
-        const t = (sim.tick / 25 + i / 8) % 1,
-          back = 0.7 + t * Math.min(3, churning * 0.4);
-        obj.position.set(
-          v.x - forwardX * back + Math.cos(v.angle) * (i % 2 ? 0.85 : -0.85),
-          0.15 + t * 0.3,
-          v.z - forwardZ * back - Math.sin(v.angle) * (i % 2 ? 0.85 : -0.85),
+      if ((rushing || boosted) && speed > 0.8 && !calm) {
+        // Two ribbons of light from the wheels and a hot centre.
+        const length = Math.min(5.2, 1.2 + speed * 0.55);
+        for (const lane of [-0.85, 0, 0.85]) {
+          const run = length * (lane ? 1 : 0.7) * (1 + Math.sin(now / 5 + lane * 4) * 0.08);
+          sprite(
+            floor,
+            SHAPE.streak,
+            LAY.floor,
+            vx - forwardX * (0.6 + run / 2) + forwardZ * lane,
+            0.13,
+            vz - forwardZ * (0.6 + run / 2) - forwardX * lane,
+            lane ? 0.42 : 0.7,
+            run / 2,
+            rushing ? (lane ? '#ffd257' : '#fff2b8') : '#b8fffa',
+            0.85,
+            0,
+            0.45,
+            Math.atan2(forwardX, forwardZ),
+          );
+        }
+      }
+      const churning = Math.max(speed, Math.abs(v.yawRate) * 0.65);
+      if (churning < 0.25) continue;
+      const power = Math.min(1.35, 0.35 + churning / 7 + Math.abs(v.steer) * 0.2);
+      const trail = calm || thin < 1 ? 3 : 7;
+      for (let i = 0; i < trail; i++) {
+        const t = (now / 34 + i / trail) % 1,
+          back = 1 + t * Math.min(2.6, churning * 0.45);
+        const wobble = scatter(i + v.id * 5) * 0.4 - 0.2;
+        const lane = i % 2 ? 0.8 : -0.8;
+        puff(
+          vx - forwardX * back + forwardZ * (lane + wobble),
+          0.12 + t * 0.5,
+          vz - forwardZ * back - forwardX * (lane + wobble),
+          bold *
+            (0.2 + scatter(i * 3 + v.id) * 0.13) *
+            Math.sin(Math.min(1, t * 1.15 + 0.08) * Math.PI) *
+            power,
+          sim.arena.kind === 'barn' ? '#f3dfb6' : '#efebdc',
         );
-        obj.rotation.set(t, i, 0);
-        obj.scale.setScalar((0.12 + Math.sin(t * Math.PI) * 0.27) * (1 - t) * power);
-        obj.updateMatrix();
-        dust.current.setMatrixAt(p++, obj.matrix);
       }
     }
     if (sim.gust.until > sim.tick) {
       offset.set(sim.gust.dx, 0.08, sim.gust.dz).normalize();
-      for (let i = 0; i < 60 && d < 900; i++) {
+      const { x: gx, z: gz } = offset;
+      for (let i = 0; i < 60; i++) {
         const t = (sim.tick / 45 + i * 0.13) % 1;
-        obj.position.set(
-          sim.arena.width / 2 + offset.x * (t - 0.5) * sim.arena.width + ((i % 5) - 2) * 2,
+        particle(
+          sim.arena.width / 2 + gx * (t - 0.5) * sim.arena.width + ((i % 5) - 2) * 2,
           1 + (i % 4),
-          sim.arena.depth / 2 + offset.z * (t - 0.5) * sim.arena.depth + ((i % 6) - 3) * 1.5,
+          sim.arena.depth / 2 + gz * (t - 0.5) * sim.arena.depth + ((i % 6) - 3) * 1.5,
+          gx,
+          0.08,
+          gz,
+          0.05,
+          0.9 * Math.sin(t * Math.PI),
+          '#e6fff8',
         );
-        obj.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), offset);
-        obj.scale.set(0.04, 0.85, 0.04);
-        obj.updateMatrix();
-        drops.current.setMatrixAt(d, obj.matrix);
-        color.set('#d6fff4');
-        drops.current.setColorAt(d++, color);
       }
     }
     for (const cloud of sim.clouds)
       if (cloud.until > sim.tick) {
-        ring(cloud.x, 0.1, cloud.z, 4 + Math.sin(sim.tick / 12) * 0.35, '#a3f78d');
+        const r = 4 + (calm ? 0 : Math.sin(sim.tick / 12) * 0.2);
+        sprite(
+          floor,
+          SHAPE.glow,
+          LAY.floor,
+          cloud.x,
+          0.09,
+          cloud.z,
+          r * 1.2,
+          r * 1.2,
+          '#86e86a',
+          0.5,
+        );
+        sprite(floor, SHAPE.halo, LAY.floor, cloud.x, 0.1, cloud.z, r, r, '#c9ff9e', 0.8, now / 60);
       }
-    for (const [mesh, count] of [
-      [drops.current, d],
-      [flecks.current, f],
-      [rings.current, r],
-      [dust.current, p],
-      [sparks.current, s],
-      [glows.current, g],
-    ] as const) {
-      mesh.count = count;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    }
+    for (const batch of Object.values(batches)) batch.commit();
+    drops.current.count = d;
+    drops.current.instanceMatrix.needsUpdate = true;
+    if (drops.current.instanceColor) drops.current.instanceColor.needsUpdate = true;
   });
   return (
     <>
-      <instancedMesh ref={flecks} args={[undefined, undefined, 1200]} frustumCulled={false}>
-        <boxGeometry />
-        <meshStandardMaterial roughness={0.65} />
-      </instancedMesh>
-      <instancedMesh ref={drops} args={[undefined, undefined, 900]} frustumCulled={false}>
-        <sphereGeometry args={[1, 6, 4]} />
-        <meshBasicMaterial transparent opacity={0.9} depthWrite={false} />
-      </instancedMesh>
-      <instancedMesh ref={rings} args={[undefined, undefined, 400]} frustumCulled={false}>
-        <ringGeometry args={[0.86, 1, 32]} />
-        <meshBasicMaterial transparent opacity={0.8} depthWrite={false} />
-      </instancedMesh>
-      <instancedMesh ref={sparks} args={[undefined, undefined, 1800]} frustumCulled={false}>
-        <boxGeometry args={[1, 0.1, 0.04]} />
-        <meshBasicMaterial transparent opacity={0.95} depthWrite={false} />
-      </instancedMesh>
-      <instancedMesh ref={glows} args={[undefined, undefined, 300]} frustumCulled={false}>
-        <circleGeometry args={[1, 24]} />
-        <meshBasicMaterial
-          transparent
-          opacity={0.3}
-          depthWrite={false}
-          blending={AdditiveBlending}
-        />
-      </instancedMesh>
-      <instancedMesh ref={dust} args={[undefined, undefined, 220]} frustumCulled={false}>
-        <icosahedronGeometry args={[1, 0]} />
-        <meshBasicMaterial color="#dfc49a" transparent opacity={0.32} depthWrite={false} />
+      {Object.entries(batches).map(([name, batch]) => (
+        <primitive key={name} object={batch.mesh} />
+      ))}
+      <instancedMesh
+        ref={drops}
+        args={[undefined, undefined, DROPS]}
+        frustumCulled={false}
+        renderOrder={4}
+      >
+        <sphereGeometry args={overview ? [1, 6, 4] : [1, 12, 9]} />
+        <meshBasicMaterial transparent opacity={0.92} depthWrite={false} toneMapped={false} />
       </instancedMesh>
     </>
   );

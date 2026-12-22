@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Vehicle portrait studio</title>
+    <style>
+      body {
+        margin: 20px;
+        background: #22305a;
+        color: #fff6d8;
+        font: 16px system-ui;
+      }
+      main {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, 384px);
+        gap: 24px;
+      }
+      a {
+        color: inherit;
+      }
+      img {
+        display: block;
+        width: 384px;
+      }
+      a + a img {
+        display: inline-block;
+        width: 32px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Vehicle portrait studio</h1>
+    <p>
+      Bakes the pictures of the fleet, some seconds each. Save them in public/vehicles, and the
+      small ones in public/vehicles/small.
+    </p>
+    <main></main>
+    <script type="module" src="/tools/vehicle-portraits.ts"></script>
+  </body>
+</html>

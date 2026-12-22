@@ -1,75 +1,261 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { CanvasTexture, InstancedMesh, Object3D } from 'three';
+import {
+  CanvasTexture,
+  EqualStencilFunc,
+  PlaneGeometry,
+  SRGBColorSpace,
+  Vector3,
+  type Mesh,
+  type OrthographicCamera,
+} from 'three';
 import type { SimView } from '../ui/sim-client';
+import { LETTERING, letteringReady } from './fonts';
+import type { SafeArea } from './ArenaScene';
+import { useCalm } from './motion';
+import { PopWords, WEIGHT, WORDS, WORD_TICKS, type PopWord } from './pop-words';
+import type { FleetOutline } from './VehicleOutlines';
 
-// One locally drawn texture and one draw call, even in a crowded late wave.
-export function ImpactWords({ sim }: { sim: SimView }) {
-  const ref = useRef<InstancedMesh>(null);
-  const object = useMemo(() => new Object3D(), []);
-  const texture = useMemo(() => {
+const ROW = 256;
+const FILLS = [
+  ['#fff7d2', '#ffd23f', '#ffa51f'],
+  ['#fff0b8', '#ffa92e', '#ff5a1f'],
+  ['#fff3c4', '#ff8a5c', '#f0386b'],
+  ['#fffbe0', '#ffe066', '#f0a21a'],
+  ['#fff0b8', '#ff9d3d', '#f2502a'],
+  ['#fff7d2', '#ffd23f', '#ff8f1f'],
+];
+
+/** The lettering of the interface: warm gradient, navy outline, dark red extrusion. */
+function drawWords(canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext('2d')!;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.lineJoin = 'round';
+  WORDS.forEach((word, row) => {
+    ctx.font = `400 ${word.length > 5 ? 146 : 168}px ${LETTERING}`;
+    const letters = [...word];
+    const widths = letters.map((letter) => ctx.measureText(letter).width + 5);
+    const total = widths.reduce((a, b) => a + b, 0);
+    let left = canvas.width / 2 - total / 2;
+    const places = letters.map((letter, i) => {
+      const x = left + widths[i] / 2;
+      left += widths[i];
+      return { letter, x, y: row * ROW + 184 + (i % 2 ? -7 : 5), turn: (i % 2 ? 1 : -1) * 0.055 };
+    });
+    const each = (draw: (letter: string) => void, drop = 0) => {
+      for (const p of places) {
+        ctx.save();
+        ctx.translate(p.x, p.y + drop);
+        ctx.rotate(p.turn);
+        draw(p.letter);
+        ctx.restore();
+      }
+    };
+    ctx.strokeStyle = '#fff8e6';
+    ctx.lineWidth = 52;
+    each((l) => ctx.strokeText(l, 0, 0), 5);
+    ctx.strokeStyle = '#141c38';
+    ctx.lineWidth = 36;
+    each((l) => ctx.strokeText(l, 0, 0), 12);
+    each((l) => ctx.strokeText(l, 0, 0));
+    ctx.strokeStyle = ctx.fillStyle = '#a3261a';
+    ctx.lineWidth = 8;
+    for (let drop = 14; drop > 0; drop -= 2)
+      each((l) => {
+        ctx.strokeText(l, 0, 0);
+        ctx.fillText(l, 0, 0);
+      }, drop);
+    const gradient = ctx.createLinearGradient(0, -124, 0, 6);
+    FILLS[row].forEach((color, i) => gradient.addColorStop(i / 2, color));
+    ctx.fillStyle = gradient;
+    ctx.strokeStyle = '#fffdf0';
+    ctx.lineWidth = 5;
+    each((l) => {
+      ctx.strokeText(l, 0, 0);
+      ctx.fillText(l, 0, 0);
+    });
+  });
+}
+
+// Metres a vehicle or its boom may still move while a word is up.
+const BERTH = 0.35;
+
+/** Where a word goes, in metres right of and above the pops it belongs to. */
+interface Spot {
+  word: PopWord | null;
+  kind: number;
+  aside: number;
+  lift: number;
+}
+
+/** One comic word at a time, for multi-pops and finished carriers only. */
+export function ImpactWords({
+  sim,
+  safeArea,
+  outline,
+}: {
+  sim: SimView;
+  safeArea?: SafeArea;
+  outline: FleetOutline;
+}) {
+  const ref = useRef<Mesh>(null);
+  const spot = useRef<Spot>({ word: null, kind: 0, aside: 0, lift: 0 });
+  const words = useMemo(() => new PopWords(), [sim]);
+  const calm = useCalm();
+  const fleet = useMemo<number[]>(() => [], []);
+  const at = useMemo(() => new Vector3(), []),
+    right = useMemo(() => new Vector3(), []),
+    up = useMemo(() => new Vector3(), []);
+  const { texture, planes } = useMemo(() => {
     const canvas = document.createElement('canvas');
-    canvas.width = 384;
-    canvas.height = 192;
-    const ctx = canvas.getContext('2d')!;
-    ctx.translate(192, 96);
-    ctx.beginPath();
-    for (let i = 0; i < 24; i++) {
-      const angle = (i / 24) * Math.PI * 2;
-      const radius = i % 2 ? 0.72 : 1;
-      const x = Math.cos(angle) * 178 * radius,
-        y = Math.sin(angle) * 84 * radius;
-      if (!i) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.closePath();
-    ctx.fillStyle = '#ffda65';
-    ctx.strokeStyle = '#473525';
-    ctx.lineWidth = 6;
-    ctx.fill();
-    ctx.stroke();
-    ctx.rotate(-0.08);
-    ctx.font = 'italic 900 76px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineWidth = 10;
-    ctx.strokeText('POP!', 0, 5);
-    ctx.fillStyle = '#fffbe3';
-    ctx.fillText('POP!', 0, 5);
-    return new CanvasTexture(canvas);
+    canvas.width = 768;
+    canvas.height = ROW * WORDS.length;
+    drawWords(canvas);
+    const texture = new CanvasTexture(canvas);
+    texture.colorSpace = SRGBColorSpace;
+    texture.anisotropy = 4;
+    const planes = WORDS.map((_, row) => {
+      const plane = new PlaneGeometry(3, 1);
+      const uv = plane.attributes.uv;
+      for (let i = 0; i < 4; i++) uv.setY(i, 1 - (row + 1 - uv.getY(i)) / WORDS.length);
+      return plane;
+    });
+    return { texture, planes };
   }, []);
-  useEffect(() => () => texture.dispose(), [texture]);
-  useFrame(({ camera }) => {
-    if (!ref.current) return;
-    let count = 0;
-    // Show occasional stamps, leaving the balloons and routes easy to read.
-    for (let i = sim.events.length - 1; i >= 0 && count < 8; i--) {
-      const event = sim.events[i];
-      const age = (sim.effectTick - event.tick) / 60;
-      if (age > 0.7 || (event.id % 3 !== 0 && event.kind === 'basic')) continue;
-      const appear = Math.min(1, age / 0.055);
-      const fade = Math.min(1, (0.7 - age) / 0.25);
-      const size = (1 + Math.sin(Math.min(1, age / 0.22) * Math.PI) * 0.24) * appear * fade;
-      object.position.set(event.x, event.y + 0.65 + age * 1.8, event.z);
-      object.quaternion.copy(camera.quaternion);
-      object.rotateZ(((event.id % 5) - 2) * 0.065);
-      object.scale.set(2.35 * size, 1.175 * size, 1);
-      object.updateMatrix();
-      ref.current.setMatrixAt(count++, object.matrix);
+  useEffect(() => {
+    let gone = false;
+    void letteringReady.then(() => {
+      if (gone) return;
+      drawWords(texture.image as HTMLCanvasElement);
+      texture.needsUpdate = true;
+    });
+    return () => {
+      gone = true;
+      texture.dispose();
+      for (const plane of planes) plane.dispose();
+    };
+  }, [texture, planes]);
+  useFrame(({ camera, size }) => {
+    words.update(sim.events, sim.effectTick, sim.rhythm.rushStarted);
+    const mesh = ref.current,
+      word = words.live[0];
+    if (!mesh) return;
+    mesh.visible = !!word;
+    if (!word) return;
+    const age = Math.max(0, sim.effectTick - word.tick) / WORD_TICKS;
+    mesh.geometry = planes[word.word];
+    const flat = (camera as OrthographicCamera).isOrthographicCamera;
+    mesh.position.set(word.x, word.y, word.z);
+    // Keep the lettering one size on screen, whatever the zoom or distance.
+    const perPixel = flat
+      ? 1 / camera.zoom
+      : (mesh.getWorldPosition(at).distanceTo(camera.position) * 1.35) / size.height;
+    const height = Math.min(64, size.height * 0.07) * (1 + WEIGHT[word.word] * 0.08) * perPixel;
+    right.setFromMatrixColumn(camera.matrixWorld, 0);
+    up.setFromMatrixColumn(camera.matrixWorld, 1);
+    const place = spot.current;
+    if (place.word !== word || place.kind !== word.word) {
+      place.word = word;
+      place.kind = word.word;
+      place.aside = 0;
+      place.lift = 2;
+      if (flat) {
+        // Above whatever is left of the crowd; to one side if the screen ends there.
+        mesh.getWorldPosition(at).project(camera);
+        const ceiling =
+          ((1 - at.y) * size.height * 0.5 - (safeArea?.top ?? 0)) * perPixel - height * 0.55;
+        const half = height * 1.35;
+        const [leftEdge, rightEdge] = [
+          (-(at.x + 1) * size.width * 0.5 + (safeArea?.left ?? 0)) * perPixel + half,
+          ((1 - at.x) * size.width * 0.5 - (safeArea?.right ?? 0)) * perPixel - half,
+        ];
+        // The fleet as seen from here: words keep off every part of it.
+        fleet.length = 0;
+        const [wx, wy, wz] = mesh.getWorldPosition(at).toArray();
+        outline.eachPart((centre, radius) => {
+          const [dx, dy, dz] = [centre.x - wx, centre.y - wy, centre.z - wz];
+          fleet.push(
+            dx * right.x + dy * right.y + dz * right.z,
+            dx * up.x + dy * up.y + dz * up.z,
+            radius + BERTH,
+          );
+        });
+        const tall = height * 0.5;
+        const clear = (aside: number, lift: number) => {
+          for (let i = 0; i < fleet.length; i += 3)
+            if (
+              Math.hypot(
+                Math.max(0, Math.abs(fleet[i] - aside) - half),
+                Math.max(0, Math.abs(fleet[i + 1] - lift) - tall),
+              ) < fleet[i + 2]
+            )
+              return false;
+          return true;
+        };
+        let best = Infinity;
+        for (const step of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2, -2, 2.6, -2.6]) {
+          const aside = half * step;
+          let lift = 1.6;
+          for (const b of sim.balloons) {
+            const [dx, dy, dz] = [b.x - word.x, b.y - word.y, b.z - word.z];
+            if (dx * dx + dz * dz > 100) continue;
+            const across = dx * right.x + dy * right.y + dz * right.z - aside,
+              above = dx * up.x + dy * up.y + dz * up.z;
+            if (Math.abs(across) < half + 0.8) lift = Math.max(lift, above + 1.5 + height * 0.42);
+          }
+          // Over a vehicle in the way, or down to one side of the crowd if that is nearer.
+          const start = lift;
+          for (let up = 0; up < 24 && !clear(aside, lift); up++) {
+            const lower = start - up * 0.5;
+            if (step && lower > -4 && clear(aside, lower)) lift = lower;
+            else lift = start + up * 0.5;
+          }
+          const over = Math.max(0, lift - ceiling);
+          const beyond = Math.max(0, leftEdge - aside, aside - rightEdge);
+          const cost =
+            Math.abs(lift) +
+            Math.abs(aside) * 0.8 +
+            over * 6 +
+            beyond * 6 +
+            (clear(aside, Math.min(lift, Math.max(1.6, ceiling))) ? 0 : 40);
+          if (cost >= best) continue;
+          best = cost;
+          place.aside = aside;
+          place.lift = Math.min(lift, Math.max(1.6, ceiling));
+        }
+      }
     }
-    ref.current.count = count;
-    ref.current.instanceMatrix.needsUpdate = true;
+    mesh.position
+      .addScaledVector(right, place.aside)
+      .addScaledVector(up, place.lift + (calm ? 0 : age * 0.5));
+    const punch = calm
+      ? 1
+      : age < 0.09
+        ? 0.4 + (age / 0.09) * 0.95
+        : 1 + 0.35 * Math.exp(-(age - 0.09) * 26) * Math.cos((age - 0.09) * 42);
+    const leave = Math.min(1, (1 - age) / 0.16);
+    mesh.scale.setScalar(height * punch * (calm ? 1 : leave));
+    mesh.quaternion.copy(camera.quaternion);
+    mesh.rotateZ(word.tilt);
+    (mesh.material as { opacity?: number }).opacity = leave;
   });
   return (
-    <instancedMesh ref={ref} args={[undefined, undefined, 8]} frustumCulled={false} renderOrder={2}>
-      <planeGeometry />
+    <mesh ref={ref} geometry={planes[0]} visible={false} renderOrder={10} raycast={() => null}>
       <meshBasicMaterial
         map={texture}
         transparent
-        alphaTest={0.05}
         depthWrite={false}
+        depthTest={false}
         toneMapped={false}
+        fog={false}
+        // Should a boom swing across all the same, it passes in front of the word.
+        stencilWrite
+        stencilRef={0}
+        stencilFunc={EqualStencilFunc}
       />
-    </instancedMesh>
+    </mesh>
   );
 }

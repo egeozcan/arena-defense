@@ -159,7 +159,7 @@ v1 has five balloon types plus two modifiers that the wave generator can add to 
 | High-flyer | 2 | 0.4 m | 6 m to ceiling | Rises to the ceiling, drifts along it | Can hide in rafters or loft; only the crane reaches it without upgrades | 2 | 3 |
 | Hay carrier | 4 | 0.9 m | 2 to 4 m | Slow patrol along a path | Drops a hay bale every 20 s; bales are physics obstacles with hay terrain grip; on pop, releases 3 Basic | 5 | 5 |
 
-**Layered balloons.** Layers are colors, outermost first: purple (4), blue (3), green (2), yellow (1). A 4-layer balloon that nobody touches costs 4 lives. Every pop splits it, so the total work is much larger than the HP suggests, which is what makes the harvester and sprayer valuable.
+**Layered balloons.** Layers are colors, outermost first: violet (4), magenta (3), orange (2), yellow (1). A 4-layer balloon that nobody touches costs 4 lives. Every pop splits it, so the total work is much larger than the HP suggests, which is what makes the harvester and sprayer valuable.
 
 **Modifiers** (introduced from round 15; shown as a visual marker on the balloon)
 

@@ -1,0 +1,948 @@
+/*
+ * How the interface moves. Only transform and opacity animate. Every self-moving extra carries the
+ * class `fx`: reduced motion removes those, and turns every entrance into a 100 ms fade.
+ */
+@layer kit {
+  .fx-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    overflow: hidden;
+    pointer-events: none;
+    contain: strict;
+  }
+  .fx-layer i,
+  i.fx {
+    display: block;
+    font-style: normal;
+    pointer-events: none;
+  }
+
+  /* KEYS go down at once and spring back past their rest. */
+  .key {
+    transition:
+      transform 240ms cubic-bezier(0.3, 2.4, 0.5, 1),
+      box-shadow 120ms ease-out;
+  }
+  .key:active:not(:disabled) {
+    transition-duration: 50ms;
+  }
+
+  /* PANELS come from beyond their own edge and overshoot a little into the picture. */
+  @keyframes from-left {
+    from {
+      transform: translateX(calc(-100% - 2rem));
+    }
+    62% {
+      transform: translateX(0.75rem) scaleX(1.012);
+      animation-timing-function: ease-in-out;
+    }
+  }
+  @keyframes from-right {
+    from {
+      transform: translateX(calc(100% + 2rem));
+    }
+    62% {
+      transform: translateX(-0.75rem) scaleX(1.012);
+      animation-timing-function: ease-in-out;
+    }
+  }
+  @keyframes from-top {
+    from {
+      transform: translateY(calc(-100% - 2rem));
+    }
+    62% {
+      transform: translateY(0.5rem) scaleY(1.03);
+      animation-timing-function: ease-in-out;
+    }
+  }
+  @keyframes from-bottom {
+    from {
+      transform: translateY(calc(100% + 2.5rem));
+    }
+    62% {
+      transform: translateY(-0.625rem) scaleY(1.03);
+      animation-timing-function: ease-in-out;
+    }
+  }
+  .from-left,
+  .from-right,
+  .from-top,
+  .from-bottom {
+    animation-duration: 340ms;
+    animation-timing-function: cubic-bezier(0.25, 0.6, 0.4, 1);
+  }
+  [data-kept] {
+    animation: none;
+  }
+  @keyframes to-left {
+    to {
+      transform: translateX(calc(-100% - 2.5rem));
+    }
+  }
+  @keyframes to-right {
+    to {
+      transform: translateX(calc(100% + 2.5rem));
+    }
+  }
+  @keyframes to-top {
+    to {
+      transform: translateY(calc(-100% - 2.5rem));
+    }
+  }
+  @keyframes to-bottom {
+    to {
+      transform: translateY(calc(100% + 3rem));
+    }
+  }
+  .screen.is-leaving,
+  .screen.is-leaving * {
+    animation: none;
+    pointer-events: none;
+  }
+  .screen.is-leaving .from-left {
+    animation: to-left var(--out) cubic-bezier(0.5, 0, 0.9, 0.6) both;
+  }
+  .screen.is-leaving .from-right {
+    animation: to-right var(--out) cubic-bezier(0.5, 0, 0.9, 0.6) both;
+  }
+  .screen.is-leaving .from-top {
+    animation: to-top var(--out) cubic-bezier(0.5, 0, 0.9, 0.6) both;
+  }
+  .screen.is-leaving .from-bottom {
+    animation: to-bottom var(--out) cubic-bezier(0.5, 0, 0.9, 0.6) both;
+  }
+
+  /* COINS */
+  .coin {
+    position: absolute;
+    left: -1.125rem;
+    top: -1.125rem;
+    width: 2.25rem;
+    height: 2.25rem;
+    will-change: transform;
+  }
+  .coin-face,
+  .coin-edge,
+  .coin-tail {
+    position: absolute;
+  }
+  .coin-face {
+    inset: 0;
+    display: grid !important;
+    place-items: center;
+    border-radius: 50%;
+    font: 400 1.375rem/1 var(--display);
+    color: #fff6c9;
+    text-shadow: 0 0.125rem 0 #a85f00;
+    background: radial-gradient(
+      circle at 50% 50%,
+      #f0a512 0 50%,
+      #b86a00 51% 55%,
+      #ffd24a 57% 78%,
+      #fff3b8 80% 86%,
+      #c97a00 88%
+    );
+    box-shadow: 0 0 0 0.125rem #3a2200;
+  }
+  .coin-edge {
+    left: 38%;
+    width: 24%;
+    top: 0;
+    bottom: 0;
+    border-radius: 0.375rem;
+    background: repeating-linear-gradient(#ffc629 0 0.125rem, #a85f00 0.125rem 0.25rem);
+    box-shadow: 0 0 0 0.125rem #3a2200;
+  }
+  .coin-tail {
+    right: 50%;
+    top: 14%;
+    width: 4.5rem;
+    height: 72%;
+    transform-origin: 100% 50%;
+    clip-path: polygon(0 50%, 100% 0, 100% 100%);
+    background: linear-gradient(90deg, #ffc62900, #ffd84ad9);
+  }
+  .coin-glint {
+    position: absolute;
+    width: 7rem;
+    height: 7rem;
+    margin: -3.5rem;
+    border-radius: 50%;
+    background:
+      radial-gradient(circle, #fff 0 12%, #ffe58a 20%, #ffc62900 42%),
+      repeating-conic-gradient(#fff3b8 0 9deg, #fff3b800 9deg 45deg);
+    mask: radial-gradient(circle, #000 30%, #0000 70%);
+  }
+  .coin-tag {
+    position: absolute;
+    font-size: 1.75rem;
+    white-space: nowrap;
+    -webkit-text-stroke: 0.4375rem var(--edge);
+    paint-order: stroke fill;
+    text-shadow: 0 0.1875rem 0 var(--edge);
+  }
+  .coin-tag.is-gain {
+    color: var(--good);
+  }
+  .coin-tag.is-price {
+    color: var(--bad);
+  }
+  .count-up {
+    display: inline-block;
+    transform-origin: 50% 90%;
+  }
+
+  /* STAMP */
+  .stamp {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    --hit: calc(var(--delay, 0ms) + 170ms);
+    --flash: #ffe58a;
+  }
+  .stamp-mint {
+    --flash: #b6ffd9;
+  }
+  .stamp-sky {
+    --flash: #c0ebff;
+  }
+  .stamp > * {
+    grid-area: 1 / 1;
+  }
+  .stamp-body {
+    position: relative;
+    rotate: var(--tilt);
+    animation: stamp 420ms var(--delay, 0ms) both;
+  }
+  @keyframes stamp {
+    0% {
+      opacity: 0;
+      transform: translateY(-2.5rem) scale(2.7) rotate(-13deg);
+      animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5);
+    }
+    14% {
+      opacity: 1;
+    }
+    40% {
+      transform: scale(1.22, 0.74);
+      animation-timing-function: ease-out;
+    }
+    60% {
+      transform: scale(0.94, 1.12);
+      animation-timing-function: ease-in-out;
+    }
+    80% {
+      transform: scale(1.03, 0.97);
+    }
+  }
+  .stamp-shadow {
+    width: 100%;
+    height: 100%;
+    border-radius: 1.5rem;
+    background: #0a1022;
+    animation: stamp-shadow 170ms var(--delay, 0ms) cubic-bezier(0.5, 0, 0.9, 0.5) both;
+  }
+  @keyframes stamp-shadow {
+    from {
+      opacity: 0;
+      transform: translateY(2rem) scale(1.9);
+    }
+    96% {
+      opacity: 0.6;
+      transform: scale(1.08);
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  .stamp-ring {
+    width: calc(100% + 1.5rem);
+    height: calc(100% + 1.5rem);
+    border: 0.5rem solid var(--flash);
+    border-radius: 1.75rem;
+    animation: stamp-ring 340ms var(--hit) cubic-bezier(0.1, 0.7, 0.4, 1) both;
+  }
+  @keyframes stamp-ring {
+    0% {
+      opacity: 0;
+      transform: scale(0.8);
+    }
+    1% {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+      transform: scale(1.45, 1.9);
+    }
+  }
+  .stamp-rays {
+    width: 26rem;
+    height: 26rem;
+    margin: -12rem;
+    background: repeating-conic-gradient(
+      from -4deg,
+      var(--flash) 0 7deg,
+      #0000 8deg 27deg,
+      var(--flash) 28deg 32deg,
+      #0000 33deg 45deg
+    );
+    mask: radial-gradient(closest-side, #0000 34%, #000 38% 74%, #0000 98%);
+    animation: burst 300ms var(--hit) cubic-bezier(0.1, 0.7, 0.4, 1) both;
+  }
+  @keyframes burst {
+    0% {
+      opacity: 0;
+      transform: scale(0.45);
+    }
+    1% {
+      opacity: 1;
+    }
+    45% {
+      opacity: 0.9;
+    }
+    to {
+      opacity: 0;
+      transform: scale(1.15);
+    }
+  }
+
+  /* HEADLINE */
+  .headline {
+    display: grid;
+    place-items: center;
+    font: 400 var(--headline, 7rem) / 1 var(--display);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .headline-word {
+    position: relative;
+    display: grid;
+    rotate: var(--tilt);
+  }
+  .headline-row,
+  .headline-sweep {
+    grid-area: 1 / 1;
+    display: block;
+  }
+  .headline-letter {
+    display: inline-block;
+    margin: 0 0.012em;
+    rotate: calc(var(--lean) * 2.2deg);
+    translate: 0 calc(var(--lean) * -0.022em);
+    transform-origin: 50% 88%;
+    animation: letter-drop 440ms calc(var(--i) * 30ms) both;
+  }
+  .is-slam .headline-letter {
+    animation: none;
+  }
+  .headline-edge .headline-letter {
+    color: var(--edge);
+    -webkit-text-stroke: 0.2em var(--edge);
+    text-shadow:
+      0 0.05em 0 var(--edge),
+      0 0.1em 0 var(--edge),
+      0 0.14em 0 var(--edge);
+  }
+  .headline-rim .headline-letter {
+    color: var(--rim);
+    -webkit-text-stroke: 0.035em var(--rim);
+    text-shadow:
+      0 0.025em 0 var(--side),
+      0 0.05em 0 var(--side),
+      0 0.075em 0 var(--side),
+      0 0.095em 0 var(--side);
+  }
+  .headline-face .headline-letter {
+    color: transparent;
+    background: var(--face);
+    background-clip: text;
+  }
+  .headline-gold {
+    --rim: #fff3b8;
+    --side: #b35c00;
+    --face: linear-gradient(#fff2b0 16%, #ffd23f 42%, #ffb81c 60%, #ff9d14 84%);
+  }
+  .headline-fire {
+    --rim: #fff3b8;
+    --side: #a3261a;
+    --face: linear-gradient(#fff0a6 16%, #ffc629 42%, #ff8f2b 64%, #ff5a2a 86%);
+  }
+  .headline-cream {
+    --rim: #ffffff;
+    --side: #a08d5c;
+    --face: linear-gradient(#ffffff 20%, #fff6e2 55%, #ecdcb4 86%);
+  }
+  @keyframes letter-drop {
+    0% {
+      opacity: 0;
+      transform: translateY(-1.15em) scale(0.74, 1.5);
+      animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.55);
+    }
+    14% {
+      opacity: 1;
+    }
+    40% {
+      transform: scale(0.84, 1.24);
+      animation-timing-function: ease-out;
+    }
+    52% {
+      transform: scale(1.26, 0.66);
+      animation-timing-function: ease-out;
+    }
+    70% {
+      transform: translateY(-0.1em) scale(0.93, 1.12);
+      animation-timing-function: ease-in-out;
+    }
+    86% {
+      transform: scale(1.05, 0.95);
+    }
+  }
+  .is-slam .headline-word {
+    animation: headline-slam 420ms both;
+  }
+  @keyframes headline-slam {
+    0% {
+      opacity: 0;
+      transform: scale(3.1) rotate(-8deg);
+      animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5);
+    }
+    12% {
+      opacity: 1;
+    }
+    31% {
+      transform: scale(1.2, 0.72);
+      animation-timing-function: ease-out;
+    }
+    52% {
+      transform: scale(0.94, 1.14);
+      animation-timing-function: ease-in-out;
+    }
+    74% {
+      transform: scale(1.04, 0.96);
+    }
+  }
+  .headline-burst {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 7.5em;
+    height: 7.5em;
+    margin: -3.75em;
+    z-index: -1;
+    background: repeating-conic-gradient(
+      from 3deg,
+      #fff6c9 0 3deg,
+      #0000 4deg 13deg,
+      #ffe58a 14deg 19deg,
+      #0000 20deg 30deg
+    );
+    mask: radial-gradient(closest-side, #0000 28%, #000c 42% 60%, #0000 94%);
+    animation: burst 420ms var(--landed) cubic-bezier(0.1, 0.7, 0.4, 1) both;
+  }
+  /* A slanted window slides over a white copy of the word, which slides back by as much. */
+  .headline-sweep {
+    overflow: hidden;
+    margin: -0.2em 0;
+    animation: sweep 520ms calc(var(--landed) + 260ms) linear both;
+  }
+  .headline-sweep > span {
+    display: block;
+    padding: 0.2em 0;
+    animation: sweep-back 520ms calc(var(--landed) + 260ms) linear both;
+  }
+  .headline-light .headline-letter {
+    animation: none;
+    color: #fff;
+    opacity: 0.9;
+  }
+  @keyframes sweep {
+    from {
+      transform: translateX(-62%) skewX(-18deg) scaleX(0.16);
+    }
+    to {
+      transform: translateX(62%) skewX(-18deg) scaleX(0.16);
+    }
+  }
+  @keyframes sweep-back {
+    from {
+      transform: scaleX(6.25) skewX(18deg) translateX(62%);
+    }
+    to {
+      transform: scaleX(6.25) skewX(18deg) translateX(-62%);
+    }
+  }
+  .headline.is-leaving .headline-letter {
+    animation: letter-out 150ms calc(var(--i) * 6ms) cubic-bezier(0.5, 0, 0.9, 0.6) both;
+  }
+  .headline.is-leaving.is-slam .headline-letter {
+    animation-delay: 0ms;
+  }
+  @keyframes letter-out {
+    to {
+      opacity: 0;
+      transform: translateY(-0.5em) scale(0.7, 1.35);
+    }
+  }
+
+  /* RESULTS */
+  .landing {
+    position: relative;
+    display: grid;
+    --land: calc(var(--delay) + 200ms);
+  }
+  .landing-plate {
+    transform-origin: 50% 100%;
+    animation: landing 480ms var(--delay) both;
+  }
+  @keyframes landing {
+    0% {
+      opacity: 0;
+      transform: translateY(-11rem) rotate(-3deg) scale(0.96, 1.1);
+      animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5);
+    }
+    10% {
+      opacity: 1;
+    }
+    42% {
+      transform: scale(1.05, 0.84);
+      animation-timing-function: ease-out;
+    }
+    62% {
+      transform: translateY(-0.5rem) scale(0.985, 1.04);
+      animation-timing-function: ease-in-out;
+    }
+    82% {
+      transform: scale(1.01, 0.985);
+    }
+  }
+  .landing-line {
+    position: absolute;
+    left: -14%;
+    right: -14%;
+    bottom: -1.125rem;
+    height: 1.375rem;
+    z-index: 1;
+    background: radial-gradient(closest-side, #fff 0 34%, #ffe58a 60%, #ffc62900);
+    animation: landing-line 300ms var(--land) cubic-bezier(0.1, 0.7, 0.4, 1) both;
+  }
+  @keyframes landing-line {
+    0% {
+      opacity: 0;
+      transform: scale(0.3, 1);
+    }
+    1% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+      transform: scale(1.25, 0.15);
+    }
+  }
+  .landing-dust {
+    position: absolute;
+    bottom: -1.75rem;
+    width: 6rem;
+    height: 3.75rem;
+    background:
+      radial-gradient(circle at 34% 72%, #fff6e2 0 20%, #0000 21%),
+      radial-gradient(circle at 58% 56%, #f0e2c0 0 25%, #0000 26%),
+      radial-gradient(circle at 80% 78%, #fff6e2 0 14%, #0000 15%);
+    animation: landing-dust 380ms var(--land) cubic-bezier(0.1, 0.7, 0.4, 1) both;
+  }
+  .landing-dust.is-left {
+    left: -1.75rem;
+    --away: -2.5rem;
+  }
+  .landing-dust.is-right {
+    right: -1.75rem;
+    --away: 2.5rem;
+  }
+  @keyframes landing-dust {
+    0% {
+      opacity: 0;
+      transform: scale(0.3);
+    }
+    1% {
+      opacity: 0.95;
+    }
+    to {
+      opacity: 0;
+      transform: translate(var(--away), -1.25rem) scale(1.2);
+    }
+  }
+
+  /* CHAIN */
+  .chain-meter {
+    position: relative;
+    display: flex;
+    gap: 0.1875rem;
+  }
+  .chain-segment {
+    position: relative;
+    flex: 1;
+    height: 0.75rem;
+    border-radius: 0.1875rem;
+    background: var(--edge);
+    rotate: 0.001deg;
+  }
+  .chain-segment::before,
+  .chain-segment::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    opacity: 0;
+  }
+  .chain-segment::before {
+    background: linear-gradient(
+      #ffe07a,
+      color-mix(in srgb, #ffa92e, #ff4b1f calc(var(--heat) * 100%))
+    );
+  }
+  .chain-segment::after {
+    background: #fff;
+  }
+  .chain-segment.is-on::before {
+    opacity: 1;
+    animation: segment calc(260ms + var(--heat) * 120ms) both;
+  }
+  .chain-segment.is-on::after {
+    animation: segment-flash 240ms ease-out both;
+  }
+  .chain-segment.is-on {
+    z-index: 1;
+  }
+  @keyframes segment {
+    0% {
+      opacity: 1;
+      transform: scale(0.4, 0.2);
+      animation-timing-function: ease-out;
+    }
+    30% {
+      transform: scale(1.35, calc(1.9 + var(--heat) * 0.9));
+      animation-timing-function: ease-in-out;
+    }
+    62% {
+      transform: scale(0.95, 0.8);
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes segment-flash {
+    0% {
+      opacity: 1;
+      transform: scale(0.4, 0.2);
+    }
+    30% {
+      opacity: 0.9;
+      transform: scale(1.35, calc(1.9 + var(--heat) * 0.9));
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  .chain-meter.is-rush .chain-segment {
+    animation: segments-merge 160ms ease-in both;
+  }
+  @keyframes segments-merge {
+    to {
+      opacity: 0;
+      transform: scale(1.3, 1.6);
+    }
+  }
+  .chain-fuse {
+    position: absolute;
+    inset: 0;
+    border-radius: 0.25rem;
+    background: var(--edge);
+    animation: pop-in 180ms 80ms var(--ease-in) both;
+  }
+  .chain-fuse-bar,
+  .chain-fuse-end {
+    position: absolute;
+    inset: 0.125rem;
+    transition: transform 100ms linear;
+  }
+  .chain-fuse-bar {
+    border-radius: 0.1875rem;
+    background: linear-gradient(#ffe07a, #ff7a2f);
+    transform-origin: 0 50%;
+    transform: scaleX(var(--fuse));
+  }
+  .chain-fuse-end {
+    transform: translateX(calc(var(--fuse) * 100%));
+  }
+  .chain-spark {
+    position: absolute;
+    left: -1rem;
+    top: -0.75rem;
+    width: 2rem;
+    height: 2rem;
+    background:
+      radial-gradient(circle, #fff 0 16%, #ffe58a 26%, #ff7a2f00 50%),
+      repeating-conic-gradient(#fff3b8 0 12deg, #0000 14deg 45deg);
+    mask: radial-gradient(circle, #000 20%, #0000 70%);
+    animation: chain-spark 240ms steps(4) infinite;
+  }
+  @keyframes chain-spark {
+    50% {
+      transform: rotate(40deg) scale(0.75);
+    }
+    to {
+      transform: rotate(90deg) scale(1.05);
+    }
+  }
+
+  /* RUSH */
+  .rush-frame {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .rush-frame > i {
+    position: absolute;
+    display: block;
+  }
+  .rush-edge {
+    inset: 0;
+    box-shadow:
+      inset 0 0 0 0.5rem var(--go),
+      inset 0 0 0 0.625rem #a85f00;
+    animation: rush-edge 380ms both;
+  }
+  @keyframes rush-edge {
+    0% {
+      opacity: 0;
+      transform: scale(1.06, 1.1);
+      animation-timing-function: ease-out;
+    }
+    40% {
+      opacity: 1;
+      transform: scale(0.985, 0.975);
+      animation-timing-function: ease-in-out;
+    }
+  }
+  .rush-glow {
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 50%, #0000 52%, #ff7a2f8c 100%);
+    animation: fade 200ms both;
+  }
+  .rush-rays {
+    left: 50%;
+    top: 46%;
+    width: 130vmax;
+    height: 130vmax;
+    margin: -65vmax;
+    background: repeating-conic-gradient(#ffe07a3d 0 4deg, #0000 4.3deg 12deg);
+    mask: radial-gradient(closest-side, #0000 26%, #000 72%);
+    animation:
+      rush-rays 420ms cubic-bezier(0.1, 0.7, 0.3, 1) both,
+      rush-turn 24s linear infinite;
+  }
+  @keyframes rush-rays {
+    from {
+      opacity: 0;
+      transform: scale(0.5);
+    }
+  }
+  @keyframes rush-turn {
+    to {
+      rotate: 1turn;
+    }
+  }
+
+  .confetti {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  /* DOOR: painted steel slats between two rails, with a taped foot. */
+  .door {
+    --box: 3.25rem;
+    --foot: 4.25rem;
+    position: absolute;
+    inset: 0;
+  }
+  .door > i,
+  .door-curtain > i {
+    position: absolute;
+  }
+  .door-curtain {
+    inset: 0;
+    will-change: transform;
+  }
+  .door-paint {
+    inset: -6rem 0 0;
+    background: linear-gradient(100deg, #2c4690, #3f62b8 32%, #3454a4 58%, #28407f);
+    display: grid !important;
+    place-content: center;
+    justify-items: center;
+    padding-top: 3rem;
+  }
+  .door-star {
+    width: 20rem;
+    height: 20rem;
+    background: #fff6e2;
+    opacity: 0.94;
+    /* A star inside a ring, as painted on the arena floor. */
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='44' fill='none' stroke='%23000' stroke-width='6'/%3E%3Cpath d='M50 13.500 60.600 36 85.200 39.200 67.200 56.200 71.800 80.600 50 68.800 28.200 80.600 32.800 56.200 14.800 39.200 39.400 36z'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+  .door-sign {
+    margin-top: 0.5rem;
+    font-size: 9.5rem;
+    color: #fff6e2;
+    opacity: 0.94;
+    letter-spacing: 0.03em;
+  }
+  .door-slats {
+    inset: -6rem 0 0;
+    background: repeating-linear-gradient(
+      #070c1ccc 0 0.25rem,
+      #ffffff73 0.25rem 0.4375rem,
+      #ffffff24 0.5rem,
+      #ffffff0d 1.75rem,
+      #0a10221f 2.75rem,
+      #0a102261 4.125rem,
+      #070c1ccc 4.25rem
+    );
+  }
+  .door-light {
+    inset: -6rem 0 0;
+    background:
+      radial-gradient(ellipse 60% 75% at 50% 26%, #cfe0ff3d, #0000),
+      linear-gradient(90deg, #070c1cb3, #0000 18% 82%, #070c1cb3),
+      linear-gradient(#0000 62%, #070c1c57);
+  }
+  .door-wave {
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 22vh;
+    background: linear-gradient(#fff0, #ffffff66 60%, #fff0);
+  }
+  .door-foot {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--foot);
+    display: flex !important;
+    align-items: center;
+    gap: 1.5rem;
+    padding: 0.375rem 6rem 0.875rem;
+    background: linear-gradient(#93a4cb, #5e6f9c 14%, #3d4c78 72%, #10162a 73%);
+    box-shadow:
+      0 -0.375rem 0 #0a1022,
+      inset 0 0.1875rem 0 #dfe7fb;
+  }
+  .door-tape {
+    flex: 1;
+    height: 1.75rem;
+    border-radius: 0.25rem;
+    background: repeating-linear-gradient(-45deg, #ffc629 0 1.75rem, #1a1a22 1.75rem 3.5rem);
+    box-shadow:
+      0 0 0 0.1875rem #1a1a22,
+      inset 0 0.25rem 0 #ffffff66,
+      inset 0 -0.25rem 0 #0004;
+  }
+  .door-grip {
+    width: 9rem;
+    height: 1.5rem;
+    border-radius: 0.75rem;
+    background: linear-gradient(#0d1428 0 45%, #dfe7fb 46%, #7a89b0 78%, #2a3960);
+    box-shadow: 0 0 0 0.1875rem #1a2340;
+  }
+  .door-shade {
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 9rem;
+    background: linear-gradient(#070c1ccc, #070c1c00);
+  }
+  .door-rail {
+    top: 0;
+    bottom: 0;
+    width: 3.25rem;
+    background:
+      radial-gradient(
+          circle at 50% 50%,
+          #dfe7fb 0 0.3125rem,
+          #1a2340 0.375rem 0.5rem,
+          #0000 0.5625rem
+        )
+        50% 2rem / 100% 9rem,
+      linear-gradient(90deg, #1a2340, #5e6f9c 18%, #7f90bb 34%, #48588a 70%, #141d38);
+  }
+  .door-rail.is-left {
+    left: 0;
+    box-shadow:
+      0.25rem 0 0 #0a1022,
+      1rem 0 1rem #0006;
+  }
+  .door-rail.is-right {
+    right: 0;
+    box-shadow:
+      -0.25rem 0 0 #0a1022,
+      -1rem 0 1rem #0006;
+  }
+  .door-box {
+    left: 0;
+    right: 0;
+    top: 0;
+    height: var(--box);
+    display: flex !important;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 7rem;
+    background: linear-gradient(#7f90bb, #48588a 22%, #263459 80%, #141d38);
+    box-shadow:
+      0 0.25rem 0 #0a1022,
+      0 1.25rem 1.25rem #0008;
+  }
+  .door-lamp {
+    width: 4.5rem;
+    height: 1.375rem;
+    border-radius: 0.6875rem;
+    background: linear-gradient(#fff6c9, #ffb01f 60%, #d96a00);
+    box-shadow:
+      0 0 0 0.25rem #0a1022,
+      0 0 2.25rem 0.75rem #ffb01f8c;
+  }
+  .door-dust {
+    position: absolute;
+    bottom: -3rem;
+    width: 15rem;
+    height: 9rem;
+    background:
+      radial-gradient(circle at 26% 74%, #dcc69c 0 20%, #0000 20.6%),
+      radial-gradient(circle at 78% 72%, #dcc69c 0 22%, #0000 22.6%),
+      radial-gradient(circle at 50% 54%, #e6d3ac 0 29%, #0000 29.6%);
+  }
+  .door-dust.is-near {
+    z-index: 1;
+    bottom: -4.25rem;
+    background:
+      radial-gradient(circle at 24% 72%, #fff3d8 0 21%, #0000 21.6%),
+      radial-gradient(circle at 77% 70%, #fff3d8 0 23%, #0000 23.6%),
+      radial-gradient(circle at 50% 56%, #fff3d8 0 31%, #0000 31.6%);
+  }
+  .door-veil {
+    position: absolute;
+    inset: 0;
+    background: var(--ink-950);
+  }
+}
+
+/* Unlayered, like the rest of the reduced motion rules: extras are not drawn at all. */
+[data-motion='reduced'] .fx {
+  display: none !important;
+}

@@ -1,0 +1,480 @@
+import type { PropKit } from './prop-kit';
+import { gateSpan } from './floor-paint';
+import {
+  along,
+  bush,
+  LOW,
+  pine,
+  rock,
+  tree,
+  type Builder,
+  type Dress,
+  type Dressing,
+} from './dressing';
+
+const STEEL = '#5d6b74',
+  PALE = '#8f9ca2',
+  INK = '#343c43',
+  AMBER = '#dba63a',
+  CONCRETE = '#a7aba6';
+
+/** A strip of warning tape: slanted bars on the face of a beam, both ways round. */
+function tape(k: PropKit, x: number, y: number, z: number, w: number, h: number, depth: number) {
+  k.box(x, y, z, w, h, depth, { color: AMBER, bevel: 0.03 });
+  const count = Math.max(1, Math.round(w / 0.9));
+  for (let i = 0; i < count; i++)
+    for (const s of [-1, 1]) {
+      const u = x - w / 2 + ((i + 0.5) * w) / count,
+        half = h * 0.5;
+      const bar: [number, number][] = [
+        [u - 0.22 - half * 0.5, y - half],
+        [u + 0.22 - half * 0.5, y - half],
+        [u + 0.22 + half * 0.5, y + half],
+        [u - 0.22 + half * 0.5, y + half],
+      ];
+      const face = z + (s * depth) / 2;
+      k.prism(bar, face - 0.012, face + 0.012, { color: INK });
+    }
+}
+/** A post in rings of yellow and black. */
+function striped(k: PropKit, x: number, z: number, h: number, thick: number) {
+  const rings = Math.round(h / 0.52);
+  for (let i = 0; i < rings; i++)
+    k.box(x, ((i + 0.5) * h) / rings, z, thick, h / rings, thick, {
+      color: i % 2 ? INK : AMBER,
+      bevel: 0.05,
+    });
+}
+function cone(k: PropKit, x: number, y: number, z: number, s = 1) {
+  k.box(x, y + 0.04 * s, z, 0.56 * s, 0.08 * s, 0.56 * s, { color: INK });
+  k.tube(x, y + 0.42 * s, z, 0.05 * s, 0.21 * s, 0.72 * s, { color: '#d97a35', sides: 10 });
+  k.tube(x, y + 0.44 * s, z, 0.105 * s, 0.155 * s, 0.17 * s, { color: '#efe8d5', sides: 10 });
+}
+function container(
+  k: PropKit,
+  x: number,
+  y: number,
+  z: number,
+  length: number,
+  color: string,
+  turn = 0,
+) {
+  k.group(x, y, z, turn, () => {
+    k.box(0, 1.25, 0, length, 2.4, 2.3, { color });
+    const ribs = Math.round(length / 0.42);
+    for (const s of [-1, 1])
+      for (let i = 0; i < ribs; i++)
+        k.box(-length / 2 + ((i + 0.5) * length) / ribs, 1.25, s * 1.17, 0.2, 2.1, 0.07, {
+          color,
+          vary: 0.12,
+        });
+    for (const u of [-1, 1])
+      for (const v of [-1, 1])
+        k.box((u * length) / 2, 1.25, v * 1.13, 0.16, 2.5, 0.16, { color: PALE });
+    for (const v of [-1, 1])
+      for (const e of [0.1, 2.45]) k.box(0, e, v * 1.15, length, 0.14, 0.13, { color: PALE });
+    for (const v of [-0.55, 0.55]) {
+      k.box(length / 2 + 0.03, 1.25, v, 0.06, 2.1, 0.98, { color, vary: 0.2 });
+      k.box(length / 2 + 0.08, 1.25, v * 0.4, 0.05, 2.1, 0.05, { color: '#d9ddd8' });
+    }
+    for (let i = 0; i < length - 0.6; i += 0.6)
+      k.box(-length / 2 + 0.5 + i, 2.5, 0, 0.3, 0.05, 2.1, { color, vary: 0.1 });
+  });
+}
+function floodlight({ solid: k, glow }: Dress, x: number, z: number, h: number) {
+  k.box(x, 0.05, z, 0.8, 0.5, 0.8, { color: CONCRETE, bevel: 0.08 });
+  k.box(x, h / 2, z, 0.2, h, 0.2, { color: STEEL });
+  k.box(x, h, z + 0.1, 1.9, 0.14, 0.14, { color: STEEL });
+  for (const s of [-0.62, 0, 0.62])
+    k.group(
+      x + s,
+      h + 0.26,
+      z + 0.2,
+      0,
+      () => {
+        k.box(0, 0, 0, 0.52, 0.42, 0.28, { color: INK, bevel: 0.05 });
+        glow.group(
+          x + s,
+          h + 0.26,
+          z + 0.2,
+          0,
+          () => glow.box(0, 0, 0.15, 0.42, 0.32, 0.03, { color: '#fff0c0' }),
+          0.5,
+        );
+      },
+      0.5,
+    );
+}
+
+/** Wire mesh drawn as a few strands and diagonals between posts. */
+function mesh(k: PropKit, from: number, to: number, h: number, rich: boolean) {
+  const bays = Math.max(1, Math.round((to - from) / 3)),
+    bay = (to - from) / bays;
+  for (let i = 0; i <= bays; i++)
+    k.box(from + i * bay, h / 2, -0.2, 0.13, h, 0.13, { color: STEEL });
+  k.box((from + to) / 2, h, -0.2, to - from, 0.09, 0.09, { color: PALE });
+  k.box((from + to) / 2, 0.42, -0.2, to - from, 0.06, 0.06, { color: PALE });
+  if (!rich || h < 1.5) return;
+  for (let i = 0; i < bays; i++)
+    for (let j = 0; j < 4; j++) {
+      const u = from + i * bay + (j * bay) / 4;
+      k.beam([u, 0.42, -0.2], [u + bay / 4, h, -0.2], 0.022, { color: PALE });
+      k.beam([u + bay / 4, 0.42, -0.2], [u, h, -0.2], 0.022, { color: PALE });
+    }
+}
+
+function wall(k: PropKit, w: number, h: number) {
+  k.grime = [-0.1, 0.8, 0.4];
+  const bays = Math.round(w / 4);
+  for (let i = 0; i < bays; i++) {
+    const x = ((i + 0.5) * w) / bays;
+    k.box(x, h / 2, -0.32, w / bays - 0.07, h, 0.4, { color: CONCRETE, bevel: 0.04, vary: 0.1 });
+    k.box(x - w / bays / 2, h / 2, -0.2, 0.34, h + 0.1, 0.44, { color: '#989d99', bevel: 0.05 });
+    k.box(x, 0.12, -0.12, w / bays, 0.34, 0.3, { color: '#8a908d', bevel: 0.08 });
+  }
+  k.grime = null;
+  k.box(w / 2, h + 0.06, -0.32, w + 0.4, 0.16, 0.6, { color: '#c4c5bb', bevel: 0.04 });
+}
+
+const northTall: Builder = (d) => {
+  const { solid: k, arena, rich } = d;
+  const w = arena.width;
+  wall(k, w, 1.9);
+  for (let i = 0; i < 5; i++) tape(k, 9 + i * 11.5, 1.45, -0.1, 3.4, 0.36, 0.06);
+  mesh(k, 0, w, 3, false);
+  for (const x of [6, 25, 44, 60]) floodlight(d, x, -0.9, 5.2);
+  container(k, 34, LOW + 2.56, -3.4, 6, '#a4603f');
+  if (!rich) return;
+  // Pipes, a hose reel and notice boards against the wall.
+  for (let i = 0; i < 3; i++)
+    k.tube(16.5, 0.28 + i * 0.3, 0.12, 0.13, 0.13, 5.4, {
+      color: ['#6d8b95', '#b98a4a', '#8a9296'][i],
+      rz: Math.PI / 2,
+      sides: 8,
+    });
+  for (const s of [14.4, 18.6]) k.box(s, 0.55, 0.12, 0.12, 1.1, 0.4, { color: INK });
+  for (const [x, color] of [
+    [22.4, '#e6dcc0'],
+    [41.4, '#d8b04a'],
+    [54.5, '#e6dcc0'],
+  ] as const) {
+    k.box(x, 1.25, -0.06, 1.3, 0.86, 0.08, { color: INK, bevel: 0.02 });
+    k.box(x, 1.25, -0.01, 1.14, 0.7, 0.06, { color });
+    k.box(x, 1.38, 0.03, 0.8, 0.1, 0.02, { color: INK });
+    k.box(x - 0.1, 1.16, 0.03, 0.6, 0.07, 0.02, { color: '#8a8267' });
+  }
+  k.ring(47.8, 1, 0.12, 0.42, 0.14, { color: '#b8603f' });
+  k.tube(47.8, 1, 0.08, 0.2, 0.2, 0.3, { color: STEEL, rx: Math.PI / 2 });
+};
+const northLow: Builder = ({ solid: k, arena }) => {
+  wall(k, arena.width, 0.7);
+};
+
+function gate(d: Dress, length: number, tall: boolean) {
+  const { solid: k, glow, rich } = d;
+  const [from, to] = gateSpan(length);
+  const middle = (from + to) / 2;
+  mesh(k, 0.2, 6.6, tall ? 2.3 : 0.9, rich);
+  mesh(k, length - 6.6, length - 0.2, tall ? 2.3 : 0.9, rich);
+  // Bollards mark the open bays beside the gate.
+  for (const x of [8.4, 10.6, 12.8, length - 8.4, length - 10.6, length - 12.8])
+    striped(k, x, -0.3, 0.95, 0.24);
+  const h = tall ? 4.6 : 2.4;
+  for (const side of [-1, 1]) {
+    const x = side < 0 ? from : to;
+    k.grime = [-0.2, 0.9, 0.35];
+    k.box(x, 0.24, -0.3, 1.15, 0.9, 1.15, { color: CONCRETE, bevel: 0.16 });
+    k.grime = null;
+    k.group(0, 0.6, 0, 0, () => striped(k, x, -0.3, h - 0.6, 0.5));
+    k.box(x, h + 0.06, -0.3, 0.7, 0.14, 0.7, { color: STEEL, bevel: 0.04 });
+    // Beacons.
+    glow.tube(x, h + 0.34, -0.3, 0.13, 0.18, 0.36, { color: '#ffb648', sides: 10 });
+    k.tube(x, h + 0.55, -0.3, 0.1, 0.15, 0.08, { color: STEEL, sides: 10 });
+    // Barrier arm, raised.
+    k.group(x + side * 0.9, 0, -0.5, 0, () => {
+      k.box(0, 0.5, 0, 0.6, 1.2, 0.5, { color: '#c0593a', bevel: 0.07 });
+      const arm = tall ? 4.2 : 2.6;
+      k.group(
+        0,
+        0.95,
+        0.3,
+        0,
+        () => {
+          for (let i = 0; i < arm / 0.6; i++)
+            k.box(0, 0.3 + i * 0.6, 0, 0.17, 0.6, 0.1, { color: i % 2 ? '#c0593a' : '#ece5d2' });
+          k.box(0, -0.45, 0, 0.3, 0.5, 0.16, { color: INK });
+        },
+        0,
+        side * -0.16,
+      );
+    });
+  }
+  if (!tall) return;
+  // A lattice girder across, with the way in marked on a board.
+  const span = to - from;
+  for (const y of [4.5, 5.1])
+    for (const z of [-0.45, -0.1])
+      k.box(middle, y, z, span + 0.4, 0.13, 0.13, { color: '#7d8a90' });
+  const webs = Math.round(span / 0.95);
+  for (let i = 0; i < webs; i++) {
+    const a = from + (i * span) / webs,
+      b = from + ((i + 1) * span) / webs;
+    for (const z of [-0.1])
+      k.beam([a, i % 2 ? 5.1 : 4.5, z], [b, i % 2 ? 4.5 : 5.1, z], 0.07, { color: '#95a1a5' });
+  }
+  k.box(middle, 5.75, -0.1, 3.7, 1, 0.14, { color: INK, bevel: 0.05 });
+  k.box(middle, 5.75, -0.03, 3.44, 0.74, 0.08, { color: AMBER, bevel: 0.03 });
+  k.tube(middle, 5.8, 0.03, 0.27, 0.27, 0.05, { color: INK, rx: Math.PI / 2, sides: 16 });
+  k.box(middle, 5.48, 0.03, 0.1, 0.1, 0.05, { color: INK, rz: 0.78 });
+  for (const s of [-1, 1])
+    for (const e of [0.65, 1.05, 1.45])
+      for (const v of [-1, 1])
+        k.box(middle + s * e, 5.75 + v * 0.11, 0.02, 0.12, 0.33, 0.04, {
+          color: INK,
+          rz: s * v * 0.8,
+        });
+  for (const s of [-1, 1])
+    k.group(
+      middle + s * 4.2,
+      5.4,
+      0,
+      0,
+      () => {
+        k.box(0, 0, 0, 0.6, 0.4, 0.3, { color: INK, bevel: 0.05 });
+        glow.group(
+          middle + s * 4.2,
+          5.4,
+          0,
+          0,
+          () => glow.box(0, 0, 0.16, 0.48, 0.3, 0.03, { color: '#fff0c0' }),
+          0.5,
+        );
+      },
+      0.5,
+    );
+}
+
+/** Concrete raft in a steel frame. */
+function steelEdge({ solid: k, arena }: Dress) {
+  const { width: w, depth: d } = arena;
+  k.box(w / 2, -0.52, d / 2, w + 0.4, 0.94, d + 0.4, { color: '#7c827f' });
+  const beam = { color: STEEL, bevel: 0.05, vary: 0.08 };
+  const lay = (length: number, put: (u: number, size: number, stripe: boolean) => void) => {
+    const count = Math.round(length / 4);
+    for (let i = 0; i < count; i++) put(((i + 0.5) * length) / count, length / count, i % 4 === 1);
+  };
+  k.grime = [LOW, 0, 0.35];
+  for (const [z, s] of [
+    [-0.24, -1],
+    [d + 0.24, 1],
+  ])
+    lay(w, (u, size, stripe) => {
+      k.box(u, 0.02, z, size - 0.05, 0.2, 0.42, beam);
+      k.box(u, -0.42, z, size - 0.05, 0.6, 0.12, { color: '#6a777e', vary: 0.1 });
+      k.box(u, -0.78, z, size, 0.16, 0.44, beam);
+      for (const e of [-0.33, 0, 0.33])
+        k.box(u + e * size, -0.42, z + s * 0.1, 0.12, 0.6, 0.18, { color: STEEL });
+      if (stripe && s > 0) tape(k, u, -0.1, z + 0.2, size - 0.3, 0.3, 0.06);
+    });
+  for (const [x, s] of [
+    [-0.24, -1],
+    [w + 0.24, 1],
+  ])
+    lay(d, (u, size) => {
+      k.box(x, -0.02, u, 0.42, 0.14, size - 0.05, beam);
+      k.box(x, -0.42, u, 0.12, 0.6, size - 0.05, { color: '#6a777e', vary: 0.1 });
+      k.box(x, -0.78, u, 0.44, 0.16, size, beam);
+      for (const e of [-0.33, 0, 0.33])
+        k.box(x + s * 0.1, -0.42, u + e * size, 0.18, 0.6, 0.12, { color: STEEL });
+    });
+  k.grime = null;
+  const [from, to] = gateSpan(d);
+  for (const s of [-1, 1])
+    k.group(
+      s < 0 ? -2 : w + 2,
+      -0.46,
+      (from + to) / 2,
+      0,
+      () => {
+        k.box(0, 0, 0, 3.6, 0.14, to - from - 1, { color: '#9aa09e' });
+        for (let i = 0; i < 7; i++)
+          k.box(-1.5 + i * 0.5, 0.08, 0, 0.09, 0.04, to - from - 1.4, { color: '#7c8587' });
+        for (const e of [-1, 1])
+          k.box(0, 0.08, e * ((to - from) / 2 - 0.45), 3.6, 0.12, 0.22, { color: AMBER });
+      },
+      0,
+      s * -0.24,
+    );
+}
+
+function office({ solid: k, glow }: Dress, x: number, z: number) {
+  k.group(x, LOW, z, 0, () => {
+    k.box(0, 1.55, 0, 7.4, 2.5, 3, { color: '#d9d4c0', bevel: 0.06 });
+    k.box(0, 0.2, 0, 7.6, 0.3, 3.2, { color: STEEL });
+    for (let i = 0; i < 6; i++)
+      k.box(-3.2 + i * 1.28, 2.96, 0, 1.24, 0.16, 3.6, { color: '#4f7f86', vary: 0.12 });
+    for (const u of [-2.3, 1.9]) {
+      k.box(u, 1.75, 1.52, 1.6, 1, 0.08, { color: '#4f7f86', bevel: 0.02 });
+      k.box(u, 1.75, 1.57, 1.36, 0.78, 0.04, { color: '#38505c' });
+      k.box(u - 0.35, 1.9, 1.6, 0.5, 0.3, 0.02, { color: '#8fb0b8' });
+    }
+    k.box(-0.2, 1.4, 1.54, 0.95, 2, 0.08, { color: '#c0593a', bevel: 0.02 });
+    glow.group(x, LOW, z, 0, () =>
+      glow.box(-0.2, 2.6, 1.62, 0.4, 0.14, 0.14, { color: '#ffe6a8' }),
+    );
+    k.box(-0.2, 0.2, 2, 1.4, 0.3, 0.9, { color: PALE });
+    k.box(2.4, 3.3, -0.6, 1.2, 0.6, 0.9, { color: '#b9bfbc', bevel: 0.05 });
+  });
+}
+/** Tower crane: the landmark that says building site from any side. */
+function towerCrane(k: PropKit, x: number, z: number, turn: number) {
+  k.group(x, LOW, z, turn, () => {
+    k.box(0, 0.35, 0, 3.4, 0.7, 3.4, { color: CONCRETE, bevel: 0.12 });
+    const h = 8.6;
+    for (const u of [-0.6, 0.6])
+      for (const v of [-0.6, 0.6]) k.box(u, h / 2 + 0.6, v, 0.16, h, 0.16, { color: AMBER });
+    for (let y = 1; y < h; y += 1.25) {
+      for (const s of [-0.6, 0.6]) {
+        k.box(0, y, s, 1.3, 0.09, 0.09, { color: '#c8952f' });
+        k.box(s, y, 0, 0.09, 0.09, 1.3, { color: '#c8952f' });
+        k.beam([-0.6, y, s], [0.6, y + 1.2, s], 0.07, { color: '#c8952f' });
+        k.beam([s, y, 0.6], [s, y + 1.2, -0.6], 0.07, { color: '#c8952f' });
+      }
+    }
+    k.box(0, h + 0.75, 0, 1.6, 0.3, 1.6, { color: STEEL });
+    k.box(0.9, h + 1.5, 0.7, 1.2, 1.3, 1, { color: '#e2dcc6', bevel: 0.07 });
+    k.box(1.52, h + 1.6, 0.7, 0.04, 0.8, 0.8, { color: '#41606c' });
+    const y = h + 1.2;
+    for (const v of [-0.45, 0.45]) k.box(4.6, y, v, 13, 0.14, 0.14, { color: AMBER });
+    k.box(4.8, y + 1, 0, 11.4, 0.12, 0.12, { color: AMBER });
+    for (let i = 0; i < 12; i++)
+      k.beam([-0.8 + i, y, i % 2 ? 0.45 : -0.45], [0.2 + i, y + 1, 0], 0.07, { color: '#c8952f' });
+    k.box(-2.8, y - 0.35, 0, 1.5, 1.1, 1.2, { color: '#8a908d', bevel: 0.08 });
+    k.box(0, y + 1.2, 0, 0.24, 2.6, 0.24, { color: AMBER });
+    k.beam([0, y + 2.4, 0], [9, y + 1, 0], 0.05, { color: INK });
+    k.beam([0, y + 2.4, 0], [-2.8, y + 0.1, 0], 0.05, { color: INK });
+    k.box(8, y - 0.2, 0, 0.8, 0.3, 1, { color: STEEL });
+    k.box(8, y - 2, 0, 0.05, 3.4, 0.05, { color: INK });
+    k.box(8, y - 3.9, 0, 0.5, 0.6, 0.3, { color: '#c0593a', bevel: 0.06 });
+    k.ring(8, y - 4.4, 0, 0.24, 0.07, { color: STEEL, arc: 4.4 });
+  });
+}
+function heap(k: PropKit, x: number, z: number, s: number, color: string) {
+  k.tube(x, LOW + 0.75 * s, z, 0.12 * s, 2 * s, 1.5 * s, { color, sides: 9 });
+  k.tube(x + 1.3 * s, LOW + 0.45 * s, z + 0.6 * s, 0.1 * s, 1.3 * s, 0.9 * s, {
+    color,
+    sides: 8,
+    vary: 0.1,
+  });
+}
+
+const always: Builder = (d) => {
+  const { solid: k, arena, rich } = d;
+  const { width: w, depth: z } = arena;
+  steelEdge(d);
+  office(d, 11.5, -4.4);
+  container(k, 31.4, LOW, -3.4, 6, '#4a7687');
+  container(k, 38, LOW, -3.5, 6, '#b38a44');
+  container(k, 58.6, LOW, -3.4, 6, '#4a7687');
+  container(k, w + 5.6, LOW, z - 5.4, 6, '#a4603f', Math.PI / 2);
+  towerCrane(k, w + 5.4, 6.4, 2.75);
+  heap(k, 48.6, -5.4, 1.15, '#bfa477');
+  heap(k, -6.4, z - 5, 1.2, '#a59f92');
+  heap(k, -8, 6.4, 1, '#bfa477');
+  for (const [x, y, s] of [
+    [-11.5, z + 2, 1.2],
+    [-12.5, 13, 1],
+    [6, z + 11.6, 1.1],
+    [30, z + 12.6, 1.2],
+    [52, z + 11.4, 1],
+    [w + 11.6, 15.4, 1.2],
+    [w + 11, z + 1, 1.1],
+    [22, -11.6, 1.2],
+    [-6, -9, 1.1],
+    [w + 9, -8.6, 1.2],
+  ])
+    (rich ? pine : tree)(k, x, y, s);
+  if (!rich) return;
+  for (const [x, y, s] of [
+    [-13.6, z + 4, 0.85],
+    [8.6, z + 12.6, 0.8],
+    [32.6, z + 13, 0.85],
+    [24.4, -12.6, 0.9],
+    [w + 13.6, 17, 0.9],
+    [-8, -10, 0.8],
+  ])
+    pine(k, x, y, s);
+  for (const x of [-1.6, w + 1.6]) for (const s of [15, 33]) cone(k, x, LOW, s, 1.15);
+  for (let i = 0; i < 7; i++) cone(k, 7 + i * 8.4, LOW, z + 2.6, 1.1);
+  // Precast rings and pipes waiting beside the road.
+  for (const [x, y, h] of [
+    [16, z + 2.2, 0],
+    [18, z + 2.2, 0],
+    [17, z + 2.2, 0.85],
+  ])
+    k.group(x, LOW + 0.5 + h, y, 0, () => {
+      k.tube(0, 0, 0, 0.5, 0.5, 2, { color: '#aeb0a8', rx: Math.PI / 2, sides: 14 });
+      k.tube(0, 0, 0, 0.36, 0.36, 2.04, { color: '#4a5052', rx: Math.PI / 2, sides: 14 });
+    });
+  k.group(39.4, LOW, z + 2, 0, () => {
+    for (let i = 0; i < 4; i++)
+      for (let j = 0; j < 3; j++)
+        k.box(-1.6 + i * 1.05, 0.2 + j * 0.3, 0, 0.98, 0.26, 1.2, {
+          color: '#a86a4c',
+          vary: 0.2,
+          bevel: 0.03,
+        });
+  });
+  k.group(55, LOW, z + 2.1, 0, () => {
+    for (const s of [-1.1, 1.1]) k.box(s, 0.1, 0, 0.2, 0.2, 1.4, { color: '#8a623e' });
+    for (let j = 0; j < 4; j++)
+      k.box(0, 0.3 + j * 0.17, 0, 3.4, 0.13, 1.1, { color: '#c39c67', vary: 0.18 });
+  });
+  // A skip full of rubble and two oil drums.
+  k.group(-4.8, LOW, 10.6, 0.3, () => {
+    k.box(0, 0.6, 0, 1.7, 1.1, 3, { color: '#c08f35', bevel: 0.06 });
+    k.box(0, 1.1, 0, 1.5, 0.14, 2.8, { color: '#6d6a60' });
+    for (let i = 0; i < 6; i++)
+      k.ball((k.random() - 0.5) * 1.1, 1.2, (k.random() - 0.5) * 2.2, 0.34, {
+        color: '#9b968a',
+        flat: 0.7,
+        vary: 0.2,
+      });
+  });
+  for (const [x, y, color] of [
+    [w + 2.4, 3.2, '#4a7687'],
+    [w + 3.3, 3.6, '#b38a44'],
+    [w + 2.6, 4.2, '#a4603f'],
+  ] as const) {
+    k.tube(x, LOW + 0.55, y, 0.4, 0.4, 1.1, { color, sides: 12 });
+    for (const h of [0.2, 0.55, 0.9])
+      k.tube(x, LOW + h, y, 0.43, 0.43, 0.06, { color: INK, sides: 12 });
+  }
+  for (let i = 0; i < 40; i++) {
+    const t = k.random();
+    const [x, y] =
+      i % 3 === 0
+        ? [t * (w + 20) - 10, z + 10 + k.random() * 2.6]
+        : i % 3 === 1
+          ? [t * (w + 10) - 5, -7.5 - k.random() * 4]
+          : [(i % 2 ? w + 9 : -10) + k.random() * 4, t * 12 + (i % 4 < 2 ? 0 : z - 12)];
+    if (i % 2) rock(k, x, y, 0.8 + k.random() * 0.9, '#a9a497');
+    else bush(k, x, y, 0.7 + k.random() * 0.5, ['#7d9455', '#6b8a50'][i % 4 ? 1 : 0]);
+  }
+};
+
+export const YARD: Dressing = {
+  always,
+  sides: {
+    north: { tall: northTall, low: northLow },
+    west: {
+      tall: (d) => along('west', d, (l) => gate(d, l, true)),
+      low: (d) => along('west', d, (l) => gate(d, l, false)),
+    },
+    east: {
+      tall: (d) => along('east', d, (l) => gate(d, l, true)),
+      low: (d) => along('east', d, (l) => gate(d, l, false)),
+    },
+  },
+};
+export { cone, tape };

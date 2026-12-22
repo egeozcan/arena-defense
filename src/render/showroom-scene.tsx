@@ -1,0 +1,226 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { PerspectiveCamera } from '@react-three/drei';
+import type { Group, SpotLight } from 'three';
+import type { VehicleKind } from '../sim/data';
+import { VehicleModel } from './models';
+import { DustPuff, LightShafts, Motes, Puffs, Vignette } from './showroom-air';
+import { glowTexture } from './showroom-atlas';
+import { CameraRig, measureHull, SWAY, type FreeArea, type Stage } from './showroom-camera';
+import { FLOOR, Plate, type Room } from './showroom-room';
+import type { VehicleUpgrades } from './vehicle-appearance';
+
+const PITCH = 0.19;
+// The three-quarter view that shows each vehicle's tool best.
+const HERO_ANGLE: Record<VehicleKind, number> = {
+  harvester: 0.62,
+  sprayer: 0.62,
+  excavator: 0.95,
+  crane: 0.9,
+  baler: 0.62,
+  blower: 0.62,
+  bulldozer: 0.66,
+  mixer: 0.7,
+};
+
+const FALL = 0.24;
+const SETTLE = 0.55;
+
+/** Height, squash and time since landing, `time` seconds into a drop. */
+function dropPose(time: number) {
+  if (time < FALL) {
+    const t = time / FALL;
+    return { height: 1.5 * (1 - t * t), stretch: 1 + 0.07 * t, landed: -1 };
+  }
+  const landed = time - FALL;
+  const stretch = landed < SETTLE ? 1 - 0.15 * Math.exp(-8 * landed) * Math.cos(landed * 24) : 1;
+  return { height: 0, stretch, landed };
+}
+
+function VehicleStand({
+  kind,
+  upgrades,
+  working,
+  still,
+  drop,
+  visit,
+  stage,
+  room,
+  glow,
+}: Omit<SceneProps, 'free' | 'shift' | 'rehearsal'> & {
+  stage: RefObject<Stage>;
+  glow: ReturnType<typeof glowTexture>;
+}) {
+  const turntable = useRef<Group>(null),
+    body = useRef<Group>(null);
+  const time = useRef({ sway: 0, angle: HERO_ANGLE[kind], drop: 0 });
+  const landed = useRef(-1);
+  // A new vehicle starts from its best side.
+  useLayoutEffect(() => {
+    stage.current.base = HERO_ANGLE[kind];
+    stage.current.zoom = 1;
+    time.current.angle = HERO_ANGLE[kind];
+    time.current.sway = 0;
+    time.current.drop = drop ? 0 : Infinity;
+    if (turntable.current) turntable.current.rotation.y = HERO_ANGLE[kind];
+  }, [kind, drop, visit, stage]);
+  const invalidate = useThree((state) => state.invalidate);
+  const { attack, speed, traction, unique } = upgrades ?? {};
+  useLayoutEffect(() => {
+    // Measuring takes a while, so it waits until the vehicle is really shown.
+    stage.current.hull = null;
+    invalidate();
+  }, [kind, attack, speed, traction, unique, stage, invalidate]);
+
+  useFrame((_, delta) => {
+    if (!turntable.current || !body.current) return;
+    if (!stage.current.hull) {
+      // At rest, whatever the drop is doing to it.
+      body.current.scale.setScalar(1);
+      body.current.position.y = 0;
+      stage.current.hull = measureHull(body.current);
+    }
+    const now = time.current;
+    const dt = Math.min(delta, 1 / 30);
+    now.sway += dt;
+    const target = stage.current.base + (still ? 0 : Math.sin(now.sway * 0.32) * SWAY);
+    now.angle += (target - now.angle) * (still ? 1 : -Math.expm1(-9 * dt));
+    turntable.current.rotation.y = now.angle;
+    now.drop += dt;
+    const pose = dropPose(still ? Infinity : now.drop);
+    landed.current = pose.landed;
+    body.current.position.y = pose.height;
+    const wide = 1 / Math.sqrt(pose.stretch);
+    body.current.scale.set(wide, pose.stretch, wide);
+  }, -2);
+  return (
+    <>
+      <group ref={turntable}>
+        <Plate texture={room.plate} />
+        <group ref={body}>
+          <VehicleModel key={kind} kind={kind} upgrades={upgrades} working={working} grounded />
+        </group>
+      </group>
+      <DustPuff glow={glow} age={landed} />
+    </>
+  );
+}
+
+/** One shadow-casting key, a cool rim from the door and a warm kick opposite. */
+function Lights({ stage }: { stage: RefObject<Stage> }) {
+  const lights = useRef<Group>(null);
+  const lit = useRef<Float32Array>(null);
+  // The beams open just far enough for the vehicle: a crane needs far more than
+  // a baler, and a tight pool is what makes the rest of the room fall away.
+  useFrame(() => {
+    const { hull } = stage.current;
+    if (!hull || !lights.current || lit.current === hull) return;
+    lit.current = hull;
+    let top = 0,
+      side = 0;
+    for (let i = 0; i < hull.length; i += 3) {
+      top = Math.max(top, hull[i + 1]);
+      side = Math.max(side, Math.hypot(hull[i], hull[i + 2]));
+    }
+    const radius = Math.hypot(side, top / 2) * 1.3;
+    for (const light of lights.current.children as SpotLight[]) {
+      light.target.position.set(0, top / 2, 0);
+      light.target.updateMatrixWorld();
+      light.angle = Math.atan(radius / light.position.distanceTo(light.target.position));
+    }
+  }, -1);
+  return (
+    <>
+      <hemisphereLight args={['#d4deff', '#8a6b52', 0.5]} />
+      <group ref={lights}>
+        <spotLight
+          position={[8.2, 21, 17]}
+          penumbra={0.7}
+          decay={0}
+          intensity={4.6}
+          color="#fff0d6"
+          castShadow
+          shadow-mapSize={[2048, 2048]}
+          shadow-bias={-0.0002}
+          shadow-normalBias={0.02}
+          shadow-radius={5}
+          shadow-camera-near={14}
+          shadow-camera-far={40}
+        />
+        <spotLight
+          position={[-9.5, 7, -7.6]}
+          penumbra={0.7}
+          decay={0}
+          intensity={5.4}
+          color="#8fc3ff"
+        />
+        <spotLight
+          position={[9.5, 6, -6.2]}
+          penumbra={0.7}
+          decay={0}
+          intensity={2.4}
+          color="#ffb05c"
+        />
+      </group>
+    </>
+  );
+}
+
+export interface SceneProps {
+  room: Room;
+  kind: VehicleKind;
+  upgrades?: VehicleUpgrades;
+  working: boolean;
+  still: boolean;
+  /** The vehicle falls onto the stand instead of standing there already. */
+  drop: boolean;
+  /** Counts how often the garage was opened. Every time starts from the same view. */
+  visit: number;
+  shift: number;
+  free?: FreeArea;
+  /** Stands in for the vehicle while the garage is prepared. */
+  rehearsal?: ReactNode;
+}
+
+/** Everything inside the canvas. It outlives the screen, see `showroom-studio`. */
+export function ShowroomScene({ shift, free, rehearsal, ...vehicle }: SceneProps) {
+  const { kind, still, visit, room } = vehicle;
+  const width = useThree((state) => state.size.width);
+  const pad = 32;
+  const area = free ?? {
+    left: pad + Math.max(0, -shift) * 2 * width,
+    right: pad + Math.max(0, shift) * 2 * width,
+    top: pad,
+    bottom: pad,
+  };
+  const stage = useRef<Stage>({ hull: null, base: HERO_ANGLE[kind], pitch: PITCH, zoom: 1 });
+  useLayoutEffect(() => {
+    stage.current.pitch = PITCH;
+  }, [visit]);
+  const glow = useMemo(glowTexture, []);
+  useEffect(() => () => glow.dispose(), [glow]);
+  return (
+    <>
+      <PerspectiveCamera makeDefault fov={30} position={[0, 3, 12]} near={0.5} far={70} />
+      <CameraRig stage={stage} free={area} still={still} />
+      <color attach="background" args={['#141c36']} />
+      <fog attach="fog" args={['#18233f', 14, 48]} />
+      <Lights stage={stage} />
+      <group position={[0, FLOOR, 0]}>
+        <primitive object={room.set} dispose={null} />
+        <LightShafts glow={glow} />
+        <Motes glow={glow} still={still} />
+      </group>
+      {rehearsal ? (
+        <>
+          <Plate texture={room.plate} />
+          <Puffs glow={glow} />
+          {rehearsal}
+        </>
+      ) : (
+        <VehicleStand {...vehicle} stage={stage} glow={glow} />
+      )}
+      <Vignette free={area} />
+    </>
+  );
+}

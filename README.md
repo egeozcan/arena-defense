@@ -9,20 +9,21 @@ but you can jump into any of them and take the wheel in first person.
 Free to play in a desktop browser with WebGL, a mouse, and a keyboard. No account or installation
 needed. Progress saves in your browser.
 
-![A harvester popping balloons during fleet-wide Pop Rush](public/screenshots/pop-rush.png)
+![A fleet of toy vehicles popping balloons in the barn arena](public/screenshots/pop-rush.jpg)
 
 ## Your first wave
 
 1. **Buy a vehicle.** You start with $650. A harvester is a good first pick for the opening packs of
-   low balloons. Choose it from the bottom tray or press **1**.
+   low balloons. Choose it from the bottom tray or press **1**. You pay when it lands.
 2. **Deploy it.** Click a clear spot in the arena to place the vehicle. Press **R** to rotate it or
    **Esc** to cancel placement. Only deployed vehicles join the wave.
-3. **Check the briefing.** It shows incoming balloon types, their heights, and any gaps in your
-   fleet's coverage. Select a deployed vehicle to move it or choose its targeting strategy.
+3. **Check the next wave.** The chart shows how high the balloons fly, which of them your fleet
+   reaches, and whether its firepower is enough for the time. Below it stands the one step that
+   helps most, with a button that does it.
 4. **Start the wave.** Click **Start wave** or press **Enter**. Your fleet handles the driving and
    popping. **Space** pauses, and **1 / 2 / 3** select 1×, 2×, or 3× speed.
-5. **Spend your earnings.** After the wave, the workshop opens with your results, upgrades, and the
-   next briefing. Buy support vehicles, improve your fleet, then return to deployment.
+5. **Spend your earnings.** The results show what you earned and what comes next. From there you go
+   to the garage: buy support vehicles, improve your fleet, then return to the arena.
 
 Each wave gives you **three minutes of game time** to pop everything. Leftover balloons cost lives;
 clearing a wave quickly earns a cash bonus. Survive the campaign to win, then continue in freeplay
@@ -51,9 +52,9 @@ balloon to land a damaging lob. The mixer's Slab Drop ability still strikes inst
 
 ## Upgrades and abilities
 
-Open the garage with **G** between waves. In **Upgrades**, click your vehicle's picture to
-inspect its installed equipment in 3D. Drag to rotate, scroll to zoom, and use **Stop tool**
-or **Run tool** to see how the machinery moves.
+Open the garage with **G** between waves. The vehicle you look at stands on the turntable with
+the equipment it has, or would have with the upgrade you picked. Drag to turn it, scroll to zoom,
+and press **T** to see how the machinery moves.
 
 Each vehicle has four upgrade paths:
 
@@ -76,39 +77,41 @@ Buy global abilities in the garage, then use them during a wave from fleet view:
 | **E** | Pitchfork       | Click a spot in the arena to damage a cluster                |
 
 Abilities use cooldowns; garage upgrades improve cooldowns and charges. Select a vehicle during a
-wave to activate its unlocked Specialist ability or change its **Strategy**.
+wave to use its own ability (**X**, once unlocked) or to change what it **goes for**.
 
-![The preparation workshop with harvester upgrades and an incoming-wave briefing](public/screenshots/workshop.png)
+![The garage with a combine harvester on the turntable and its upgrade board](public/screenshots/garage.jpg)
 
 ## Keep the pops coming
 
 Chain **10 pops**, leaving no gap longer than **2.5 seconds of game time**, to trigger **Pop Rush**.
 Your whole fleet moves **45% faster** and attacks **60% faster** for **five seconds**.
 
-The gold meter tracks your charge and Rush duration, and the chain badge tracks your streak.
+The chain appears beside the clock after three pops in a row. During a Rush, a burning fuse shows
+how much of it is left, and the screen gets a gold frame.
 Pops during Rush keep the streak going without extending the boost. Round results show your best
 chain and how many Rushes you triggered.
 
 ## Stay ahead of the wave
 
-- **Read the next-wave warning.** Armor first arrives in round 6, high-flyers in round 8, and
+- **Read the news.** Results and garage announce what is new in the next rounds. Armor first arrives in round 6, high-flyers in round 8, and
   carriers in round 10. Save for the tools you need before those waves arrive.
 - **Cover the cargo too.** Layered balloons split as you pop them. Carriers drop low balloons and
   hay, so a fleet built only for high targets will leave work unfinished.
 - **Check height and armor together.** Reaching a balloon does not guarantee you can damage it.
-  The briefing checks deployed vehicles and their upgrades, and suggests ways to fill gaps.
+  The chart checks deployed vehicles and their upgrades, and suggests ways to fill gaps.
 - **Leave room to move.** Vehicles need clear approaches to their targets. Hay, tight lanes, mud,
   oil, and rough ground can make a powerful tool slow to reach the action.
-- **Adjust targeting during combat.** Choose Nearest, Strongest, Highest, Oldest, or Most lives to
-  suit each vehicle's job. The live fleet panel shows what each vehicle is doing.
+- **Adjust targeting during combat.** **Goes for** sends a vehicle to the nearest, strongest,
+  highest, or oldest balloon, or to the one that costs most lives. The fleet list on the right shows
+  what each vehicle is doing.
 
 A pre-launch check warns about coverage gaps and undeployed vehicles. If all remaining balloons
-are beyond your fleet's capabilities, **End wave** lets you accept the displayed life loss early.
+are beyond your fleet's capabilities, **End wave now** lets you accept the displayed life loss early.
 You can still try to rescue the wave with abilities first.
 
 ## Arenas and difficulty
 
-Choose the **Barn** or the larger **Yard**, then pick a difficulty from the **New run** settings.
+Choose the **Barn** or the larger **Yard**, then pick a difficulty under **New run** on the title screen.
 
 | Mode       | Starting lives | Campaign length | What to expect                                                    |
 | ---------- | -------------: | --------------: | ----------------------------------------------------------------- |
@@ -123,25 +126,30 @@ balloons. After victory, freeplay keeps the waves coming.
 
 ### Preparation and fleet view
 
-| Control                                  | Action                                                                        |
-| ---------------------------------------- | ----------------------------------------------------------------------------- |
-| **1–8** during deployment                | Buy a vehicle from the bottom tray                                            |
-| **Click a vehicle**                      | Select it to inspect, reposition during preparation, or change strategy       |
-| **R** during preparation                 | Rotate the selected or placing vehicle                                        |
-| **Esc**                                  | Cancel placement or an armed ability, close a panel, or pause an active wave  |
-| **Delete / Backspace** during deployment | Return the selected vehicle to the garage without selling it                  |
-| **G** between waves                      | Open or close the garage                                                      |
-| **Enter**                                | Leave the garage for deployment, then start the wave                          |
-| **Space** during a wave                  | Pause or resume                                                               |
-| **1 / 2 / 3** during a wave              | Set simulation speed to 1× / 2× / 3×                                          |
-| **V**                                    | Rotate the camera                                                             |
-| **+ / −**                                | Zoom in or out                                                                |
-| **Right-drag**                           | Pan the camera                                                                |
-| **F** during a wave                      | Drive the selected vehicle, or the first deployed vehicle if none is selected |
+| Control                                  | Action                                                                                  |
+| ---------------------------------------- | --------------------------------------------------------------------------------------- |
+| **1–8** during deployment                | Pick a vehicle from the bottom tray                                                     |
+| **M** during preparation                 | Move the selected vehicle                                                               |
+| **U** during preparation                 | Upgrade the selected vehicle                                                            |
+| **Click a vehicle**                      | Select it to inspect, reposition during preparation, or change strategy                 |
+| **R** during preparation                 | Rotate the selected or placing vehicle                                                  |
+| **Esc**                                  | Cancel placement or an armed ability, close a panel, or pause an active wave            |
+| **Delete / Backspace** during deployment | Return the selected vehicle to the garage without selling it                            |
+| **G** between waves                      | Open the garage                                                                         |
+| **T** in the garage                      | Run the vehicle's tool                                                                  |
+| **Enter**                                | Go forward: start the wave, leave the results, leave the garage. It never spends money. |
+| **Q / W / E** during a wave              | Gust, Boost, Pitchfork                                                                  |
+| **X** during a wave                      | Use the selected vehicle's own ability                                                  |
+| **Space** during a wave                  | Pause or resume                                                                         |
+| **1 / 2 / 3** during a wave              | Set simulation speed to 1× / 2× / 3×                                                    |
+| **V**                                    | Rotate the camera                                                                       |
+| **+ / −**                                | Zoom in or out                                                                          |
+| **Right-drag**                           | Pan the camera                                                                          |
+| **F** during a wave                      | Drive the selected vehicle, or the first deployed vehicle if none is selected           |
 
 ### Take the wheel
 
-During a wave, select a vehicle and choose **Jump in**, or press **F**. All eight vehicles support
+During a wave, select a vehicle and choose **Drive it yourself**, or press **F**. All eight vehicles support
 first-person driving, and the rest of your fleet keeps fighting automatically.
 
 | Control               | Action                                                              |
@@ -153,7 +161,8 @@ first-person driving, and the rest of your fleet keeps fighting automatically.
 | **Shift**             | Focus your aim                                                      |
 | **R**                 | Center the view                                                     |
 | **C**                 | Switch front/rear view when a rear tool is installed                |
-| **E**                 | Use the vehicle's unlocked Specialist ability                       |
+| **X**                 | Use the vehicle's unlocked Specialist ability                       |
+| **1 / 2 / 3**         | Set simulation speed                                                |
 | **Q**                 | Use a purchased Emergency boost on your vehicle                     |
 | **Tab**               | Switch to the next deployed vehicle                                 |
 | **F**                 | Return to fleet view and automatic control                          |
@@ -163,7 +172,7 @@ The **harvester's header and bulldozer's blade work automatically on contact**: 
 packs to pop them. With the harvester's Specialist tier 3 rear header, **C** switches which header
 you face. **W** drives toward that side, **S** drives away, and steering follows your view.
 
-Driver mode uses **1× speed** and restores your previous speed when you leave. Click the arena to
+Driver mode starts at **1× speed** and restores your previous speed when you leave. Click the arena to
 capture the mouse; if capture is unavailable, hold the right mouse button and drag to look. The
 cockpit shows your tool limits, speed, personal pops, and an arena radar. Switching away from the
 tab pauses driving.
@@ -171,11 +180,12 @@ tab pauses driving.
 ## Saves and settings
 
 Your run saves locally during preparation. Reloading during a wave returns to its saved
-preparation state. Saves belong to that browser and site; clearing site data removes them.
+preparation state, and a lost run can be retried from there. Saves belong to that browser and site; clearing site data removes them.
 
-Use the sound icon to toggle effects, the help icon for the in-game guide, and **New run** to
-choose a different arena or difficulty. Camera effects respect reduced-motion preferences.
-Round summaries can export JSON replays; there is no in-game replay viewer yet.
+**Settings** has separate volumes for music and effects, three text sizes, reduced motion (your
+system's preference by default), camera movement, and low graphics for slower computers. It opens
+from the title and from the pause menu, as does **How to play**. **Last round** in the garage and
+the screens at the end of a run can save a JSON replay; there is no in-game replay viewer yet.
 
 ## Development
 
@@ -229,18 +239,23 @@ performance separately in a browser.
 - [src/sim/data.ts](src/sim/data.ts): vehicle stats, prices, upgrades, arenas, and wave generation.
 - [src/sim/engine.ts](src/sim/engine.ts): fixed-tick physics, AI, combat, commands, payouts, and replays.
   Other modules in [src/sim/](src/sim/) handle driving, routing, traffic, terrain, and Pop Rush.
-- [src/ui/](src/ui/): garage, wave briefing, fleet controls, driver HUD, saves, and styling.
+- [src/ui/](src/ui/): the interface. [game/](src/ui/game/) holds the state and every action,
+  [screens/](src/ui/screens/) one file per screen, [kit/](src/ui/kit/) the shared parts such as keys,
+  signs and dialogs, and [logic/](src/ui/logic/) what the game tells the player (reach, firepower,
+  advice). [docs/ui-refresh.md](docs/ui-refresh.md) explains how it is meant to look and behave.
 - [src/render/](src/render/): arena scene, procedural vehicle models, animation, and effects.
-- [tools/](tools/): regression tests, balance runners, benchmarks, and the vehicle icon studio.
+- [tools/](tools/): regression tests, balance runners, benchmarks, and the vehicle portrait studio.
 - [DESIGN.md](DESIGN.md): the original game design and broader intended scope.
 
 The renderer reads simulation state; player actions enter a command queue. The simulation runs
 at 60 Hz with seeded waves and deterministic Rapier physics. Replays record the starting run and
 commands with their simulation ticks.
 
-To regenerate vehicle icons, open `/tools/vehicle-icons.html` on the development server, bake the
-stock models, and save the images in [public/vehicles/](public/vehicles/). The studio also previews
-upgrade combinations.
+To regenerate vehicle portraits, open `/tools/vehicle-portraits.html` on the development server, bake
+them, and save the images in [public/vehicles/](public/vehicles/) and the small ones in
+[public/vehicles/small/](public/vehicles/small/). Their models are in
+[tools/portraits/fleet.ts](tools/portraits/fleet.ts). `/tools/vehicle-icons.html` previews the garage
+models with any combination of upgrades.
 
 This is a playable prototype. Collision shapes, ramps, and some tool effects are simplified;
 later waves use seeded counts, and freeplay needs more playtesting. The physics package embeds

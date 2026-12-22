@@ -83,16 +83,6 @@ export function canTargetBalloon(v: OwnedVehicle, height: number, armored: boole
   const [min, max] = targetHeightRange(v);
   return height >= min && height <= max && (!armored || armorDamageFactor(v) > 0);
 }
-export function armorLabel(v: OwnedVehicle) {
-  const factor = armorDamageFactor(v);
-  return factor === 0
-    ? 'Cannot damage armor'
-    : factor > 1
-      ? `${Math.round((factor - 1) * 100)}% bonus damage to armor`
-      : factor === 1
-        ? 'Full damage to armor'
-        : `${Math.round(factor * 100)}% damage to armor`;
-}
 
 export function toolIntervalTicks(v: OwnedVehicle, overdrive = false, rush = false) {
   const rate = Math.min(2.6, (overdrive ? 2 : 1) * (rush ? POP_RUSH.tool : 1));

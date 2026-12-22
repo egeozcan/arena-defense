@@ -222,7 +222,7 @@ export const VEHICLES = {
 >;
 export const BALLOONS = {
   basic: { name: 'Basic', hp: 1, radius: 0.4, color: '#fa3b46', lives: 1, cash: 1, speed: 0.95 },
-  layered: { name: 'Layered', hp: 1, radius: 0.6, color: '#9753ed', lives: 2, cash: 1, speed: 0.8 },
+  layered: { name: 'Layered', hp: 1, radius: 0.6, color: '#6f35dc', lives: 2, cash: 1, speed: 0.8 },
   armored: {
     name: 'Armored',
     hp: 6,
@@ -251,7 +251,8 @@ export const BALLOONS = {
     speed: 0.5,
   },
 };
-export const LAYER_COLORS = ['#ffd339', '#73cf44', '#3e99f5', '#9753ed'];
+// From the last layer to the outermost: a sunset, clear of the high-flyers' blue and of green.
+export const LAYER_COLORS = ['#ffe95c', '#ff8f1f', '#e532b4', '#6f35dc'];
 export const TARGETS: TargetMode[] = ['Nearest', 'Strongest', 'Highest', 'Oldest', 'Most lives'];
 export const PATHS: PathName[] = ['attack', 'speed', 'traction', 'unique'];
 // Mobility and terrain upgrades compete with buying another tool. Price them
@@ -297,7 +298,7 @@ export const UNIQUE_EFFECTS: Record<VehicleKind, string[]> = {
   baler: [
     'Shots reach 9 m',
     'Pierces 8 balloons',
-    'Faster press + Bale Barrage',
+    'Faster press + Bale barrage',
     'Wide bales pierce 12 balloons',
     'Straw-burst mega bales',
   ],
@@ -356,7 +357,7 @@ export const VEHICLE_ABILITIES: Record<VehicleKind, { name: string; cooldown: nu
   sprayer: { name: 'Sticky cloud', cooldown: 30 },
   excavator: { name: 'Ground slam', cooldown: 36 },
   crane: { name: 'Hook yank', cooldown: 28 },
-  baler: { name: 'Bale Barrage', cooldown: 26 },
+  baler: { name: 'Bale barrage', cooldown: 26 },
   blower: { name: 'Downburst', cooldown: 30 },
   bulldozer: { name: 'Blade sweep', cooldown: 30 },
   mixer: { name: 'Slab drop', cooldown: 34 },
@@ -790,9 +791,6 @@ export function waveFor(round: number, seed: number, mode: Mode = 'easy'): Spawn
       };
     })
     .sort((a, b) => a.tick - b.tick);
-}
-export function waveTypes(round: number, seed: number, mode: Mode = 'easy') {
-  return [...new Set(waveFor(round, seed, mode).map((s) => s.kind))];
 }
 
 // Initial flight bands, shared by spawning and the player's wave forecast.
