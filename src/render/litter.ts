@@ -122,10 +122,16 @@ export function litter(k: PropKit, arena: Arena, rich: boolean) {
   for (const o of arena.obstacles) {
     if (o.loose) continue;
     const hay = o.kind === 'hay' || o.kind === 'stall';
-    k.skirt(o.x, 0, o.z, o.w, o.d, hay ? 0.95 : 0.55, hay ? 0.2 : 0.09, {
+    k.skirt(o.x, 0, o.z, o.w, o.d, hay ? 0.42 : 0.55, hay ? 0.34 : 0.09, {
       color: hay ? STRAW : barn ? EARTH : GRIT,
       made: hay ? 'straw' : 'stone',
     });
+    // What has fallen off lies about in single stalks. No heap of straw ends in a line.
+    if (hay)
+      for (const [i, color] of [STRAW, '#f4d77f', '#b98c3e', '#dfb55a'].entries())
+        k.strewn([o.x, 0, o.z], [o.w, o.d], 1.5 - i * 0.2, (rich ? 26 : 10) * (o.w + o.d), {
+          color,
+        });
     if (hay && rich)
       for (let i = 0; i < 9; i++) {
         const a = k.random() * 6.28;

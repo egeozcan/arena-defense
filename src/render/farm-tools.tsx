@@ -884,15 +884,15 @@ function Baler({
                 />
               ))}
               <Shaft
-                at={[s * 0.541, 0, -0.057]}
+                at={[s * 0.541, 0.04, 0.09]}
                 axis="x"
-                r={0.216}
+                r={0.196}
                 length={0.041}
                 color={gold}
                 facets={24}
               />
-              <group position={[s * 0.565, 0, -0.057]} rotation={[0, (s * Math.PI) / 2, 0]}>
-                <Badge mark="wheat" r={0.19} />
+              <group position={[s * 0.565, 0.04, 0.09]} rotation={[0, (s * Math.PI) / 2, 0]}>
+                <Badge mark="wheat" r={0.17} />
               </group>
               <Shaft
                 at={[s * 0.396, 0.408, 0.029]}
@@ -909,6 +909,42 @@ function Baler({
                   r={0.082}
                   length={0.084}
                   color={ink}
+                />
+              ))}
+            </group>
+          ))}
+          {/* The muzzle opens like that of a blunderbuss: four steel lips with a painted rim. */}
+          {sides.map((s) => (
+            <group key={s}>
+              <group position={[0, s * 0.445, 1.07]} rotation={[s * -0.42, 0, 0]}>
+                <Paint size={[1.24, 0.05, 0.24]} color={steel} />
+                <Paint position={[0, s * 0.01, 0.12]} size={[1.34, 0.085, 0.07]} color={gold} />
+              </group>
+              <group position={[s * 0.615, 0, 1.07]} rotation={[0, s * 0.42, 0]}>
+                <Paint size={[0.05, 0.9, 0.24]} color={steel} />
+                <Paint position={[s * 0.01, 0, 0.12]} size={[0.085, 1.0, 0.07]} color={gold} />
+              </group>
+              {/* What takes up the kick: a fat cylinder on the breech, its rod on the muzzle. */}
+              <Shaft at={[s * 0.625, -0.27, 0.36]} axis="z" r={0.092} length={0.52} color={gold} />
+              {[0.12, 0.6].map((z) => (
+                <Shaft
+                  key={z}
+                  at={[s * 0.625, -0.27, z]}
+                  axis="z"
+                  r={0.106}
+                  length={0.06}
+                  color={ink}
+                />
+              ))}
+              <Shaft at={[s * 0.625, -0.27, 0.76]} axis="z" r={0.046} length={0.4} color={silver} />
+              <Paint position={[s * 0.625, -0.27, 0.94]} size={[0.13, 0.2, 0.09]} color={ink} />
+              {/* Slots that let the powder smoke out. */}
+              {[0, 1, 2].map((n) => (
+                <Paint
+                  key={n}
+                  position={[s * 0.575, 0.13, 0.4 + n * 0.11]}
+                  size={[0.03, 0.34, 0.055]}
+                  color={steel}
                 />
               ))}
             </group>

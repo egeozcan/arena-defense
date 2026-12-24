@@ -343,7 +343,7 @@ export function hubGeometry(style: RimStyle = 'spoke') {
   ]);
 }
 
-export function trackShoeGeometry(wide: boolean) {
+export function trackShoeGeometry(wide: boolean, clawed = false) {
   const pin = tint(
     new CylinderGeometry(0.029, 0.031, 0.022, 6).rotateZ(-Math.PI / 2).translate(0.277, 0, 0),
     '#bec3b3',
@@ -371,6 +371,19 @@ export function trackShoeGeometry(wide: boolean) {
     tint(new BoxGeometry(0.62, 0.014, 0.036).translate(0, 0.148, 0), '#d3d4cc'),
     ...[-1, 1].flatMap((side) => [
       tint(new BoxGeometry(0.07, 0.066, 0.13).translate(side * 0.262, 0.068, 0), '#4e5253'),
+      // The last word in grip: a painted horn bolted to either end, leaning out over the edge.
+      ...(clawed
+        ? [
+            tint(
+              new CylinderGeometry(0.03, 0.082, 0.17, 4)
+                .rotateY(Math.PI / 4)
+                .rotateZ(side * -0.34)
+                .translate(side * 0.35, 0.07, 0),
+              UPGRADE_COLORS.traction,
+            ),
+            tint(new BoxGeometry(0.1, 0.07, 0.12).translate(side * 0.33, 0.0, 0), '#8f9896'),
+          ]
+        : []),
       tint(
         new CylinderGeometry(0.026, 0.028, 0.016, 6)
           .rotateZ((-side * Math.PI) / 2)

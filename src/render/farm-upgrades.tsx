@@ -67,7 +67,7 @@ function Spike({ at, r, long, accent }: { at: Vec; r: number; long: number; acce
 
 /** Where the fans of the thresher turn, right of the middle. The driver sees between them. */
 export const THRESHER_R = 0.31;
-export const THRESHER: Vec = [1.38, 0.74, -0.2];
+export const THRESHER: Vec = [1.42, 0.84, -0.12];
 /** The knife that stands up at each end of the header, seen from its side as [ahead, up]. */
 const TALL_KNIFE = (() => {
   const FOOT = 0.2,
@@ -552,16 +552,19 @@ export function harvesterTools(u: VehicleUpgrades, paint: string, turning: boole
                 />
                 {/* Each hangs in a forged yoke, pinned at both sides of its ring. */}
                 {[-1, 1].map((e) => (
-                  <group key={e} position={[s * THRESHER[0] + e * (THRESHER_R + 0.045), 0, -0.2]}>
+                  <group
+                    key={e}
+                    position={[s * THRESHER[0] + e * (THRESHER_R + 0.045), 0, THRESHER[2]]}
+                  >
                     <Plate
                       width={0.05}
                       color={gun}
                       outline={[
                         [-0.17, 0.1],
-                        [-0.07, 0.7],
-                        [-0.06, 0.81],
-                        [0.06, 0.81],
-                        [0.07, 0.7],
+                        [-0.07, THRESHER[1] - 0.04],
+                        [-0.06, THRESHER[1] + 0.07],
+                        [0.06, THRESHER[1] + 0.07],
+                        [0.07, THRESHER[1] - 0.04],
                         [0.17, 0.1],
                       ]}
                     />

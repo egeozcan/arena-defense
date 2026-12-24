@@ -337,6 +337,49 @@ export class PropKit {
     this.add(at, facing, { made: 'plain', ...part });
   }
 
+  /**
+   * Loose stalks strewn around a block of `w` by `d`, many against its side and ever fewer outwards.
+   * Most lie flat, those near the block lean on one another. The point is the middle of its foot.
+   */
+  strewn(
+    [x, y, z]: [number, number, number],
+    [w, d]: [number, number],
+    reach: number,
+    count: number,
+    part: Part,
+  ) {
+    this.enter(x, y, z, part);
+    const at: number[] = [],
+      facing: number[] = [];
+    const { rng } = this;
+    for (let i = 0; i < count; i++) {
+      // Somewhere along the rim, and from there away from the block.
+      const along = rng.next() * (w + d) * 2,
+        away = reach * rng.next() ** 1.7,
+        long = Math.floor(along / (w + d)) ? -1 : 1,
+        t = along % (w + d);
+      const px = t < w ? t - w / 2 : long * (w / 2 + away),
+        pz = t < w ? long * (d / 2 + away) : t - w - d / 2;
+      const a = rng.next() * Math.PI * 2,
+        half = 0.16 + rng.next() * 0.2,
+        lift = 0.02 + 0.2 * Math.max(0, 1 - away / (reach * 0.45)) * rng.next(),
+        thick = 0.021 + rng.next() * 0.013;
+      const [cx, cz] = [Math.cos(a) * half, Math.sin(a) * half],
+        [tx, tz] = [-Math.sin(a) * thick, Math.cos(a) * thick],
+        tip = lift + rng.next() * 0.1;
+      const [p, q, r, s] = [
+        [px - cx - tx, lift, pz - cz - tz],
+        [px - cx + tx, lift, pz - cz + tz],
+        [px + cx + tx, tip, pz + cz + tz],
+        [px + cx - tx, tip, pz + cz - tz],
+      ];
+      at.push(...p, ...q, ...r, ...p, ...r, ...s);
+      const [nx, nz] = [(rng.next() - 0.5) * 0.9, (rng.next() - 0.5) * 0.9];
+      for (let k = 0; k < 6; k++) facing.push(nx, 0.85, nz);
+    }
+    this.add(at, facing, { made: 'plain', ...part });
+  }
+
   private solid(geometry: BufferGeometry, part: Part) {
     const flat = geometry.index ? geometry.toNonIndexed() : geometry;
     this.add(flat.attributes.position.array, flat.attributes.normal.array, part);

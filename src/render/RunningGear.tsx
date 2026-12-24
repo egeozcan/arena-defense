@@ -197,6 +197,7 @@ export function Wheel({
 const TRACKS: Partial<Record<VehicleKind, TrackStyle>> = { crane: 'girder', bulldozer: 'plated' };
 const shoes = trackShoeGeometry(false);
 const wideShoes = trackShoeGeometry(true);
+const clawedShoes = trackShoeGeometry(true, true);
 const beltBounds = new Sphere(new Vector3(0, 0.39, 0), 1.5);
 
 export function Track({ x, vehicle, interpolation, traction = 0, paint, kind }: RunningGearProps) {
@@ -247,7 +248,7 @@ export function Track({ x, vehicle, interpolation, traction = 0, paint, kind }: 
       <instancedMesh
         ref={links}
         args={[undefined, undefined, TRACK_LINK_COUNT]}
-        geometry={traction >= 2 ? wideShoes : shoes}
+        geometry={traction >= 4 ? clawedShoes : traction >= 2 ? wideShoes : shoes}
         boundingSphere={beltBounds}
         castShadow
         receiveShadow
