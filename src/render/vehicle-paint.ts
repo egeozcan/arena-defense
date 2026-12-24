@@ -132,11 +132,16 @@ const sheen = /* glsl */ `
     seen = normalize(seen * 3.2 + vAbout);
     float graze = pow(1.0 - clamp(dot(geometryViewDir, geometryNormal), 0.0, 1.0), 2.5);
     float sky = smoothstep(-0.05, 0.9, seen.y);
-    float strip = smoothstep(0.2, 0.3, seen.y) * smoothstep(0.56, 0.44, seen.y);
-    float ground = smoothstep(0.05, -0.65, seen.y);
-    vec3 light = vec3(0.62, 0.76, 1.0) * sky * 0.05 + vec3(1.0, 0.95, 0.84) * strip * 0.085;
-    reflectedLight.indirectSpecular += light * (0.55 + 1.6 * graze) * (1.0 - dull);
-    reflectedLight.indirectDiffuse *= 1.0 - 0.22 * ground;
+    // The window has a clean edge and posts in it: that is what makes the eye believe in the coat.
+    float soft = 0.012 + 0.6 * fwidth(seen.y), turn = atan(seen.x, seen.z);
+    float strip = smoothstep(0.25 - soft, 0.25 + soft, seen.y) * smoothstep(0.5 + soft, 0.5 - soft, seen.y);
+    strip *= 0.35 + 0.65 * smoothstep(0.1, 0.1 + 6.0 * soft, abs(fract(turn * 0.955) - 0.5));
+    float horizon = smoothstep(0.1, 0.0, abs(seen.y - 0.03));
+    float ground = smoothstep(0.02, -0.4, seen.y);
+    vec3 light = vec3(0.62, 0.76, 1.0) * sky * 0.055 + vec3(1.0, 0.95, 0.84) * strip * 0.15
+      + vec3(0.9, 0.95, 1.0) * horizon * 0.04;
+    reflectedLight.indirectSpecular += light * (0.5 + 1.9 * graze) * (1.0 - dull);
+    reflectedLight.indirectDiffuse *= 1.0 - 0.32 * ground;
   }`;
 const mirrors: Partial<Record<Finish, string>> = {
   enamel: sheen,
