@@ -943,6 +943,14 @@ const bladeProfile = {
   bevelSegments: 1,
   curveSegments: 6,
 };
+/** The last hand's breadth of the blade, a hair prouder than the blade itself. */
+const bladeTip = new Shape();
+bladeTip.moveTo(-0.172, 0.555);
+bladeTip.quadraticCurveTo(-0.197, 0.585, -0.197, 0.598);
+bladeTip.quadraticCurveTo(-0.163, 0.716, 0.154, 0.67);
+bladeTip.quadraticCurveTo(0.21, 0.63, 0.222, 0.575);
+bladeTip.quadraticCurveTo(0.02, 0.6, -0.172, 0.555);
+const tipProfile = { ...bladeProfile, depth: 0.036, bevelSize: 0.016, bevelThickness: 0.016 };
 
 function Blower({ c, tiers, tool, upper, reel, cockpit }: VehicleToolProps) {
   return (
@@ -1072,7 +1080,12 @@ function Blower({ c, tiers, tool, upper, reel, cockpit }: VehicleToolProps) {
                 <group key={i} rotation={[0, 0, i * Math.PI * 0.4]}>
                   <mesh rotation={[0, 0.39, 0]} castShadow receiveShadow>
                     <extrudeGeometry args={[blade, bladeProfile]} />
-                    <Coat color="#e6edef" finish="enamel" />
+                    <Coat color="#8fb0bf" finish="enamel" />
+                  </mesh>
+                  {/* A painted tip, so that the eye can follow it round. */}
+                  <mesh rotation={[0, 0.39, 0]} position={[0, 0, -0.001]}>
+                    <extrudeGeometry args={[bladeTip, tipProfile]} />
+                    <Coat color={gold} />
                   </mesh>
                 </group>
               ))}

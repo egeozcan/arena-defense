@@ -327,7 +327,7 @@ export function harvesterTools(u: VehicleUpgrades, paint: string, turning: boole
                 {[1.79, 2.0].map((x) => (
                   <group key={x} position={[s * x, -0.12, 0.64]}>
                     <mesh geometry={knifeSection(0.2, 0.34, 0.022)} castShadow receiveShadow>
-                      <Coat color="#e3eaee" finish="metal" />
+                      <Coat color="#a9bac4" finish="metal" />
                     </mesh>
                   </group>
                 ))}
@@ -467,7 +467,7 @@ export function harvesterTools(u: VehicleUpgrades, paint: string, turning: boole
                   color={gun}
                   outline={TALL_KNIFE.rail(-0.012, 0.045)}
                 />
-                <Plate width={0.036} bevel={0.014} color="#e8eef0" outline={TALL_KNIFE.saw} />
+                <Plate width={0.036} bevel={0.014} color="#b4c4cd" outline={TALL_KNIFE.saw} />
                 {TALL_KNIFE.windows.map((outline, i) => (
                   <Plate key={i} width={0.156} bevel={0.004} color={gun} outline={outline} />
                 ))}

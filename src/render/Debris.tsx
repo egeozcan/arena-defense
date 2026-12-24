@@ -38,7 +38,7 @@ interface Kind {
 }
 
 /** A stalk that has been driven over: bent once in the middle, open at both ends. */
-function stalk() {
+export function stalk() {
   const g = new CylinderGeometry(0.036, 0.046, 1, 4, 2, true).rotateZ(Math.PI / 2);
   const at = g.attributes.position;
   for (let i = 0; i < at.count; i++) {
@@ -50,7 +50,7 @@ function stalk() {
   return g;
 }
 /** A lump of soil or a stone, flat below, with no two corners alike. */
-function lump(fine: number) {
+export function lump(fine: number) {
   const ball = new IcosahedronGeometry(1, fine);
   ball.deleteAttribute('uv');
   ball.deleteAttribute('normal');

@@ -15,6 +15,7 @@ import {
   Vector3,
 } from 'three';
 import { Random, type ArenaKind } from '../sim/data';
+import { lump, stalk } from './Debris';
 import { noise } from './finale-kit';
 import { buildStage } from './finale-props';
 import { Grass, type Ground, Plants, useWind } from './Foliage';
@@ -183,7 +184,7 @@ function rutGeometry() {
             out = wheel * 1.05 + v * HALF;
           const [x, z] = [p.x - along.z * out, p.z + along.x * out];
           const rough = noise(x * 2.3 + n * 9, z * 2.3),
-            crumb = noise(x * 9, z * 9 + 5);
+            crumb = noise(x * 12, z * 12 + 5);
           // Not every wheel pressed as hard all the way.
           const deep = 0.5 + 0.5 * noise(t * 9 + n * 5 + wheel, 3);
           const side = Math.abs(v),
@@ -199,7 +200,7 @@ function rutGeometry() {
             x,
             -0.012 +
               edge * 0.02 +
-              lip * deep * (0.05 + 0.07 * rough + 0.03 * crumb) +
+              lip * deep * (0.045 + 0.06 * rough + 0.055 * crumb) +
               bed * lug * deep * 0.045,
             z,
           );
@@ -208,8 +209,9 @@ function rutGeometry() {
             0.9 +
             0.2 * noise(x * 0.16 + 9, z * 0.2) +
             lip * deep * 0.2 -
-            bed * (1 - lug) * deep * 0.42;
-          paint.push(tone, tone * (1 - bed * 0.05), tone * (1 - bed * 0.1));
+            bed * (1 - lug * 0.75) * deep * 0.5;
+          // Down in it the earth is still damp: browner than what the sun has dried.
+          paint.push(tone, tone * (1 - bed * deep * 0.12), tone * (1 - bed * deep * 0.16));
           if (i < rows && j < COLUMNS) {
             const a = first + i * (COLUMNS + 1) + j,
               b = a + COLUMNS + 1;
@@ -329,40 +331,148 @@ function plantTrees(
 }
 const TREES = 84;
 
-/** Loose straw or gravel that gives the floor a crisp grain close to the camera. */
-function Litter({ kind }: { kind: ArenaKind }) {
+interface Piece {
+  x: number;
+  z: number;
+  size: number;
+  hue: string;
+  high?: number;
+}
+const EARTH = ['#a8733f', '#8f5c30', '#bd8850', '#77492a'],
+  STRAW = ['#fff0bd', '#ffe08e', '#f2c566', '#d9a14d'],
+  GRAVEL = ['#aaa89d', '#8d8f8b'];
+
+/** Gravel, spread thinly over the yard. */
+function gravel() {
+  const rng = new Random(640);
+  return Array.from({ length: 90 }, (_, i): Piece => {
+    const a = rng.next() * 6.28,
+      r = 1 + rng.next() ** 0.7 * 15;
+    return {
+      x: Math.cos(a) * r,
+      z: Math.sin(a) * r * 0.8 + 2,
+      size: 0.02 + rng.next() * 0.035,
+      hue: GRAVEL[i % 2],
+    };
+  });
+}
+
+/**
+ * What the wheels broke out of the ground lies crumbled along both lips of every rut, and that is
+ * where the wind leaves the straw as well: in drifts, with bare floor between them.
+ */
+function brokenGround() {
+  const rng = new Random(88),
+    bell = () => rng.next() + rng.next() + rng.next() - 1.5;
+  const clods: Piece[] = [],
+    crumbs: Piece[] = [],
+    straw: Piece[] = [];
+  TRACKS.forEach((track, n) => {
+    const curve = new CatmullRomCurve3(track.map(([x, z]) => new Vector3(x, 0, z)));
+    for (let i = 0; i < 1500; i++) {
+      const t = rng.next(),
+        lip = i % 4;
+      // Here the earth was dry and broke, a metre on it was damp and held.
+      if (noise(t * 21 + n * 7 + lip * 3, lip) < 0.36 + rng.next() * 0.3) continue;
+      const p = curve.getPointAt(t),
+        along = curve.getTangentAt(t),
+        off = bell() * 0.2,
+        out = (lip < 2 ? 1 : -1) * 1.05 + (lip % 2 ? 1 : -1) * 0.5 + off;
+      const [x, z] = [p.x - along.z * out, p.z + along.x * out],
+        near = Math.max(0, 1 - Math.abs(off) / 0.28),
+        size = 0.012 + rng.next() ** 3 * 0.075 * (0.4 + 0.6 * near);
+      (size > 0.036 ? clods : crumbs).push({
+        x,
+        z,
+        size,
+        high: 0.055 * near,
+        hue: EARTH[Math.floor(rng.next() * 4)],
+      });
+    }
+  });
+  for (let heap = 0; heap < 46; heap++) {
+    const beside = heap % 3 !== 0,
+      from = clods[Math.floor(rng.next() * clods.length)];
+    const [x, z] = beside
+      ? [from.x + bell() * 0.4, from.z + bell() * 0.4]
+      : [bell() * 14, 2 + bell() * 8];
+    const way = rng.next() * 3,
+      big = 0.5 + rng.next();
+    for (let i = 0; i < 40 * big; i++) {
+      const [a, b] = [bell() * 0.95 * big, bell() * 0.42 * big];
+      straw.push({
+        x: x + Math.cos(way) * a - Math.sin(way) * b,
+        z: z + Math.sin(way) * a + Math.cos(way) * b,
+        size: 0.09 + rng.next() ** 2 * 0.24,
+        high: beside ? 0.03 : 0,
+        hue: STRAW[Math.floor(rng.next() * 4)],
+      });
+    }
+  }
+  return { clods, crumbs, straw };
+}
+
+function Pieces({
+  list,
+  shape,
+  tumble,
+  shadows,
+}: {
+  list: Piece[];
+  shape: () => BufferGeometry;
+  tumble: number;
+  shadows?: boolean;
+}) {
   const mesh = useRef<InstancedMesh>(null);
-  const count = kind === 'barn' ? 900 : 90;
+  const geometry = useMemo(shape, [shape]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
   useLayoutEffect(() => {
-    const litter = mesh.current!;
-    const rng = new Random(640),
+    const litter = mesh.current!,
+      rng = new Random(640),
       object = new Object3D(),
       color = new Color();
-    for (let i = 0; i < count; i++) {
-      const a = rng.next() * 6.28,
-        r = 1 + rng.next() ** 0.7 * 15;
-      object.position.set(Math.cos(a) * r, 0.012, Math.sin(a) * r * 0.8 + 2);
-      object.rotation.set(0, rng.next() * 6.28, (rng.next() - 0.5) * 0.5);
-      if (kind === 'barn') object.scale.set(0.05 + rng.next() ** 2 * 0.17, 0.008, 0.011);
-      else object.scale.setScalar(0.02 + rng.next() * 0.035);
+    list.forEach(({ x, z, size, hue, high = 0 }, i) => {
+      object.position.set(x, 0.006 + high, z);
+      object.rotation.set(
+        (rng.next() - 0.5) * tumble,
+        rng.next() * 6.28,
+        (rng.next() - 0.5) * tumble,
+      );
+      object.scale.setScalar(size);
       object.updateMatrix();
       litter.setMatrixAt(i, object.matrix);
-      color.set(
-        kind === 'barn'
-          ? ['#fff0bd', '#ffe08e', '#f2c566', '#d9a14d'][i % 4]
-          : ['#aaa89d', '#8d8f8b'][i % 2],
-      );
-      litter.setColorAt(i, color);
-    }
+      litter.setColorAt(i, color.set(hue).multiplyScalar(0.85 + rng.next() * 0.3));
+    });
     litter.instanceMatrix.needsUpdate = true;
     litter.instanceColor!.needsUpdate = true;
     litter.computeBoundingSphere();
-  }, [kind, count]);
+  }, [list, tumble]);
   return (
-    <instancedMesh key={kind} ref={mesh} args={[undefined, undefined, count]} receiveShadow>
-      {kind === 'barn' ? <boxGeometry /> : <icosahedronGeometry args={[1, 0]} />}
+    <instancedMesh
+      ref={mesh}
+      args={[geometry, undefined, list.length]}
+      castShadow={shadows}
+      receiveShadow
+    >
       <meshStandardMaterial roughness={0.95} />
     </instancedMesh>
+  );
+}
+const clod = () => lump(1),
+  crumb = () => lump(0);
+
+/** Small things on the floor that give it a crisp grain close to the camera. */
+function Litter({ kind }: { kind: ArenaKind }) {
+  const lies = useMemo(
+    () => (kind === 'barn' ? brokenGround() : { clods: [], crumbs: gravel(), straw: [] }),
+    [kind],
+  );
+  return (
+    <group key={kind}>
+      {!!lies.clods.length && <Pieces list={lies.clods} shape={clod} tumble={0.8} shadows />}
+      <Pieces list={lies.crumbs} shape={crumb} tumble={1} />
+      {!!lies.straw.length && <Pieces list={lies.straw} shape={stalk} tumble={0.3} />}
+    </group>
   );
 }
 

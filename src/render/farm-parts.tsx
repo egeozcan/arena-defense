@@ -5,7 +5,7 @@ import { bentTine, roundness, turned } from './vehicle-shapes';
 
 export const ink = '#203741',
   steel = '#677d83',
-  silver = '#d1dfd7',
+  silver = '#c7d2d8',
   gold = '#ffb737',
   ivory = '#fff0cc';
 const axes: Record<'x' | 'y' | 'z', Vec> = {
