@@ -167,7 +167,20 @@ function barnHouse(d: Dress, x: number) {
       k.box(0, 1.7, -4.1, DOOR * 2, 3.4, 0.1, { color: gloom });
       for (const s of [-1, 1]) {
         k.box(s * (DOOR + 0.05), 1.7, -2.2, 0.1, 3.4, 4, { color: '#432d1f' });
-        k.box(s * (HALF - 0.1), 1.8, -deep / 2 - 0.2, 0.2, 3.6, deep, { color: '#8d3a28' });
+        k.box(s * (HALF - 0.1), 1.8, -deep / 2 - 0.2, 0.2, 3.6, deep, { color: '#c4452f' });
+        // Boards, a cream base and two windows, or the wall in the shade is a dark hole.
+        for (let i = 0; i < 12; i++)
+          k.box(s * (HALF + 0.02), 1.8, -0.6 - i * (deep / 12), 0.07, 3.5, 0.5, {
+            color: '#d2503a',
+            vary: 0.2,
+          });
+        k.box(s * (HALF + 0.05), 0.2, -deep / 2 - 0.2, 0.12, 0.4, deep, { color: '#c9bfa8' });
+        for (const z of [-2.4, -5.6]) {
+          k.box(s * (HALF + 0.07), 1.95, z, 0.1, 1.35, 1.3, { color: CREAM, bevel: 0.03 });
+          k.box(s * (HALF + 0.1), 1.95, z, 0.1, 1.05, 1, { color: '#3f6f86' });
+          k.box(s * (HALF + 0.13), 1.95, z, 0.08, 1.05, 0.1, { color: CREAM });
+          k.box(s * (HALF + 0.13), 1.95, z, 0.08, 0.1, 1, { color: CREAM });
+        }
       }
       k.box(0, 3.4, -2.2, DOOR * 2, 0.1, 4, { color: '#241811' });
       k.box(0, 4.6, -1.2, 1.9, 2.6, 0.1, { color: '#241811' });

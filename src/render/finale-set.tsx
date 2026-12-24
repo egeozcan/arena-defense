@@ -1,13 +1,18 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import {
   BufferAttribute,
+  BufferGeometry,
   CanvasTexture,
+  CatmullRomCurve3,
   Color,
+  Float32BufferAttribute,
   type InstancedMesh,
+  MathUtils,
   Object3D,
   PlaneGeometry,
   RepeatWrapping,
   SRGBColorSpace,
+  Vector3,
 } from 'three';
 import { Random, type ArenaKind } from '../sim/data';
 import { noise } from './finale-kit';
@@ -132,6 +137,94 @@ function floorGeometry(kind: ArenaKind) {
     color[i * 3 + 2] = tone * (1 - cool);
   }
   geometry.setAttribute('color', new BufferAttribute(color, 3));
+  return geometry;
+}
+
+/** Where wheels have gone over the farmyard before the picture was taken, as [x, z]. */
+const TRACKS: [number, number][][] = [
+  [
+    [-19, -5.2],
+    [-12, -2.6],
+    [-6.5, 0.4],
+    [-1.5, 4.6],
+    [2, 9],
+  ],
+  [
+    [-20, 3.2],
+    [-12, 1.9],
+    [-6.4, -1.9],
+    [-3.4, -6.6],
+    [-2.6, -12],
+  ],
+];
+/**
+ * Ruts that stand up from the floor: a lip on either side where the earth was pushed out, and the
+ * print of the lugs between them. Built and not painted, so that a low sun can rake over them.
+ */
+function rutGeometry() {
+  const at: number[] = [],
+    uv: number[] = [],
+    paint: number[] = [],
+    index: number[] = [];
+  const COLUMNS = 26,
+    HALF = 0.62;
+  for (const [n, track] of TRACKS.entries()) {
+    const curve = new CatmullRomCurve3(track.map(([x, z]) => new Vector3(x, 0, z)));
+    const long = curve.getLength(),
+      rows = Math.round(long / 0.055);
+    for (const wheel of [-1, 1]) {
+      const first = at.length / 3;
+      for (let i = 0; i <= rows; i++) {
+        const t = i / rows,
+          p = curve.getPointAt(t),
+          along = curve.getTangentAt(t);
+        for (let j = 0; j <= COLUMNS; j++) {
+          const v = (j / COLUMNS) * 2 - 1,
+            out = wheel * 1.05 + v * HALF;
+          const [x, z] = [p.x - along.z * out, p.z + along.x * out];
+          const rough = noise(x * 2.3 + n * 9, z * 2.3),
+            crumb = noise(x * 9, z * 9 + 5);
+          // Not every wheel pressed as hard all the way.
+          const deep = 0.5 + 0.5 * noise(t * 9 + n * 5 + wheel, 3);
+          const side = Math.abs(v),
+            lip = Math.exp(-(((side - 0.7) / 0.13) ** 2));
+          const lug = MathUtils.smoothstep(
+            Math.sin(((t * long) / 0.34 + side * 0.75) * Math.PI * 2),
+            -0.15,
+            0.35,
+          );
+          const bed = side < 0.58 ? 1 : 0;
+          const edge = MathUtils.smoothstep(1 - side, 0, 0.12);
+          at.push(
+            x,
+            -0.012 +
+              edge * 0.02 +
+              lip * deep * (0.05 + 0.07 * rough + 0.03 * crumb) +
+              bed * lug * deep * 0.045,
+            z,
+          );
+          uv.push(x / 5, z / 5);
+          const tone =
+            0.9 +
+            0.2 * noise(x * 0.16 + 9, z * 0.2) +
+            lip * deep * 0.2 -
+            bed * (1 - lug) * deep * 0.42;
+          paint.push(tone, tone * (1 - bed * 0.05), tone * (1 - bed * 0.1));
+          if (i < rows && j < COLUMNS) {
+            const a = first + i * (COLUMNS + 1) + j,
+              b = a + COLUMNS + 1;
+            index.push(a, a + 1, b, a + 1, b + 1, b);
+          }
+        }
+      }
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(at, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  geometry.setAttribute('color', new Float32BufferAttribute(paint, 3));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
   return geometry;
 }
 
@@ -349,6 +442,7 @@ export function StageSet({ kind, finale }: { kind: ArenaKind; finale: boolean })
       set: kit.build(),
       plants: kit.plants,
       floor: floorGeometry(kind),
+      ruts: kind === 'barn' && !finale ? rutGeometry() : null,
       land: landGeometry(),
       floorMaterial,
       landMaterial: groundMaterial({ map: fieldTexture(), bed: 'land', rich }),
@@ -364,11 +458,15 @@ export function StageSet({ kind, finale }: { kind: ArenaKind; finale: boolean })
         parts.landMaterial,
       ])
         part.dispose();
+      parts.ruts?.dispose();
     },
     [parts],
   );
   return (
     <>
+      {parts.ruts && (
+        <mesh geometry={parts.ruts} material={parts.floorMaterial} receiveShadow castShadow />
+      )}
       <mesh geometry={parts.set} material={propPaint(rich)} castShadow receiveShadow />
       <mesh geometry={parts.floor} material={parts.floorMaterial} receiveShadow />
       <mesh geometry={parts.land} material={parts.landMaterial} />

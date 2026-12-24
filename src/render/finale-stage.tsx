@@ -50,7 +50,7 @@ const AFTERNOON: SkyMood = {
   halo: 0.72,
   rays: 0,
   cloud: '#ffffff',
-  shade: '#a8c8ee',
+  shade: '#7ea5de',
   warmth: 0.2,
 };
 const GOLDEN: SkyMood = {
@@ -215,7 +215,6 @@ const TITLE_BALLOONS: Placed[] = [
   [0.7, 0.26, 3.6, 0.05, '#ff8a2a'],
   [0.455, 0.42, 3.9, 0.042, '#ffc629'],
   [0.984, 0.44, 2, 0.095, '#ffc629'],
-  [0.425, 0.99, 0.36, 0.2, '#ff4b3e', 0.5],
   [0.965, 0.13, 0.55, 0.25, '#9a5cff', 0.35],
 ];
 
