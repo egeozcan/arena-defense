@@ -678,15 +678,15 @@ export function sprayerTank(u: VehicleUpgrades, paint: string) {
               <>
                 {/* They lie low in their cradles, so that the driver sees over them. */}
                 <Canister
-                  at={[s * 0.8, 1.55, 0.5]}
+                  at={[s * 0.8, 1.5, 0.8]}
                   way="z"
                   r={0.2}
-                  h={0.98}
+                  h={0.8}
                   color="#f4e6bf"
                   accent={unique}
                 />
-                {[0.2, 0.8].map((z) => (
-                  <group key={z} position={[s * 0.8, 0, z]}>
+                {[0.56, 1.02].map((z) => (
+                  <group key={z} position={[s * 0.8, -0.05, z]}>
                     <Paint position={[0, 1.33, 0]} size={[0.34, 0.1, 0.1]} color={gun} />
                     <Rod from={[0, 1.27, 0]} to={[-s * 0.34, 1.2, 0]} radius={0.045} color={gun} />
                     <Rod
@@ -699,9 +699,9 @@ export function sprayerTank(u: VehicleUpgrades, paint: string) {
                 ))}
                 <Line
                   points={[
-                    [s * 0.8, 1.55, 1.06],
-                    [s * 0.78, 1.52, 1.22],
-                    [s * 0.68, 1.36, 1.36],
+                    [s * 0.8, 1.5, 1.24],
+                    [s * 0.78, 1.47, 1.36],
+                    [s * 0.68, 1.34, 1.45],
                     [s * 0.56, 1.2, 1.5],
                   ]}
                   r={0.034}
@@ -1523,16 +1523,31 @@ export function blowerTools(u: VehicleUpgrades, paint: string) {
               [0.9, 0.7],
             ]}
           />
-          {around(18, 0.94).map(({ i, a }) => (
+          {around(15, 0.94).map(({ i, a }) => (
             <group key={i} rotation={[0, 0, -a]}>
               <Paint
-                position={[0, 0.935, 0.81]}
-                rotation={[-0.54, 0.3, 0]}
-                size={[0.022, 0.07, 0.2]}
+                position={[0, 0.875, 0.8]}
+                rotation={[-0.34, 0.42, 0]}
+                size={[0.045, 0.19, 0.22]}
                 color="#f3e2bd"
               />
             </group>
           ))}
+          {/* A ring ties their inner ends together, close around what the propeller sweeps. */}
+          <Spun
+            way="z"
+            at={[0, 0, 0.7]}
+            color={gun}
+            sides={56}
+            outline={[
+              [0.77, 0.15],
+              [0.755, 0.075],
+              [0.77, 0],
+              [0.8, 0.02],
+              [0.8, 0.14],
+              [0.77, 0.15],
+            ]}
+          />
         </group>
       )}
       {u.unique >= 2 && u.unique < 5 && (

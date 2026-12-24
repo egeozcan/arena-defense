@@ -5,6 +5,7 @@ import {
   CanvasTexture,
   type Group,
   type InstancedMesh,
+  type Mesh,
   Object3D,
   Sphere,
   SRGBColorSpace,
@@ -14,12 +15,19 @@ import type { VehicleKind } from '../sim/data';
 import type { SimVehicle } from '../sim/engine';
 import { wheelSteering } from '../sim/vehicle-motion';
 import { UPGRADE_COLORS } from './vehicle-appearance';
-import { TRACK_HALF_LENGTH, TRACK_LINK_COUNT, trackLinkPose } from './running-gear';
+import {
+  SPROCKET_PHASE,
+  TRACK_HALF_LENGTH,
+  TRACK_LINK_COUNT,
+  TRACK_RADIUS,
+  trackLinkPose,
+} from './running-gear';
 import {
   carrierGeometry,
   hubGeometry,
   type RimStyle,
   rollerGeometry,
+  sprocketGeometry,
   tireGeometry,
   TRACK_WHEELS,
   trackShoeGeometry,
@@ -206,8 +214,11 @@ export function Track({ x, vehicle, interpolation, traction = 0, paint, kind }: 
     stand = TRACK_WHEELS[style];
   const carrier = useMemo(() => carrierGeometry(color, style), [color, style]);
   useEffect(() => () => carrier.dispose(), [carrier]);
+  const sprocket = useMemo(() => sprocketGeometry(color), [color]);
+  useEffect(() => () => sprocket.dispose(), [sprocket]);
   const links = useRef<InstancedMesh>(null),
-    wheels = useRef<InstancedMesh>(null);
+    wheels = useRef<InstancedMesh>(null),
+    drive = useRef<Mesh>(null);
   const object = useMemo(() => new Object3D(), []);
   const pose = useMemo(() => ({ y: 0, z: 0, tilt: 0 }), []);
   const lastTravel = useRef<number | null>(null);
@@ -229,6 +240,7 @@ export function Track({ x, vehicle, interpolation, traction = 0, paint, kind }: 
       object.updateMatrix();
       wheels.current.setMatrixAt(i, object.matrix);
     }
+    if (drive.current) drive.current.rotation.x = SPROCKET_PHASE + travel / TRACK_RADIUS;
     links.current.instanceMatrix.needsUpdate = wheels.current.instanceMatrix.needsUpdate = true;
     lastTravel.current = travel;
   });
@@ -236,6 +248,15 @@ export function Track({ x, vehicle, interpolation, traction = 0, paint, kind }: 
     <group position={[x, 0, 0]} scale={[Math.sign(x), 1, 1]} name={kind + '-crawler'}>
       <mesh geometry={carrier} receiveShadow>
         <meshStandardMaterial vertexColors metalness={0.28} roughness={0.43} />
+      </mesh>
+      <mesh
+        ref={drive}
+        geometry={sprocket}
+        position={[0, 0.39, -TRACK_HALF_LENGTH]}
+        rotation={[SPROCKET_PHASE, 0, 0]}
+        receiveShadow
+      >
+        <meshStandardMaterial vertexColors metalness={0.35} roughness={0.42} />
       </mesh>
       <instancedMesh
         ref={wheels}

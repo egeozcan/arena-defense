@@ -153,6 +153,13 @@ const fragmentShader = /* glsl */ `
   }`;
 
 const OIL = /* glsl */ `
+    // From the ground one sees that it lies in dirt: clods stand out of its rim, and all round it
+    // the soil has soaked it up.
+    float soaked = shore;
+    if (!isOrthographic) {
+      float clods = puff(p * 3.1 + 40.0) * 0.5 + puff(p * 8.3) * 0.34 + puff(p * 21.0) * 0.16;
+      shore -= 0.05 + 0.2 * smoothstep(0.3, 0.85, clods);
+    }
     // Colours of a film no thicker than light is long, drawn out into swirls.
     vec2 q = p * vec2(0.42, 0.75);
     q += vec2(puff(q * 1.3 + 3.0), puff(q * 1.1 + 11.0)) * 1.9;
@@ -183,8 +190,8 @@ const OIL = /* glsl */ `
       : clamp(0.07 + 0.95 * fresnel, 0.0, 0.62) * smoothstep(0.02, 0.26, shore));
     // The swollen edge gleams on the side of the sun.
     if (!isOrthographic)
-      c += vec3(1.0, 0.92, 0.76) * smoothstep(0.2, 0.12, shore) * smoothstep(0.05, 0.11, shore)
-        * (0.14 + 0.7 * max(0.0, dot(normalize(vShore.yz + 1e-4), normalize(uSun.xz))));
+      c += vec3(1.0, 0.92, 0.76) * smoothstep(0.075, 0.045, shore) * smoothstep(0.015, 0.04, shore)
+        * (0.08 + 0.4 * max(0.0, dot(normalize(vShore.yz + 1e-4), normalize(uSun.xz))));
     c += vec3(1.0, 0.93, 0.78) * (pow(sun, 260.0) * 1.6 + pow(sun, 24.0) * 0.26) * (isOrthographic ? 1.0 - bend : 1.0);
     if (isOrthographic) {
       // A pale piece of sky drifts across the middle, so that no slick looks like a hole.
@@ -196,7 +203,12 @@ const OIL = /* glsl */ `
       c += vec3(1.0, 0.94, 0.86) * rim * (0.1 + 0.62 * max(0.0, dot(normalize(vShore.yz + 1e-4), normalize(uSun.xz))));
     }
     // Thin at the very edge, where the ground looks through.
-    float a = isOrthographic ? mix(0.62, 0.985, smoothstep(0.0, 0.1, shore)) : smoothstep(0.0, 0.09, shore) * 0.97;`;
+    float a = isOrthographic ? mix(0.62, 0.985, smoothstep(0.0, 0.1, shore)) : smoothstep(0.0, 0.025, shore) * 0.97;
+    if (!isOrthographic) {
+      float wet = 0.62 * smoothstep(0.0, 0.16, soaked + 0.08 * (puff(p * 13.0) - 0.5));
+      c = mix(vec3(0.13, 0.075, 0.045), c, a);
+      a = max(a, wet);
+    }`;
 const RAIN = /* glsl */ `
     float deep = smoothstep(0.0, 0.55, shore);
     vec3 c = mix(vec3(0.3, 0.27, 0.25), vec3(0.2, 0.25, 0.29), deep);

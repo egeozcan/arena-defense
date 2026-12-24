@@ -9,7 +9,7 @@ import {
   Vector2,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { wheelDetailMatrices } from './running-gear';
+import { SPROCKET_TEETH, wheelDetailMatrices } from './running-gear';
 import { UPGRADE_COLORS } from './vehicle-appearance';
 
 // Bake the finish into each piece before welding the stationary parts of an assembly.
@@ -196,12 +196,12 @@ function rimFace(style: RimStyle, r: number): BufferGeometry[] {
 function chainRun(r: number, twist = 0) {
   const over: [number, number][] = [
     [-0.236, -r * 0.17],
-    [-0.222, -0.035],
-    [-0.15, 0.03],
-    [-0.05, 0.044],
-    [0.05, 0.044],
-    [0.15, 0.03],
-    [0.222, -0.035],
+    [-0.224, -0.045],
+    [-0.15, 0.012],
+    [-0.05, 0.022],
+    [0.05, 0.022],
+    [0.15, 0.012],
+    [0.224, -0.045],
     [0.236, -r * 0.17],
   ];
   return mergeGeometries(
@@ -211,7 +211,7 @@ function chainRun(r: number, twist = 0) {
       // Every other link stands on its edge, as they do in any chain, and those that lie flat
       // are the ones that bite.
       return tint(
-        new TorusGeometry(0.036, 0.0165, 6, 12)
+        new TorusGeometry(0.041, 0.0195, 6, 12)
           .scale(1, (long + 0.05) / 0.105, 1)
           .rotateY(i % 2 ? Math.PI / 2 : 0.35)
           .rotateZ(Math.atan2(y - y0, x - x0) - Math.PI / 2)
@@ -344,31 +344,52 @@ export function hubGeometry(style: RimStyle = 'spoke') {
 }
 
 export function trackShoeGeometry(wide: boolean, clawed = false) {
-  const pin = tint(
-    new CylinderGeometry(0.029, 0.031, 0.022, 6).rotateZ(-Math.PI / 2).translate(0.277, 0, 0),
-    '#bec3b3',
-  );
-  if (!wide)
-    return mergeGeometries([
-      tint(new BoxGeometry(0.54, 0.062, 0.152), '#35383a'),
-      tint(new BoxGeometry(0.56, 0.035, 0.052).translate(0, 0.043, 0), '#5d6163'),
-      // Only the crest that meets the ground is rubbed bright.
-      tint(new BoxGeometry(0.53, 0.012, 0.02).translate(0, 0.064, 0), '#b3b6b2'),
-      pin,
-    ]);
-  // Cast shoes twice as thick, each with one tall cleat across it and a claw at both ends.
-  const cleat = (width: number, high: number, foot: number, top: number, hue: string) => {
+  /** A cast bar that narrows from its foot to its top, standing at height `y`. */
+  const cast = (
+    width: number,
+    high: number,
+    [foot, top]: [number, number],
+    y: number,
+    hue: string,
+  ) => {
     const part = new BoxGeometry(width, high, foot),
       at = part.getAttribute('position');
     for (let i = 0; i < at.count; i++)
-      if (at.getY(i) > 0) at.setXYZ(i, at.getX(i) * 0.95, at.getY(i), (at.getZ(i) * top) / foot);
+      if (at.getY(i) > 0) at.setXYZ(i, at.getX(i) * 0.96, at.getY(i), (at.getZ(i) * top) / foot);
     part.computeVertexNormals();
-    return tint(part.translate(0, 0.045 + high / 2, 0), hue);
+    return tint(part.translate(0, y + high / 2, 0), hue);
   };
+  /** The pin that joins a shoe to the next one, with its worn head at both ends. */
+  const joint = (half: number) => [
+    tint(
+      new CylinderGeometry(0.036, 0.036, half * 2, 10)
+        .rotateZ(Math.PI / 2)
+        .translate(0, -0.016, 0.106),
+      '#24282b',
+    ),
+    ...[-1, 1].map((side) =>
+      tint(
+        new CylinderGeometry(0.021, 0.027, 0.018, 8)
+          .rotateZ((-side * Math.PI) / 2)
+          .translate(side * (half + 0.006), -0.016, 0.106),
+        '#b9beb6',
+      ),
+    ),
+  ];
+  if (!wide)
+    return mergeGeometries([
+      cast(0.56, 0.07, [0.196, 0.176], -0.035, '#2b2f32'),
+      cast(0.54, 0.036, [0.066, 0.036], 0.033, '#454a4c'),
+      // Only the crest that meets the ground is rubbed bright.
+      tint(new BoxGeometry(0.5, 0.008, 0.024).translate(0, 0.07, 0), '#9da19d'),
+      ...joint(0.278),
+    ]);
+  // Cast shoes twice as thick, each with one tall cleat across it and a claw at both ends.
   return mergeGeometries([
-    tint(new BoxGeometry(0.64, 0.096, 0.158).translate(0, 0.004, 0), '#3b3c3d'),
-    cleat(0.66, 0.1, 0.078, 0.034, '#6f7272'),
+    cast(0.64, 0.096, [0.2, 0.176], -0.044, '#2e3133'),
+    cast(0.66, 0.1, [0.09, 0.038], 0.045, '#565b5c'),
     tint(new BoxGeometry(0.62, 0.014, 0.036).translate(0, 0.148, 0), '#d3d4cc'),
+    ...joint(0.318),
     ...[-1, 1].flatMap((side) => [
       tint(new BoxGeometry(0.07, 0.066, 0.13).translate(side * 0.262, 0.068, 0), '#4e5253'),
       // The last word in grip: a painted horn bolted to either end, leaning out over the edge.
@@ -384,12 +405,6 @@ export function trackShoeGeometry(wide: boolean, clawed = false) {
             tint(new BoxGeometry(0.1, 0.07, 0.12).translate(side * 0.33, 0.0, 0), '#8f9896'),
           ]
         : []),
-      tint(
-        new CylinderGeometry(0.026, 0.028, 0.016, 6)
-          .rotateZ((-side * Math.PI) / 2)
-          .translate(side * 0.327, 0, 0),
-        '#cfd3cb',
-      ),
     ]),
   ]);
 }
@@ -405,6 +420,22 @@ const heads = (at: [number, number][], x: number) =>
       '#e1ddc6',
     ),
   );
+
+/** The small roller on the frame that keeps the middle of the upper run from hanging down. */
+const carried = (y: number) => [
+  tint(
+    new CylinderGeometry(0.088, 0.088, 0.16, 20).rotateZ(-Math.PI / 2).translate(0.2, y, 0),
+    '#4a565d',
+  ),
+  tint(
+    new CylinderGeometry(0.068, 0.068, 0.02, 20).rotateZ(-Math.PI / 2).translate(0.285, y, 0),
+    '#aab4b6',
+  ),
+  tint(
+    new CylinderGeometry(0.03, 0.034, 0.03, 6).rotateZ(-Math.PI / 2).translate(0.3, y, 0),
+    '#e1ddc6',
+  ),
+];
 
 export function carrierGeometry(paint: string, style: TrackStyle = 'wheels') {
   const core = tint(new BoxGeometry(0.4, 0.55, 1.8).translate(0, 0.39, 0), '#3b4b56');
@@ -455,25 +486,8 @@ export function carrierGeometry(paint: string, style: TrackStyle = 'wheels') {
           paint,
         ),
       ),
-      ...[-0.27, 0.27].flatMap((z) => [
-        tint(new BoxGeometry(0.06, 0.16, 0.1).translate(0.2, 0.48, z), '#62727c'),
-        tint(
-          new CylinderGeometry(0.082, 0.082, 0.16, 20)
-            .rotateZ(-Math.PI / 2)
-            .translate(0.2, 0.59, z),
-          '#4a565d',
-        ),
-        tint(
-          new CylinderGeometry(0.064, 0.064, 0.02, 20)
-            .rotateZ(-Math.PI / 2)
-            .translate(0.285, 0.59, z),
-          '#aab4b6',
-        ),
-        tint(
-          new CylinderGeometry(0.03, 0.034, 0.03, 6).rotateZ(-Math.PI / 2).translate(0.3, 0.59, z),
-          '#e1ddc6',
-        ),
-      ]),
+      tint(new BoxGeometry(0.06, 0.16, 0.12).translate(0.2, 0.48, 0), '#62727c'),
+      ...carried(0.602),
       // The rod that keeps the belt taut, in its guide.
       tint(
         new CylinderGeometry(0.03, 0.03, 0.34, 14).rotateX(Math.PI / 2).translate(0.25, 0.475, 0.5),
@@ -491,41 +505,39 @@ export function carrierGeometry(paint: string, style: TrackStyle = 'wheels') {
   }
   const carrier = [
     core,
-    tint(new BoxGeometry(0.104, 0.103, 1.06).translate(0.21, 0.614, 0), paint),
-    tint(new BoxGeometry(0.044, 0.072, 1.08).translate(0.21, 0.576, 0), '#354452'),
+    tint(new BoxGeometry(0.104, 0.1, 1.06).translate(0.21, 0.572, 0), paint),
+    tint(new BoxGeometry(0.044, 0.06, 1.08).translate(0.21, 0.534, 0), '#354452'),
+    ...carried(0.572),
   ];
   for (const z of [-0.46, 0.46]) {
     carrier.push(
       tint(
-        new CylinderGeometry(0.025, 0.03, 0.02, 6).rotateZ(-Math.PI / 2).translate(0.27, 0.614, z),
+        new CylinderGeometry(0.025, 0.03, 0.02, 6).rotateZ(-Math.PI / 2).translate(0.27, 0.572, z),
         '#e1ddc6',
       ),
     );
   }
-  for (const z of [-0.09, 0, 0.09]) {
+  for (const z of [-0.27, -0.2, 0.2, 0.27]) {
     carrier.push(
-      tint(
-        new BoxGeometry(0.01, 0.115, 0.043).rotateX(-0.49).translate(0.264, 0.614, z),
-        '#26323b',
-      ),
+      tint(new BoxGeometry(0.01, 0.1, 0.036).rotateX(-0.49).translate(0.264, 0.572, z), '#26323b'),
     );
   }
   return mergeGeometries(carrier);
 }
 
-/** The wheels in each belt, from back to front: where they stand and how big they are. */
+/** The wheels in front of the sprocket, the last one being the idler: where and how big. */
 export const TRACK_WHEELS: Record<TrackStyle, { z: number; r: number }[]> = {
-  wheels: [-1, -1 / 3, 1 / 3, 1].map((z) => ({ z, r: Math.abs(z) === 1 ? 0.292 : 0.249 })),
-  girder: [-1, -0.6, -0.3, 0, 0.3, 0.6, 1].map((z) => ({
+  wheels: [-0.36, 0.3, 1].map((z) => ({ z, r: Math.abs(z) === 1 ? 0.292 : 0.249 })),
+  girder: [-0.6, -0.3, 0, 0.3, 0.6, 1].map((z) => ({
     z,
     r: Math.abs(z) === 1 ? 0.292 : 0.115,
   })),
-  plated: [-1, -0.42, 0, 0.42, 1].map((z) => ({ z, r: Math.abs(z) === 1 ? 0.292 : 0.135 })),
+  plated: [-0.42, 0, 0.42, 1].map((z) => ({ z, r: Math.abs(z) === 1 ? 0.292 : 0.135 })),
 };
 
-/** A cast disc with round holes, or a toothed wheel with a ring of bolts. */
+/** A cast disc with round holes, or one with a ring of bolts. */
 function castRoller(style: 'girder' | 'plated') {
-  const toothed = style === 'plated';
+  const bolted = style === 'plated';
   const parts = [
     turned(28, [
       [1, -0.224, '#28363b'],
@@ -536,27 +548,53 @@ function castRoller(style: 'girder' | 'plated') {
       [0.44, 0.216, '#5a686d'],
       [0.4, 0.25, '#98a4a4'],
       [0.27, 0.25, '#b4bfbf'],
-      [0.25, 0.272, toothed ? '#ffc23c' : '#f7d494'],
-      [0, 0.272, toothed ? '#f0a22a' : '#d58a28'],
+      [0.25, 0.272, bolted ? '#ffc23c' : '#f7d494'],
+      [0, 0.272, bolted ? '#f0a22a' : '#d58a28'],
     ]),
   ];
   for (let i = 0; i < 8; i++)
     parts.push(
-      (toothed
+      (bolted
         ? tint(new CylinderGeometry(0.052, 0.06, 0.03, 6).translate(0.59, 0.226, 0), '#dfe5e2')
         : tint(new CylinderGeometry(0.115, 0.115, 0.012, 14).translate(0.59, 0.215, 0), '#131d22')
       ).rotateY((Math.PI * i) / 4),
     );
-  if (toothed)
-    for (let i = 0; i < 14; i++)
-      parts.push(
-        tint(new CylinderGeometry(0.035, 0.1, 0.11, 4), '#8f9b98')
-          .rotateY(Math.PI / 4)
-          .scale(0.7, 1, 1)
-          .rotateZ(-Math.PI / 2)
-          .translate(1.03, 0.19, 0)
-          .rotateY((Math.PI * i) / 7),
-      );
+  return mergeGeometries(parts).rotateZ(-Math.PI / 2);
+}
+
+/** What drives a belt: a ring of teeth that reach between the links, bolted to a painted drum. */
+export function sprocketGeometry(paint: string) {
+  const parts = [
+    turned(30, [
+      [0.262, -0.224, '#28363b'],
+      [0.262, 0.17, '#273740'],
+      [0.255, 0.222, '#8b9699'],
+      [0.2, 0.226, '#a9b2b2'],
+      [0.194, 0.206, '#2b3942'],
+      [0.186, 0.206, '#2b3942'],
+      [0.18, 0.246, paint],
+      [0.105, 0.27, paint],
+      [0.098, 0.262, '#354452'],
+      [0.062, 0.262, '#354452'],
+      [0.056, 0.3, '#e4e1d0'],
+      [0, 0.304, '#cfcdbd'],
+    ]),
+  ];
+  for (let i = 0; i < SPROCKET_TEETH; i++) {
+    const turn = (i * Math.PI * 2) / SPROCKET_TEETH;
+    // A tooth is broad where it leaves the ring, and rubbed bright where it meets the links.
+    parts.push(
+      tint(new CylinderGeometry(0.03, 0.085, 0.088, 4), '#aeb6b5')
+        .rotateY(Math.PI / 4)
+        .scale(0.62, 1, 1)
+        .rotateZ(-Math.PI / 2)
+        .translate(0.292, 0.19, 0)
+        .rotateY(turn),
+      tint(new CylinderGeometry(0.0125, 0.0145, 0.018, 6), '#e4e1d0')
+        .translate(0.142, 0.262, 0)
+        .rotateY(turn),
+    );
+  }
   return mergeGeometries(parts).rotateZ(-Math.PI / 2);
 }
 

@@ -186,16 +186,56 @@ export const GRATES: Record<Arena['kind'], [x: number, z: number, w: number, d: 
     [54, 18.4, 1.7, 0.6],
   ],
 };
-function grate(p: Painter, [x, z, w, d]: [number, number, number, number], dark: string) {
-  p.rect(x - w / 2 - 0.14, z - d / 2 - 0.14, w + 0.28, d + 0.28, dark, 0.35);
-  p.rect(x - w / 2 - 0.08, z - d / 2 - 0.08, w + 0.16, d + 0.16, '#7c8385');
-  p.rect(x - w / 2, z - d / 2, w, d, '#23282c');
-  p.relief?.rect(x - w / 2 - 0.08, z - d / 2 - 0.08, w + 0.16, d + 0.16, '#a00000');
-  p.relief?.rect(x - w / 2, z - d / 2, w, d, '#300000');
-  const bars = Math.round(w / 0.2);
+/**
+ * A grating let into a setting of its own: a cast collar, a dark gap, bars with the shaft below
+ * them. What lies around it has crept over the edge, or it would look put down on top.
+ */
+function grate(
+  p: Painter,
+  [x, z, w, d]: [number, number, number, number],
+  { collar, dirt }: { collar: string; dirt: string },
+) {
+  const { ctx, relief } = p,
+    frame = (out: number, color: string, alpha = 1) =>
+      p.rect(x - w / 2 - out, z - d / 2 - out, w + out * 2, d + out * 2, color, alpha);
+  p.foot(x, z, w + 0.5, d + 0.5, 0.35, 0.5, '40,28,20');
+  frame(0.24, collar);
+  p.rect(x - w / 2 - 0.24, z - d / 2 - 0.24, w + 0.48, 0.035, '#ffffff', 0.28);
+  p.rect(x - w / 2 - 0.24, z + d / 2 + 0.2, w + 0.48, 0.04, '#000000', 0.3);
+  frame(0.055, '#14181b');
+  frame(0.03, '#565e60');
+  p.rect(x - w / 2, z - d / 2, w, d, '#0d1013');
+  // The sun reaches a hand down the far wall of the shaft.
+  p.rect(x - w / 2, z + d / 2 - d * 0.26, w, d * 0.26, collar, 0.34);
+  if (relief) {
+    const { ctx: r } = relief;
+    r.fillStyle = '#980000';
+    r.fillRect(x - w / 2 - 0.24, z - d / 2 - 0.24, w + 0.48, d + 0.48);
+    r.fillStyle = '#5c0000';
+    r.fillRect(x - w / 2 - 0.05, z - d / 2 - 0.05, w + 0.1, d + 0.1);
+    r.fillStyle = '#200000';
+    r.fillRect(x - w / 2, z - d / 2, w, d);
+  }
+  const bars = Math.round(w / 0.17);
   for (let i = 0; i < bars; i++) {
-    p.rect(x - w / 2 + (i + 0.5) * (w / bars) - 0.04, z - d / 2, 0.075, d, '#8d9596');
-    p.rect(x - w / 2 + (i + 0.5) * (w / bars) - 0.04, z - d / 2, 0.025, d, '#c2c8c6');
+    const at = x - w / 2 + (i + 0.5) * (w / bars) - 0.036;
+    p.rect(at, z - d / 2, 0.072, d, '#4d5558');
+    p.rect(at, z - d / 2, 0.02, d, '#aab2b1');
+    relief?.rect(at, z - d / 2, 0.072, d, '#6c0000');
+  }
+  p.rect(x - w / 2, z - 0.03, w, 0.06, '#5b6365');
+  for (let i = 0; i < 9; i++) {
+    const side = i % 2 ? 1 : -1,
+      long = i % 3 > 0;
+    ctx.fillStyle = dirt;
+    p.blob(
+      x + (long ? (p.rng.next() - 0.5) * (w + 0.4) : side * (w / 2 + 0.24)),
+      z + (long ? side * (d / 2 + 0.25) : (p.rng.next() - 0.5) * (d + 0.4)),
+      0.1 + p.rng.next() * 0.2,
+      0.05 + p.rng.next() * 0.09,
+      0.5,
+    );
+    ctx.fill();
   }
 }
 
@@ -456,7 +496,7 @@ function barnFloor(arena: Arena, scale: number, marks: number) {
     ctx.stroke();
   };
   hatch(37.4, 7.2);
-  for (const at of GRATES.barn) grate(p, at, '#3b2616');
+  for (const at of GRATES.barn) grate(p, at, { collar: '#a3998a', dirt: '#c08f56' });
   shade(p, arena, '44,26,16');
   return p;
 }
@@ -1238,7 +1278,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
     spill(p, x, z, r);
   }
   for (const at of PUDDLES.yard) damp(p, at, '62,54,50');
-  for (const at of GRATES.yard) grate(p, at, '#3e4549');
+  for (const at of GRATES.yard) grate(p, at, { collar: '#767f84', dirt: '#8b8d89' });
   for (const [x, z] of [
     [31.6, 12.6],
     [50.2, 43.4],

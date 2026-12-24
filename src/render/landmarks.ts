@@ -265,18 +265,17 @@ export function countyDuck(k: PropKit, s: number) {
       rx: -0.3,
     });
   k.ball(0, 5.4 * s, 0.7 * s, 1.62 * s, down);
-  // A paler breast in rows of feathers, long ones along the wings, and a tail that curls up.
-  for (let row = 0; row < 3; row++)
-    for (let i = -2 + row / 2; i <= 2 - row / 2; i++) {
-      const a = i * 0.27;
-      k.ball(
-        Math.sin(a) * 2.2 * s,
-        (3.42 - row * 0.42) * s,
-        (-0.44 + Math.cos(a) * (2.12 + row * 0.1)) * s,
-        0.4 * s,
-        { ...down, detail: 3, color: row % 2 ? '#ffd95c' : '#ffd348', flat: 1.05, ry: a, rx: 0.3 },
-      );
-    }
+  // A paler breast, one tuft that the wind has ruffled, long feathers along the wings.
+  k.ball(0, 2.82 * s, 0.56 * s, 1.6 * s, { ...down, color: '#ffdb62', flat: 0.92 });
+  for (const i of [-1, 0, 1])
+    k.ball(i * 0.27 * s, (2.62 + Math.abs(i) * 0.09) * s, 2.08 * s, 0.24 * s, {
+      ...down,
+      detail: 3,
+      color: '#ffcf48',
+      flat: 1.25,
+      rx: -0.32,
+      rz: i * 0.5,
+    });
   for (const x of [-1, 1])
     for (let i = 0; i < 4; i++)
       k.ball(x * (2.42 - i * 0.05) * s, (2.4 + i * 0.36) * s, (-1.5 - i * 0.12) * s, 0.5 * s, {

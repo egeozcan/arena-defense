@@ -1,9 +1,16 @@
 import { Object3D } from 'three';
 
-export const TRACK_LINK_COUNT = 32;
+/** Few and big. With this many, ten teeth of the sprocket fit between the links around it. */
+export const TRACK_LINK_COUNT = 26;
 export const TRACK_HALF_LENGTH = 0.85;
 export const TRACK_RADIUS = 0.34;
 export const TRACK_PERIMETER = 4 * TRACK_HALF_LENGTH + 2 * Math.PI * TRACK_RADIUS;
+export const SPROCKET_TEETH = 10;
+/** Turns the sprocket so that a tooth stands between two links when nothing has moved yet. */
+export const SPROCKET_PHASE =
+  TRACK_PERIMETER / TRACK_LINK_COUNT / 2 / TRACK_RADIUS - (4 * TRACK_HALF_LENGTH) / TRACK_RADIUS;
+/** How deep the upper run hangs on both sides of the roller that carries its middle. */
+const SAG = 0.05;
 
 export interface TrackLinkPose {
   y: number;
@@ -20,8 +27,12 @@ export function trackLinkPose(index: number, travel: number, pose: TrackLinkPose
   pose.y = TRACK_RADIUS;
   pose.z = -TRACK_HALF_LENGTH;
   pose.tilt = 0;
-  if (t < 2 * TRACK_HALF_LENGTH) pose.z += t;
-  else if ((t -= 2 * TRACK_HALF_LENGTH) < Math.PI * TRACK_RADIUS) {
+  if (t < 2 * TRACK_HALF_LENGTH) {
+    const along = (t / TRACK_HALF_LENGTH) % 1;
+    pose.z += t;
+    pose.y -= SAG * 4 * along * (1 - along);
+    pose.tilt = Math.atan((SAG * 4 * (1 - 2 * along)) / TRACK_HALF_LENGTH);
+  } else if ((t -= 2 * TRACK_HALF_LENGTH) < Math.PI * TRACK_RADIUS) {
     const angle = t / TRACK_RADIUS;
     pose.y = TRACK_RADIUS * Math.cos(angle);
     pose.z = TRACK_HALF_LENGTH + TRACK_RADIUS * Math.sin(angle);

@@ -167,18 +167,47 @@ function shoulders(k: PropKit, arena: Arena) {
     }
 }
 
-/** Cast iron in a frame, a finger above the ground: bars, with the dark between them painted. */
-function grating(k: PropKit, x: number, z: number, w: number, d: number) {
-  const iron = { color: '#7f8a90', made: 'metal' as const, vary: 0.1 },
-    rim = 0.09;
+/**
+ * Cast iron let into a kerb of stone, its bars lower than the kerb and the dark between them
+ * painted. Earth has crept over the corners.
+ */
+function grating(k: PropKit, barn: boolean, x: number, z: number, w: number, d: number) {
+  const iron = { color: '#5d666b', made: 'metal' as const, vary: 0.1 },
+    stone = {
+      color: barn ? '#b3a68f' : '#9aa1a2',
+      made: 'stone' as const,
+      vary: 0.12,
+      bevel: 0.025,
+    },
+    wide = 0.22;
   for (const s of [-1, 1]) {
-    k.box(x, 0.02, z + s * (d / 2 + rim / 2), w + rim * 2, 0.07, rim, { ...iron, bevel: 0.015 });
-    k.box(x + s * (w / 2 + rim / 2), 0.02, z, rim, 0.07, d, { ...iron, bevel: 0.015 });
+    // Two stones along the front and the back, one across each end.
+    for (const half of [-1, 1])
+      k.box(
+        x + (half * (w / 2 + wide)) / 2,
+        0.0,
+        z + s * (d / 2 + wide / 2),
+        w / 2 + wide - 0.016,
+        0.1,
+        wide,
+        stone,
+      );
+    k.box(x + s * (w / 2 + wide / 2), 0.0, z, wide, 0.1, d - 0.016, stone);
   }
   const bars = Math.round(w / 0.17);
   for (let i = 0; i < bars; i++)
-    k.box(x - w / 2 + ((i + 0.5) * w) / bars, 0.018, z, 0.07, 0.05, d, { ...iron, bevel: 0.012 });
-  k.box(x, 0.012, z, w, 0.04, 0.06, iron);
+    k.box(x - w / 2 + ((i + 0.5) * w) / bars, 0.0, z, 0.066, 0.05, d, { ...iron, bevel: 0.012 });
+  k.box(x, -0.004, z, w, 0.04, 0.06, iron);
+  for (const [sx, sz, r] of [
+    [-1, 1, 0.42],
+    [1, -1, 0.34],
+    [0.25, 1.1, 0.26],
+  ])
+    k.mound(x + sx * (w / 2 + 0.2), 0, z + sz * (d / 2 + 0.2), r, 0.085, {
+      color: barn ? '#c4955c' : '#a9a18f',
+      made: 'stone',
+      lump: 0.05,
+    });
 }
 
 export function litter(k: PropKit, arena: Arena, rich: boolean) {
@@ -208,7 +237,7 @@ export function litter(k: PropKit, arena: Arena, rich: boolean) {
         );
       }
   }
-  for (const at of GRATES[kind]) grating(k, ...at);
+  for (const at of GRATES[kind]) grating(k, barn, ...at);
   if (!rich) return;
   windrows(k, arena);
   stones(k, arena, barn ? 84 : 150);

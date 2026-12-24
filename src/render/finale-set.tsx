@@ -6,6 +6,7 @@ import {
   CatmullRomCurve3,
   Color,
   Float32BufferAttribute,
+  IcosahedronGeometry,
   type InstancedMesh,
   MathUtils,
   Object3D,
@@ -14,6 +15,7 @@ import {
   SRGBColorSpace,
   Vector3,
 } from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Random, type ArenaKind } from '../sim/data';
 import { lump, stalk } from './Debris';
 import { noise } from './finale-kit';
@@ -469,12 +471,46 @@ function Pieces({
       castShadow={shadows}
       receiveShadow
     >
-      <meshStandardMaterial roughness={0.95} />
+      <meshStandardMaterial roughness={0.95} vertexColors={!!geometry.attributes.color} />
     </instancedMesh>
   );
 }
-const clod = () => lump(1),
-  crumb = () => lump(0);
+const KNOBS = [
+  [0.7, 0.5, 0.2],
+  [-0.5, 0.7, 0.45],
+  [-0.75, 0.1, -0.5],
+  [0.2, 0.6, -0.8],
+  [0.25, 0.15, 0.95],
+  [0.95, -0.1, -0.4],
+  [-0.85, 0, 0.5],
+].map(([x, y, z], i) => ({ to: new Vector3(x, y, z).normalize(), r: 0.96 + ((i * 7) % 5) * 0.06 }));
+/** A handful of damp earth: a few round knobs grown into one, dark in the creases between them. */
+function clod() {
+  const ball = new IcosahedronGeometry(1, 7);
+  ball.deleteAttribute('uv');
+  ball.deleteAttribute('normal');
+  const g = mergeVertices(ball),
+    at = g.attributes.position,
+    shade = new Float32Array(at.count * 3),
+    way = new Vector3();
+  ball.dispose();
+  for (let i = 0; i < at.count; i++) {
+    way.fromBufferAttribute(at, i).normalize();
+    const { x, y, z } = way,
+      near = Math.max(...KNOBS.map(({ to, r }) => r - way.distanceToSquared(to) * 0.42)),
+      grain =
+        Math.sin(x * 11 + y * 5) * Math.sin(z * 13 - y * 7) * 0.024 +
+        Math.sin(x * 27 - z * 19) * Math.sin(y * 31 + z * 9) * 0.014,
+      out = Math.max(0.68, near) + grain,
+      light = Math.min(1, 0.5 + Math.max(0, out - 0.7) * 1.9);
+    at.setXYZ(i, x * out, Math.max(-0.12, y * out * 0.66), z * out);
+    shade.set([light, light * 0.97, light * 0.93], i * 3);
+  }
+  g.setAttribute('color', new BufferAttribute(shade, 3));
+  g.computeVertexNormals();
+  return g;
+}
+const crumb = () => lump(1);
 
 /** Small things on the floor that give it a crisp grain close to the camera. */
 function Litter({ kind }: { kind: ArenaKind }) {
