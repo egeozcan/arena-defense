@@ -9,6 +9,7 @@ import {
   InstancedMesh,
   Object3D,
   Vector3,
+  SRGBColorSpace,
 } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BALLOONS } from '../sim/data';
@@ -119,13 +120,20 @@ function coinGeometry() {
     paint(new CylinderGeometry(0.68, 0.68, 0.3, 10).rotateX(Math.PI / 2), '#fff0a6'),
   ]);
 }
-/** The dust inside a balloon has taken most of its colour. */
+/** The paint inside a balloon has its colour, only deeper: on a pale floor it has to have body. */
 const powders = new Map<string, string>();
 function powder(hue: string) {
-  let pale = powders.get(hue);
-  if (!pale)
-    powders.set(hue, (pale = `#${new Color(hue).lerp(new Color('#ffe6c4'), 0.16).getHexString()}`));
-  return pale;
+  let deep = powders.get(hue);
+  if (!deep) {
+    const { h, s, l } = new Color(hue).getHSL({ h: 0, s: 0, l: 0 }, SRGBColorSpace);
+    // Pale yellow is lemon in the light and mud in the shade; amber stays paint in both.
+    // Red must never pass for anything but paint, so it leans to cherry.
+    const red = h > 0.96 || h < 0.025,
+      warm = red ? 0.945 : h > 0.11 && h < 0.18 ? h - 0.022 : h;
+    deep = `#${new Color().setHSL(warm, Math.min(1, s * 1.05), red ? 0.6 : Math.min(l, 0.54), SRGBColorSpace).getHexString()}`;
+    powders.set(hue, deep);
+  }
+  return deep;
 }
 // Repeatable scatter, so an effect looks the same on every frame it is drawn.
 function scatter(seed: number) {
@@ -342,7 +350,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
     for (const s of sim.traces?.stains ?? []) {
       const age = now - s.tick;
       if (age < 4) continue;
-      const wide = s.size * bold * (1 - 0.35 * Math.exp(-age / 6));
+      const wide = 0.9 * s.size * bold * (1 - 0.35 * Math.exp(-age / 6));
       treads.add(
         SHAPE.powder,
         LAY.floor,
@@ -352,7 +360,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         wide,
         wide,
         powder(s.color),
-        0.74 * Math.min(1, age / 6, (STAIN_TICKS - age) / 200),
+        0.92 * Math.min(1, age / 6, (STAIN_TICKS - age) / 160),
         s.x * 3.1 + s.z,
       );
     }
@@ -637,7 +645,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         spend = overview ? SPEND[rank] : CLOSE;
       const size = bold * (crowded ? 1.25 : power) * small(e.x, e.y, e.z) * spend.star;
       if (!calm && rank !== CRUMBS && age < 0.3 && e.y < 5)
-        lightFloor(e.x, e.z, size * 2.1, e.color, age / 0.3, share);
+        lightFloor(e.x, e.z, size * 2.1, e.color, age / 0.3, share * (crowded ? 0.5 : 0.8));
       if (!calm && lead && age < 0.34 && lamps < uFlashAt.value.length) {
         const far = 1 - age / 0.34;
         uFlashAt.value[lamps].set(

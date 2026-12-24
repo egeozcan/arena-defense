@@ -48,6 +48,8 @@ export interface Look {
   sharp?: [number, number];
   /** How far the air takes the colours of everything beyond that piece. */
   air?: number;
+  /** The colour of that air by day, seen from the ground. Without it the land around lies in shade. */
+  haze?: string;
   /** Lifts what lies between dark and bright: 1 leaves it, less makes it lighter. */
   middle?: number;
   contrast: number;
@@ -89,7 +91,8 @@ export const DRIVING: Look = {
   low: [-0.006, -0.002, 0.022],
   high: [0.022, 0.008, -0.022],
   rim: 0.34,
-  air: 0,
+  air: 0.8,
+  haze: '#c6dcea',
 };
 export const GARAGE: Look = {
   reach: 0.55,
@@ -202,6 +205,7 @@ class Darkroom {
     uHigh: new Vector3(),
     uRim: 0,
     uAir: 0,
+    uHaze: new Vector4(),
   });
   /** Lies in the scene and is drawn between its solid and its transparent things. */
   readonly shade: Mesh<BufferGeometry, ShaderMaterial>;
@@ -254,6 +258,8 @@ class Darkroom {
     u.uHigh.value.set(...look.high);
     u.uRim.value = look.rim;
     u.uAir.value = look.air ?? 0;
+    const haze = new Color(look.haze ?? '#000').convertLinearToSRGB();
+    u.uHaze.value.set(haze.r, haze.g, haze.b, look.haze ? 1 : 0);
     this.bright.uniforms.uFrom.value = look.from;
     this.occlusion.uniforms.uReach.value = this.average.uniforms.uReach.value = look.reach;
     const shade = this.shade.material.uniforms;
@@ -261,7 +267,8 @@ class Darkroom {
     // Mixed in display colours, like everything here.
     shade.uShade.value.set(look.shade).convertLinearToSRGB();
     shade.uClouds.value = look.clouds ?? 0;
-    shade.uStage.value.set(...(look.sharp ?? [0, 0]));
+    // From the ground the sun lies on everything alike.
+    shade.uStage.value.set(...((!look.haze && look.sharp) || [0, 0]));
   }
 
   setSize(width: number, height: number) {

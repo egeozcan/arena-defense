@@ -516,7 +516,7 @@ function sandbank(k: PropKit, w: number, d: number) {
       const wheel = z < cz - deep + 1 ? Math.min(...crossed.map((at) => Math.abs(x - at))) : 9;
       // It runs out low at both ends, where the bed meets the edge of the yard.
       const end = 0.34 + 0.66 * Math.min(1, Math.max(0, (cz + deep * 0.8 - z) / 4));
-      const heave = 0.23 + 0.08 * Math.sin(x * 1.3 + z * 0.9) + 0.06 * Math.sin(x * 3.1 - z * 2.3);
+      const heave = 0.42 + 0.12 * Math.sin(x * 1.3 + z * 0.9) + 0.07 * Math.sin(x * 3.1 - z * 2.3);
       const gap = Math.min(1, Math.max(0, (wheel - 0.7) / 1.8));
       return heave * end * gap * gap * (3 - 2 * gap);
     },
@@ -524,11 +524,11 @@ function sandbank(k: PropKit, w: number, d: number) {
   );
   // What the blade has pushed together stands in the corners that no wheel needs.
   for (const [x, z, r, h] of [
-    [cx - half * 0.62, cz + deep * 0.62, 1.7, 0.62],
-    [cx - half * 0.36, cz + deep * 0.74, 1.15, 0.38],
-    [cx + half * 0.72, cz + deep * 0.66, 1.4, 0.5],
+    [cx - half * 0.66, cz + deep * 0.6, 2.3, 1.15],
+    [cx - half * 0.26, cz + deep * 0.76, 1.5, 0.6],
+    [cx + half * 0.74, cz + deep * 0.7, 1.7, 0.8],
   ])
-    k.mound(x, 0, z, r, h, { color: '#d9b27a', made: 'stone', lump: 0.16 });
+    k.mound(x, 0, z, r, h, { color: '#d9b27a', made: 'stone', lump: 0.05 });
 }
 
 const always: Builder = (d) => {

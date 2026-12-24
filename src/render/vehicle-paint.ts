@@ -44,26 +44,29 @@ const wear: Record<Finish, string> = {
     base *= mix(vec3(0.62, 0.58, 0.72), vec3(1.1, 1.08, 1.0), smoothstep(0.1, 2.3, vHeight));
     // Edges wear where something rubs, not evenly all round.
     float rubbed = rim * smoothstep(0.42, 0.62, wide4.b * 0.7 + wide4.a * 0.3);
-    base = mix(base, min(base * 1.4 + 0.04, vec3(1.0)), rim * 0.36 + rubbed * 0.3);
-    float chip = smoothstep(0.66, 0.74, rubbed * 0.52 + near4.b * 0.34 + wide4.a * 0.24);
+    base = mix(base, min(base * 1.35 + 0.02, vec3(1.0)), rim * 0.26 + rubbed * 0.2);
+    // Only down where stones fly has it been knocked off to the metal.
+    float chip = smoothstep(0.66, 0.74, rubbed * 0.52 + near4.b * 0.34 + wide4.a * 0.24) * smoothstep(1.7, 0.7, vHeight);
     // On pale trim a dark chip looks like a piece cut out of it.
     chip *= 1.0 - 0.85 * smoothstep(0.35, 0.7, min(base.r, min(base.g, base.b)) * 1.3);
     base = mix(base, mix(vec3(0.075, 0.07, 0.07), vec3(0.42, 0.43, 0.43), smoothstep(0.35, 0.7, near4.a)), chip * 0.85);
-    float dusty = low * smoothstep(0.24, 0.62, wide4.b * 0.55 + near4.b * 0.35 + low * 0.2);
-    dusty = max(dusty, up * smoothstep(0.5, 0.75, wide4.b) * 0.16);
-    base = mix(base, vec3(0.2, 0.135, 0.08), dusty * 0.3);
-    rough += (near4.a - 0.5) * 0.16 + chip * 0.1 + dusty * 0.5;
+    // The day's dust: it covers the lower third, thins out upwards in one broad slope, and rests on
+    // whatever is flat. It takes the shine with it.
+    float dusty = smoothstep(1.5, 0.25, vHeight + (wide4.b - 0.5) * 1.1) * (0.72 + 0.28 * near4.b);
+    dusty = max(dusty, up * smoothstep(0.52, 0.76, wide4.b) * 0.2);
+    base = mix(base, mix(base * 0.7, vec3(0.3, 0.205, 0.12), 0.62), dusty * 0.62);
+    rough += (near4.a - 0.5) * 0.1 + chip * 0.1 + dusty * 0.55;
     metal = mix(metal, 0.75, chip * 0.8);
     dull = max(chip, dusty);`,
   moulded: /* glsl */ `
     // The colour goes right through, so nothing chips: it is scuffed pale, and grained to the touch.
     vec4 grain = around(vBody * 4.6 + 0.7, w);
-    base *= mix(vec3(0.6, 0.57, 0.7), vec3(0.8, 0.78, 0.77), smoothstep(0.1, 2.0, vHeight));
+    base *= mix(vec3(0.6, 0.56, 0.62), vec3(0.72, 0.7, 0.7), smoothstep(0.1, 2.0, vHeight));
     base *= mix(0.9, 1.08, smoothstep(0.3, 0.7, grain.b));
     float scuff = smoothstep(0.64, 0.78, brushed(vBody, w, 7.0, 0.5, 0.2).b) * smoothstep(0.42, 0.66, wide4.b);
-    base = mix(base, base * 1.4 + 0.02, scuff * 0.3 + rim * 0.4);
-    float dusty = max(low * smoothstep(0.3, 0.7, wide4.b * 0.6 + near4.b * 0.4), up * smoothstep(0.5, 0.75, wide4.b) * 0.14);
-    base = mix(base, vec3(0.26, 0.18, 0.11), dusty * 0.4);
+    base = mix(base, base * 1.35, scuff * 0.16 + rim * 0.4);
+    float dusty = smoothstep(1.4, 0.3, vHeight + (wide4.b - 0.5) * 1.1);
+    base = mix(base, mix(base * 0.7, vec3(0.3, 0.205, 0.12), 0.6), dusty * 0.55);
     rough += (grain.b - 0.5) * 0.24 + scuff * 0.08;`,
   tank: /* glsl */ `
     // Milky plastic: what is in it shows through, and stands a little higher at the walls.
@@ -222,7 +225,7 @@ for (const finish of FINISHES) {
         #ifdef USE_CLEARCOAT
           material.clearcoat *= 1.0 - dull * 0.9;
         #endif
-        ${finish === 'enamel' ? deepShine : ''}`,
+        ${finish === 'enamel' || finish === 'moulded' ? deepShine : ''}`,
       )
       .replace(
         '#include <lights_fragment_maps>',

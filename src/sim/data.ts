@@ -95,7 +95,7 @@ export const VEHICLES = {
     short: 'Excavator',
     role: 'Armor breaker',
     cost: 550,
-    color: '#ffdf1f',
+    color: '#ffcf1c',
     speed: 5.2,
     traction: 0.8,
     min: 0,

@@ -1,5 +1,5 @@
 import type { Arena } from '../sim/data';
-import { barnRuts, gateSpan, GRATES } from './floor-paint';
+import { barnRuts, gateSpan, GRATES, yardSlabs } from './floor-paint';
 import { wheelLines } from './paint-kit';
 import type { PropKit } from './prop-kit';
 
@@ -136,9 +136,8 @@ function shoulders(k: PropKit, arena: Arena) {
             k.bank(
               // The steep side of a bank is its outer one: here that is the wall of the rut.
               side > 0 ? run : run.reverse(),
-              [0.2, 0.1],
-              (x, z) =>
-                (0.034 + 0.024 * Math.min(2, press)) * Math.max(0, swell(x, z)) ** 1.3 * 1.5,
+              [0.3, 0.12],
+              (x, z) => (0.09 + 0.04 * Math.min(2, press)) * Math.max(0, swell(x, z)) ** 1.3,
               { color: '#c79c68', made: 'stone' },
             );
           run = [];
@@ -209,17 +208,6 @@ export function litter(k: PropKit, arena: Arena, rich: boolean) {
         );
       }
   }
-  // Drifts in the corners that the wind cannot leave.
-  for (const [x, z, a, b] of [
-    [0.2, 0.2, 2.4, 1.6],
-    [w - 0.2, 0.2, 2.2, 1.8],
-    [0.2, d - 0.2, 2.6, 1.8],
-    [w - 0.2, d - 0.2, 2.8, 1.6],
-  ])
-    k.skirt(x, 0, z, 0.3, 0.3, (a + b) / 2, 0.24, {
-      color: barn ? STRAW : GRIT,
-      made: barn ? 'straw' : 'stone',
-    });
   for (const at of GRATES[kind]) grating(k, ...at);
   if (!rich) return;
   windrows(k, arena);
@@ -237,13 +225,12 @@ export function litter(k: PropKit, arena: Arena, rich: boolean) {
     return;
   }
   // Weeds stand in the joints of the slabs, where no wheel gets at them.
+  const slabs = yardSlabs(w, d);
   for (let i = 0; i < 90; i++) {
-    const slab = 5.333,
-      along = i % 2;
-    const [x, z] = along
-      ? [Math.round(k.random() * 11 + 0.5) * slab, 10 + k.random() * (d - 11)]
-      : [k.random() * w, 9 + slab * Math.round(k.random() * 6 + 0.5)];
-    if (x > w - 0.3 || z > d - 0.3 || Math.abs(z - d * 0.47) < 3.4 || !free(arena, x, z)) continue;
+    const [sx, sz, sw, sd] = slabs[Math.floor(k.random() * slabs.length)],
+      t = k.random(),
+      [x, z] = i % 2 ? [sx, sz + t * sd] : [sx + t * sw, sz];
+    if (x < 0.3 || z > d - 0.3 || Math.abs(z - d * 0.47) < 3.4 || !free(arena, x, z)) continue;
     weed(k, x + (k.random() - 0.5) * 0.12, z + (k.random() - 0.5) * 0.12, 0.6 + k.random() * 0.6);
   }
   for (let i = 0; i < 60; i++) {

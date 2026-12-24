@@ -105,8 +105,8 @@ export const SHADE = /* glsl */ `
           // and what is drawn there stays behind what happens in the light.
           float away = length(max(abs(w.xz) - uStage, 0.0));
           float round = smoothstep(0.6, 9.0, away) * 0.72 + smoothstep(9.0, 30.0, away) * 0.28;
-          drawn *= mix(0.3, 0.8, round);
-          shade *= mix(vec3(1.0), vec3(0.94, 0.98, 1.03), round);
+          drawn *= mix(0.3, 0.9, round);
+          shade *= mix(vec3(1.0), vec3(0.8, 0.86, 0.95), round);
           // Its edge is soft, so the corners of the floor are a little cooler than its middle.
           vec2 across = w.xz / uStage;
           shade *= mix(vec3(1.0), vec3(0.9, 0.93, 0.98), smoothstep(0.7, 1.5, length(across)) * (1.0 - round));
@@ -169,6 +169,8 @@ export const DEVELOP = /* glsl */ `
   uniform vec3 uHigh;
   uniform float uRim;
   uniform float uAir;
+  /** The colour of the air by day, and whether it is that at all. */
+  uniform vec4 uHaze;
   ${VIEW_AT}
   float soft(vec2 p) {
     vec3 v = viewAt(p);
@@ -198,15 +200,25 @@ export const DEVELOP = /* glsl */ `
         c = sum / weight;
       }
     }
-    if (uAir > 0.0 && uSharp.x > 0.0) {
+    if (uHaze.a > 0.5 && texture2D(uDepth, at).r < 0.99999) {
+      // From the ground, what lies beyond the fence steps back in planes: first the crowd, then
+      // the houses, then the trees behind them. What lies further has its haze painted on.
+      vec3 w = (uWorld * vec4(viewAt(at), 1.0)).xyz;
+      float away = length(max(abs(w.xz) - uSharp, 0.0));
+      float air = (smoothstep(0.4, 1.6, away) * 0.4 + smoothstep(5.0, 11.0, away) * 0.25 + smoothstep(16.0, 40.0, away) * 0.35)
+        * uAir * (1.0 - smoothstep(60.0, 95.0, away));
+      float tone = dot(c, vec3(0.3, 0.59, 0.11));
+      c = mix(c, mix(vec3(tone), c, 0.72), air);
+      c = mix(c, c * 0.62 + uHaze.rgb * 0.38, air);
+    } else if (uHaze.a < 0.5 && uAir > 0.0 && uSharp.x > 0.0) {
       // The arena is the stage. Around it everything is a little paler, cooler and flatter.
       vec3 w = (uWorld * vec4(viewAt(at), 1.0)).xyz;
       float away = length(max(abs(w.xz) - uSharp, 0.0));
       float air = (smoothstep(0.6, 5.0, away) * 0.55 + smoothstep(4.0, 24.0, away) * 0.45) * uAir;
       float tone = dot(c, vec3(0.3, 0.59, 0.11));
       // It steps back into the air, not into the dark: shadows fill with sky, lights come down.
-      c = mix(c, mix(vec3(tone), c, 0.86), air);
-      c = mix(c, c * vec3(0.68, 0.73, 0.74) + vec3(0.115, 0.15, 0.17), air);
+      c = mix(c, mix(vec3(tone), c, 0.62), air);
+      c = mix(c, c * vec3(0.66, 0.72, 0.78) + vec3(0.075, 0.1, 0.125), air);
     }
     vec3 glow = texture2D(uGlow, at).rgb * uBloom;
     c = 1.0 - (1.0 - c) * (1.0 - min(glow, 1.0));

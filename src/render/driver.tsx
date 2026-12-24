@@ -23,6 +23,10 @@ interface Character {
   brow: number;
   /** How far the upper lids hang down. */
   lid: number;
+  /** How far the bill stands open, from shut to a whoop. */
+  jaw: number;
+  /** How far the head leans to one side. */
+  tilt?: number;
   Hat: (props: { livery: string }) => React.ReactNode;
 }
 
@@ -150,36 +154,43 @@ function Beanie({ livery }: { livery: string }) {
 
 /** Eight ducks, each with its trade, its hat and its temper. */
 const CREW: Record<VehicleKind, Character> = {
-  harvester: { scarf: '#d8402f', brow: -0.12, lid: 0.1, Hat: StrawHat },
+  harvester: { scarf: '#d8402f', brow: -0.2, lid: 0, jaw: 0.75, tilt: 0.1, Hat: StrawHat },
   sprayer: {
     scarf: '#2f8f5b',
-    brow: -0.3,
+    brow: -0.42,
     lid: 0,
+    jaw: 0.3,
     Hat: ({ livery }) => <Cap color={livery} peak={CREAM} />,
   },
   baler: {
     scarf: '#f2c14a',
-    brow: 0.1,
-    lid: 0.3,
+    brow: 0.12,
+    lid: 0.42,
+    jaw: 0.45,
+    tilt: -0.12,
     Hat: ({ livery }) => <Cap color="#d8402f" peak={livery} back />,
   },
-  blower: { scarf: '#fff1cb', brow: 0.34, lid: 0.12, Hat: Aviator },
+  blower: { scarf: '#fff1cb', brow: -0.3, lid: 0, jaw: 1, Hat: Aviator },
   excavator: {
     scarf: '#2b7fb8',
-    brow: 0.2,
+    brow: 0.3,
     lid: 0.2,
+    jaw: 0.6,
     Hat: ({ livery }) => <HardHat shell={CREAM} livery={livery} />,
   },
   crane: {
     scarf: '#d8402f',
-    brow: -0.2,
-    lid: 0.05,
+    brow: -0.5,
+    lid: 0,
+    jaw: 0.2,
+    tilt: 0.14,
     Hat: ({ livery }) => <HardHat shell="#4b9fd6" livery={livery} />,
   },
   bulldozer: {
     scarf: '#d8402f',
-    brow: 0.5,
-    lid: 0.3,
+    brow: 0.62,
+    lid: 0.34,
+    jaw: 0.12,
     Hat: ({ livery }) => (
       <>
         <HardHat shell={livery} livery={CREAM} />
@@ -187,7 +198,7 @@ const CREW: Record<VehicleKind, Character> = {
       </>
     ),
   },
-  mixer: { scarf: '#2b7fb8', brow: -0.05, lid: 0.35, Hat: Beanie },
+  mixer: { scarf: '#2b7fb8', brow: 0, lid: 0.5, jaw: 0.55, tilt: -0.14, Hat: Beanie },
 };
 
 /**
@@ -204,7 +215,7 @@ export function Driver({
   vehicle?: SimVehicle;
 }) {
   const head = useRef<Group>(null);
-  const { scarf, brow, lid, Hat } = CREW[kind];
+  const { scarf, brow, lid, jaw, tilt = 0, Hat } = CREW[kind];
   useFrame(({ clock, camera, frameloop }) => {
     if (!head.current) return;
     if (!vehicle) {
@@ -213,12 +224,12 @@ export function Driver({
         wander = frameloop === 'demand' ? 0 : Math.sin(clock.elapsedTime * 0.9) * 0.05;
       const turn = MathUtils.clamp(Math.atan2(eye.x, eye.z), -1.35, 1.35) * 0.9;
       const lift = Math.atan2(eye.y - 0.5, Math.hypot(eye.x, eye.z));
-      head.current.rotation.set(-lift * 0.6, turn + wander, 0.07 * Math.sign(turn), 'YXZ');
+      head.current.rotation.set(-lift * 0.6, turn + wander, 0.07 * Math.sign(turn) + tilt, 'YXZ');
       return;
     }
     const idle = frameloop === 'demand' ? 0 : clock.elapsedTime + vehicle.id * 1.7;
     const { steer } = vehicle;
-    head.current.rotation.set(Math.sin(idle * 1.3) * 0.03, steer * 0.8, steer * -0.12);
+    head.current.rotation.set(Math.sin(idle * 1.3) * 0.03, steer * 0.8, steer * -0.12 + tilt);
   });
   return (
     <group>
@@ -268,11 +279,28 @@ export function Driver({
           glow={0.12}
         />
         <Ball
-          at={[0, 0.032, 0.166]}
-          size={[0.062, 0.018, 0.07]}
-          turn={[0.5, 0, 0]}
+          at={[0, 0.036 - jaw * 0.024, 0.166 - jaw * 0.008]}
+          size={[0.066, 0.017, 0.07]}
+          turn={[0.5 + jaw * 0.42, 0, 0]}
           color="#e25c10"
         />
+        {jaw > 0.25 && (
+          <>
+            <Ball
+              at={[0, 0.05 - jaw * 0.012, 0.152]}
+              size={[0.062, 0.012 + jaw * 0.022, 0.062]}
+              turn={[0.45 + jaw * 0.2, 0, 0]}
+              color="#6b1420"
+            />
+            <Ball
+              at={[0, 0.038 - jaw * 0.02, 0.184]}
+              size={[0.036, 0.012, 0.042]}
+              turn={[0.5 + jaw * 0.42, 0, 0]}
+              color="#ff7d86"
+              glow={0.2}
+            />
+          </>
+        )}
         {sides.map((side) => (
           <group key={side}>
             <Ball
@@ -302,7 +330,7 @@ export function Driver({
               )}
               <Ball
                 at={[side * 0.002, 0.08, 0.014]}
-                size={[0.044, 0.0105, 0.014]}
+                size={[0.05, 0.0155, 0.017]}
                 turn={[0, 0, side * brow]}
                 color="#7a4a12"
               />

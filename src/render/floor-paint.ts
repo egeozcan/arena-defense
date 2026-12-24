@@ -10,10 +10,8 @@ export const PUDDLES: Record<Arena['kind'], Puddle[]> = {
     [25.2, 2.7, 0.95, 0.5],
   ],
   yard: [
-    [11.4, 15.2, 2, 0.95],
-    [54.2, 28.6, 1.6, 0.8],
-    [42.8, 44.2, 2.2, 0.95],
-    [24.4, 24.6, 1.5, 0.55],
+    [11.4, 15.2, 2.8, 1.3],
+    [47.6, 44, 3, 1.25],
   ],
 };
 
@@ -540,36 +538,6 @@ function chip(p: Painter, x: number, z: number, sx: number, sz: number, size: nu
   });
 }
 
-/** Where wheels have turned on paint: bundles of thin curved scrapes, all in one direction. */
-function scuffs(
-  p: Painter,
-  x: number,
-  z: number,
-  w: number,
-  d: number,
-  color: string,
-  count: number,
-) {
-  for (let i = 0; i < count; i++) {
-    const [cx, cz] = [x + p.between(-0.5, 0.5) * w, z + p.between(-0.5, 0.5) * d],
-      turn = 1.2 + p.between(-0.3, 0.3),
-      long = p.between(0.5, 1.7);
-    for (let n = 0; n < 4; n++) {
-      const off = (n - 1.5) * 0.07;
-      p.line(
-        [
-          [cx + off, cz],
-          [cx + off + Math.cos(turn) * long * 0.5, cz + Math.sin(turn) * long * 0.5],
-          [cx + off + Math.cos(turn + 0.25) * long, cz + Math.sin(turn + 0.25) * long],
-        ],
-        color,
-        p.between(0.015, 0.03),
-        p.between(0.25, 0.6),
-      );
-    }
-  }
-}
-
 /** Yellow and dark bars along a strip, leaning like tape. */
 function hazard(p: Painter, x: number, z: number, w: number, d: number, alpha = 0.85) {
   const { ctx } = p;
@@ -650,10 +618,26 @@ function roadPlate(p: Painter, x: number, z: number, w: number, d: number) {
     }
 }
 
-/** A slab poured last week: pale, clean, combed with a broom and still in its frame of sawn cuts. */
-/** What the yard was poured of, and the newer strip along the wall. */
-const CONCRETE = '#b8a88d',
-  STRIP = '#aca396';
+/** What the yard was poured of, and the newer strip along the wall: cool, so that sand looks warm. */
+const CONCRETE = '#98a0a4',
+  STRIP = '#8b949b';
+/**
+ * How the yard was poured: [x, z, width, depth] of every slab. No two rows were divided the same
+ * way, or the floor would be a sheet of squared paper.
+ */
+export function yardSlabs(w: number, d: number): [number, number, number, number][] {
+  const slabs: [number, number, number, number][] = [];
+  const row = (z: number, deep: number, cuts: number[]) => {
+    [0, ...cuts].forEach((from, i) => slabs.push([from * w, z, ((cuts[i] ?? 1) - from) * w, deep]));
+  };
+  const road = d * 0.47,
+    south = road + 2.9;
+  row(9, road - 2.9 - 9, [0.16, 0.29, 0.46, 0.58, 0.74, 0.86]);
+  row(south, 8.2, [0.11, 0.345, 0.66, 0.85]);
+  row(south + 8.2, 7.2, [0.2, 0.345, 0.655, 0.78, 0.9]);
+  row(south + 15.4, d - south - 15.4, [0.13, 0.345, 0.6, 0.72, 0.9]);
+  return slabs;
+}
 
 /** Something has dripped here: a dark heart, a paler skirt with an edge to it, and drops around. */
 function spill(p: Painter, x: number, z: number, r: number) {
@@ -681,26 +665,27 @@ function spill(p: Painter, x: number, z: number, r: number) {
   }
 }
 
-function newSlab(p: Painter, x: number, z: number, size: number) {
-  p.rect(x + 0.08, z + 0.08, size - 0.16, size - 0.16, '#cdbfa3');
-  for (let v = 0.2; v < size - 0.2; v += 0.13)
+/** A slab poured last week: pale, clean, combed with a broom and still in its frame of sawn cuts. */
+function newSlab(p: Painter, [x, z, w, d]: [number, number, number, number]) {
+  p.rect(x + 0.08, z + 0.08, w - 0.16, d - 0.16, '#b4bbbb');
+  for (let v = 0.2; v < d - 0.2; v += 0.13)
     p.line(
       [
         [x + 0.14, z + v],
-        [x + size * 0.5, z + v + p.between(-0.05, 0.05)],
-        [x + size - 0.14, z + v],
+        [x + w * 0.5, z + v + p.between(-0.05, 0.05)],
+        [x + w - 0.14, z + v],
       ],
-      p.pick(['#dfd2b6', '#b5a88e']),
+      p.pick(['#c6cccb', '#9ba4a6']),
       0.035,
       0.42,
     );
   for (let i = 0; i < 5; i++)
     p.stain(
-      x + p.rng.next() * size,
-      z + p.rng.next() * size,
+      x + p.rng.next() * w,
+      z + p.rng.next() * d,
       p.between(0.5, 1.6),
       p.between(0.3, 1),
-      p.pick(['160,148,128', '236,226,200']),
+      p.pick(['128,136,140', '214,220,216']),
       0.26,
     );
 }
@@ -778,38 +763,98 @@ function swells(p: Painter, x: number, z: number, w: number, d: number) {
   }
 }
 
+/** Where the two large paintings of the yard are: middle and radius, corner and size. */
+const BADGE: [number, number, number] = [13.6, 35.8, 5.6],
+  CLEAR: [number, number, number, number] = [44.6, 30.4, 9.4, 7.8];
+
+/** The badge of the works, as wide as a machine is long: a duck in a hard hat, in a ring. */
+function badge(p: Painter, x: number, z: number, r: number) {
+  const { ctx } = p,
+    white = '#eceadb';
+  const round = (u: number, v: number, a: number, b: number, color: string, turn = 0) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(u * r, v * r, a * r, b * r, turn, 0, 7);
+    ctx.fill();
+  };
+  ctx.save();
+  ctx.translate(x, z);
+  // It is read from the corner that everyone looks from.
+  ctx.rotate(-Math.PI / 4);
+  ctx.globalAlpha = 0.95;
+  round(0, 0, 1, 1, '#e3a837');
+  round(0, 0, 0.9, 0.9, white);
+  round(0, 0, 0.84, 0.84, '#2f7f88');
+  // Head, cheek, beak and eye.
+  round(-0.06, 0.16, 0.46, 0.44, white);
+  round(0.42, 0.26, 0.3, 0.115, '#e08a35', 0.12);
+  round(0.36, 0.36, 0.2, 0.08, '#c96a3a', 0.2);
+  round(0.1, 0.1, 0.075, 0.1, '#28404e');
+  // The hat, with its brim and its ridge.
+  ctx.fillStyle = '#e3a837';
+  ctx.beginPath();
+  ctx.ellipse(-0.08 * r, -0.12 * r, 0.47 * r, 0.44 * r, 0, Math.PI, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#e3a837';
+  ctx.lineWidth = 0.13 * r;
+  ctx.beginPath();
+  ctx.moveTo(-0.58 * r, -0.11 * r);
+  ctx.lineTo(0.6 * r, -0.11 * r);
+  ctx.stroke();
+  ctx.strokeStyle = '#2f7f88';
+  ctx.lineWidth = 0.035 * r;
+  ctx.beginPath();
+  ctx.moveTo(-0.5 * r, -0.185 * r);
+  ctx.lineTo(0.36 * r, -0.185 * r);
+  ctx.moveTo(-0.17 * r, -0.2 * r);
+  ctx.quadraticCurveTo(-0.17 * r, -0.44 * r, -0.12 * r, -0.54 * r);
+  ctx.moveTo(0.03 * r, -0.2 * r);
+  ctx.quadraticCurveTo(0.03 * r, -0.44 * r, -0.02 * r, -0.54 * r);
+  ctx.stroke();
+  ctx.restore();
+  ctx.lineCap = 'round';
+  // Half a day's traffic crosses it on the same line.
+  for (let i = 0; i < 90; i++) {
+    const along = p.between(-1.1, 1.1) * r,
+      off = (i % 2 ? 0.8 : -0.8) + (p.rng.next() + p.rng.next() - 1) * 0.5;
+    p.blob(
+      x + along,
+      z + off + along * 0.22,
+      p.between(0.08, 0.5),
+      p.between(0.04, 0.16),
+      0.5,
+      8,
+      3,
+    );
+    ctx.fillStyle = CONCRETE;
+    ctx.fill();
+  }
+}
+
 function yardFloor(arena: Arena, scale: number, marks: number) {
   const { width: w, depth: d } = arena;
   const p = new Painter(w, d, scale, 907);
   const { ctx } = p;
   const relief = (p.relief = new Relief(w, d, marks, 911));
-  const slab = 5.333;
+  const slabs = yardSlabs(w, d);
   p.fill(CONCRETE);
-  // The yard was poured in fields, as the money came in: each has a mix of its own. They are close
-  // kin, or the floor would be a chessboard that nobody plays on.
-  const mixes = [
-    ['#bcab90', '#b6a58b', '#c1b096'],
-    ['#b2a490', '#ac9e8a', '#b8aa95'],
-    ['#c4b192', '#bfac8d', '#cab798'],
-    ['#aa9d8b', '#b0a290', '#a59886'],
-  ];
-  const field = (i: number, k: number) =>
-    [0, 0, 1, 1, 1, 2, 2, 0, 0, 3, 3, 0][(i + (k > 3 ? 7 : k > 1 ? 4 : 0)) % 12];
-  for (let i = 0; i * slab < w; i++)
-    for (let k = 0; 9 + k * slab < d; k++)
-      p.rect(i * slab, 9 + k * slab, slab, slab, p.pick(mixes[field(i, k)]));
-  // Every slab has settled at a height of its own.
-  for (let x = 0; x < w; x += slab)
-    for (let z = 9; z < d; z += slab)
-      relief.rect(x, z, slab, slab, `rgb(${Math.round(relief.between(112, 146))},0,0)`);
+  // The yard was poured as the money came in, and each slab has a mix of its own.
+  const mixes = ['#98a0a4', '#8f979c', '#a3a9a9', '#8a9298', '#9da3a2', '#939c9f'];
+  slabs.forEach(([x, z, a, b], i) => {
+    p.rect(x, z, a, b, mixes[(i * 5 + 2) % mixes.length]);
+    // Each has settled at a height of its own.
+    relief.rect(x, z, a, b, `rgb(${Math.round(relief.between(108, 150))},0,0)`);
+  });
   for (let i = 0; i < 30; i++)
     p.stain(
       p.rng.next() * w,
       p.rng.next() * d,
       p.between(4, 9),
       p.between(2, 5),
-      p.pick(['96,84,84', '226,206,168']),
-      0.12,
+      p.pick(['72,80,96', '206,204,190']),
+      0.14,
       p.between(0, 3),
     );
   // Where everybody drives it is swept bare by the wheels, and it darkens towards the edges.
@@ -830,16 +875,14 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
     ctx.fillRect(Math.min(x, x + a), Math.min(z, z + b), Math.abs(a), Math.abs(b));
   }
   // Dirt settles along the joints, and rain leaves its tide marks on whatever lies lowest.
-  for (let x = 0; x < w; x += slab)
-    for (let z = 9; z < d; z += slab)
-      for (let i = 0; i < 3; i++) {
-        const along = p.rng.next() * slab,
-          long = p.between(0.8, 2.4),
-          wide = p.between(0.14, 0.42);
-        if (i % 2) p.stain(x + along, z, long, wide, '64,58,58', 0.34);
-        else p.stain(x, z + along, wide, long, '64,58,58', 0.34);
-      }
-  p.speckle(['#6e6458', '#e6dcc4', '#8f8474'], 5600, 0.03, 0.09, 0.3);
+  for (const [x, z, a, b] of slabs)
+    for (let i = 0; i < 7; i++) {
+      const long = p.between(0.8, 2.6),
+        wide = p.between(0.14, 0.42);
+      if (i % 2) p.stain(x + p.rng.next() * a, z, long, wide, '58,60,68', 0.34);
+      else p.stain(x, z + p.rng.next() * b, wide, long, '58,60,68', 0.34);
+    }
+  p.speckle(['#666d73', '#c9cdc8', '#7f878b'], 4200, 0.03, 0.09, 0.3);
 
   // The loading strip along the wall: smooth new concrete, marked in bays.
   p.rect(0, 0, w, 9, STRIP);
@@ -849,45 +892,43 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
       p.rng.next() * 9,
       p.between(2, 5),
       p.between(1, 2.4),
-      p.pick(['140,126,106', '232,222,200']),
+      p.pick(['108,116,124', '196,202,200']),
       0.24,
     );
   // Joints: a dark groove with one lit lip.
   const joint = (points: [number, number][]) => {
     p.line(
-      points.map(([x, z]): [number, number] => [x + 0.06, z + 0.06]),
-      '#efe2c6',
-      0.07,
+      points.map(([x, z]): [number, number] => [x + 0.08, z + 0.08]),
+      '#c9cfcd',
+      0.1,
       0.6,
     );
-    p.line(points, '#4f4a52', 0.12, 0.85);
+    p.line(points, '#5a616b', 0.12, 0.8);
     relief.line(points, '#a40000', 0.34, 0.5);
     relief.line(points, '#200000', 0.13);
   };
-  for (let x = slab; x < w - 1; x += slab)
+  for (const [x, z, , b] of slabs)
+    if (x)
+      joint([
+        [x, z],
+        [x, z + b],
+      ]);
+  for (const z of new Set(slabs.map((s) => s[1])))
+    if (z > 9 && z < d - 1)
+      joint([
+        [0, z],
+        [w, z],
+      ]);
+  for (const x of [8, 16, 24, 32, 40, 48, 56])
     joint([
       [x, 0],
-      [x, d],
+      [x, 9],
     ]);
-  for (let z = 9 + slab; z < d - 1; z += slab)
-    joint([
-      [0, z],
-      [w, z],
-    ]);
-  // What has been mended since: new slabs, tar, and steel over an open trench.
-  for (const [i, k] of [
-    [1, 5],
-    [7, 1],
-    [9, 6],
-    [3, 0],
-  ])
-    newSlab(p, i * slab, 9 + k * slab, slab);
+  // What has been mended since: two new slabs, and tar over an old trench.
+  for (const i of [3, 17]) newSlab(p, slabs[i]);
   for (const [x, z, rx, rz] of [
-    [18.4, 33.4, 1.5, 0.9],
-    [40.4, 39.4, 1.9, 1.1],
-    [55.6, 33.6, 1.2, 1.6],
-    [28.4, 17.4, 1.6, 0.8],
-    [12.6, 11.6, 1.1, 0.8],
+    [40.4, 44.4, 2.6, 1.5],
+    [28.4, 15.4, 2.3, 1.2],
   ])
     tarPatch(p, x, z, rx, rz);
   const white = '#eceadb';
@@ -895,8 +936,8 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
   for (let i = 0; i < 6; i++) {
     const x = w / 2 - 24 + i * 8 + 4;
     if (Math.abs(x - 33) < 4.4 || x < 8 || x > w - 8) continue;
-    p.rect(x - 3.4, 2.4, 6.8, 5.4, i % 2 ? '#4a8f92' : '#cf8557', 0.8);
-    scuffs(p, x, 5.1, 6.4, 5, STRIP, 9);
+    const tone = i % 2 ? '#2f7f88' : '#c96a3a';
+    p.rect(x - 3.4, 2.4, 6.8, 5.4, tone, 0.94);
     p.line(
       [
         [x - 3.4, 7.8],
@@ -905,45 +946,36 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
         [x + 3.4, 7.8],
       ],
       white,
-      0.22,
+      0.3,
       0.95,
     );
-    p.text(String(++bay), x, 5.3, 3.1, white, 0.95);
+    p.text(String(++bay), x, 5, 4, white, 0.96);
+    // Paint goes where wheels go: in two bands that lead in from the open side, in flakes.
+    for (const side of [-1.25, 1.25])
+      for (let n = 0; n < 70; n++) {
+        const into = p.rng.next() ** 2.2;
+        p.blob(
+          x + side + (p.rng.next() + p.rng.next() - 1) * 0.5,
+          7.9 - into * 4.6,
+          p.between(0.05, 0.2) * (1.5 - into),
+          p.between(0.1, 0.42) * (1.5 - into),
+          0.5,
+          8,
+          3,
+        );
+        ctx.fillStyle = STRIP;
+        ctx.fill();
+      }
   }
-  p.wear(0, 1.5, w, 7, STRIP, 110, 0.4);
-  // Paint lets go first along the joints, in flakes with a clean edge.
-  for (let x = slab; x < w - 1; x += slab) {
-    p.line(
-      [
-        [x, 2.2],
-        [x, 8],
-      ],
-      '#4f4a52',
-      0.1,
-      0.75,
-    );
-    for (let i = 0; i < 16; i++) {
-      p.blob(
-        x + p.between(-0.3, 0.3),
-        p.between(2.3, 7.9),
-        p.between(0.08, 0.42),
-        p.between(0.08, 0.3),
-        0.5,
-        9,
-        3,
-      );
-      ctx.fillStyle = STRIP;
-      ctx.fill();
-    }
-  }
+  p.wear(0, 1.5, w, 7, STRIP, 60, 0.3);
   hazard(p, 0, 8.72, w, 0.5, 0.95);
 
   // The tarmac road between the gates, mended more than once.
   const [from, to] = gateSpan(d);
   const road = d * 0.47,
     half = 2.9;
-  p.rect(0, road - half - 0.16, w, half * 2 + 0.32, '#4a4a4c', 0.7);
-  p.rect(0, road - half, w, half * 2, '#535967');
+  p.rect(0, road - half - 0.16, w, half * 2 + 0.32, '#3c4048', 0.7);
+  p.rect(0, road - half, w, half * 2, '#4b515e');
   // Tarmac lies a little higher than the slabs, on a kerb of its own making.
   relief.rect(0, road - half - 0.1, w, half * 2 + 0.2, '#a000ff');
   for (let i = 0; i < 60; i++)
@@ -972,7 +1004,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
     [45, road - 1.7, 3.4, 3],
     [52.8, road + 0.6, 4.6, 1.7],
   ]) {
-    p.rect(x, z, a, b, '#474f60');
+    p.rect(x, z, a, b, '#414857');
     relief.rect(x - 0.05, z - 0.05, a + 0.1, b + 0.1, '#8600ff');
     relief.rect(x, z, a, b, '#ae00ff');
     ctx.strokeStyle = '#343b43';
@@ -1001,7 +1033,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
     0.75,
     [2.6, 2],
   );
-  p.wear(0, road - half, w, half * 2, '#6d7382', 700, 0.4);
+  p.wear(0, road - half, w, half * 2, '#626876', 700, 0.4);
   // Sand has blown in along both kerbs and lies in tongues over the line.
   for (let i = 0; i < 120; i++) {
     const s = i % 2 ? 1 : -1,
@@ -1116,86 +1148,57 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
   });
   ctx.restore();
 
-  // A turning circle left of the gravel, a cargo square on the right.
-  ctx.strokeStyle = '#f0a92c';
+  badge(p, ...BADGE);
+  // A square on the right that has to stay clear.
+  const [kx, kz, kw, kd] = CLEAR;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(kx, kz, kw, kd);
+  ctx.clip();
+  for (let u = -kd; u < kw; u += 1.7)
+    p.line(
+      [
+        [kx + u, kz + kd],
+        [kx + u + kd, kz],
+      ],
+      '#e3a837',
+      0.42,
+      0.85,
+    );
+  ctx.restore();
+  ctx.strokeStyle = '#e3a837';
   ctx.globalAlpha = 0.95;
-  ctx.lineWidth = 0.5;
-  ctx.setLineDash([1.7, 0.8]);
-  ctx.lineCap = 'butt';
-  ctx.beginPath();
-  ctx.arc(15.2, 35.6, 4.6, 0, 7);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.globalAlpha = 0.9;
-  ctx.lineWidth = 0.18;
-  ctx.strokeStyle = white;
-  ctx.beginPath();
-  ctx.arc(15.2, 35.6, 3.9, 0, 7);
-  ctx.stroke();
+  ctx.lineWidth = 0.46;
+  ctx.strokeRect(kx, kz, kw, kd);
   ctx.globalAlpha = 1;
-  ctx.lineCap = 'round';
-  ctx.fillStyle = '#15818f';
-  ctx.globalAlpha = 0.85;
-  ctx.beginPath();
-  ctx.arc(15.2, 35.6, 3.8, 0, 7);
-  ctx.fill();
-  ctx.globalAlpha = 1;
-  p.text('P', 15.2, 35.8, 4.6, white, 0.92);
-  scuffs(p, 15.2, 35.6, 7, 7, CONCRETE, 8);
-  hazard(p, 44.8, 31.2, 8.6, 0.46, 0.92);
-  hazard(p, 44.8, 37.4, 8.6, 0.46, 0.92);
-  p.line(
-    [
-      [44.8, 31.6],
-      [53.4, 37.4],
-    ],
-    white,
-    0.2,
-    0.8,
-  );
-  p.line(
-    [
-      [53.4, 31.6],
-      [44.8, 37.4],
-    ],
-    white,
-    0.2,
-    0.8,
-  );
   // Stop lines and arrows where the balloons come in.
   for (const side of [0, 1]) {
     const x = side ? w - 7.6 : 7.2;
     hazard(p, x, from + 0.4, 0.42, road - half - from - 0.8, 0.92);
     hazard(p, x, road + half + 0.4, 0.42, to - road - half - 0.8, 0.92);
   }
-  p.wear(7, 30, 50, 14, CONCRETE, 300, 0.4);
+  p.wear(kx - 0.4, kz - 0.4, kw + 0.8, kd + 0.8, CONCRETE, 190, 0.5);
   p.wear(6, from, 3, to - from, CONCRETE, 60, 0.4);
   p.wear(w - 9, from, 3, to - from, CONCRETE, 60, 0.4);
 
-  // Slabs crack in the open; under the heap of sand nobody would see it.
-  for (let i = 0; i < 26; i++) {
-    let [x, z] = [0, 0];
-    do
-      [x, z] = [
-        slab * (1 + Math.floor(p.rng.next() * 11)),
-        9 + slab * (1 + Math.floor(p.rng.next() * 6)),
-      ];
-    while (
-      (x > gx - 4 && x < gx + gw + 4 && z > gz - 4) ||
-      Math.abs(z - road) < half + 1.2 ||
-      z > d - 1
-    );
-    const [sx, sz] = [p.pick([-1, 1]), p.pick([-1, 1])];
-    if (i < 17) chip(p, x, z, sx, sz, p.between(0.35, 0.95));
-    if (i % 3 === 0) crack(p, x, z, Math.atan2(sz, sx) + p.between(-0.3, 0.3), p.between(1.7, 3));
-  }
+  // Slabs give way at their corners, but not in the road, and under the sand nobody would see it.
+  const buried = (x: number, z: number, room: number) =>
+    Math.abs(z - road) < half + room || (x > gx - room && x < gx + gw + room && z > gz - room);
+  slabs.forEach(([x, z, a, b], i) => {
+    for (const [cx, cz, sx, sz] of [
+      [x, z, 1, 1],
+      [x + a, z + b, -1, -1],
+    ]) {
+      if (cx < 1 || cx > w - 1 || cz > d - 1 || cz < 10 || buried(cx, cz, 1.2)) continue;
+      chip(p, cx, cz, sx, sz, p.between(0.5, 1.5));
+      if (i % 2) crack(p, cx, cz, Math.atan2(sz, sx) + p.between(-0.3, 0.3), p.between(2.4, 4.4));
+    }
+  });
   roadPlate(p, 34.6, road - 1.9, 1.9, 3.8);
   roadPlate(p, 36.62, road - 1.75, 1.9, 3.8);
-  roadPlate(p, 10.2, 21.9 - half - 4.4, 2.6, 1.8);
   // Whoever digs here next has sprayed on the ground what lies under it.
   for (const [x, z, turn, color] of [
     [41, 27.4, 0.1, '#ff5a3c'],
-    [6.4, 29.6, 1.4, '#38b6e8'],
     [49.6, 16.6, 0.7, '#ff5a3c'],
   ] as const) {
     const [c, s] = [Math.cos(turn), Math.sin(turn)],
@@ -1206,14 +1209,17 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
     p.line([at(-0.7, 0.35), at(-0.1, -0.35)], color, 0.12, 0.75);
   }
   // Weeds stand in the joints, thickest along the edges where nobody drives.
-  for (let i = 0; i < 130; i++) {
-    const rim = i < 74,
-      side = p.rng.next();
-    let x = p.rng.next() * w,
-      z = 9 + Math.round((p.rng.next() * (d - 9)) / slab) * slab;
-    if (rim) [x, z] = side < 0.55 ? [x, d - p.between(0.1, 0.7)] : [side < 0.78 ? 0.4 : w - 0.4, z];
-    else if (i % 2) [x, z] = [Math.round(x / slab) * slab, 9 + p.rng.next() * (d - 9)];
-    if (Math.abs(z - road) < half + 0.6 || (x > gx - 1 && x < gx + gw + 1 && z > gz - 1)) continue;
+  for (let i = 0; i < 120; i++) {
+    const rim = i < 80,
+      side = p.rng.next(),
+      [sx, sz, sw, sd] = p.pick(slabs);
+    let [x, z] = i % 2 ? [sx, sz + side * sd] : [sx + side * sw, sz];
+    if (rim)
+      [x, z] =
+        side < 0.55
+          ? [p.rng.next() * w, d - p.between(0.1, 0.7)]
+          : [side < 0.78 ? 0.4 : w - 0.4, 9 + p.rng.next() * (d - 9)];
+    if (x < 0.2 || buried(x, z, 0.8)) continue;
     weeds(p, x, z, p.between(0.22, rim ? 0.62 : 0.44));
   }
   // On something as hard as this, wheels leave their rubber and hardly a dent.
@@ -1225,12 +1231,9 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
   p.tracks([56, 44, 50, 34, 44, 30, 44, 24], rubber, 0.2, { gauge: 1.8, press });
   p.tracks([8, 44, 24, 44, 14, 28, 8, 28], rubber, 0.14, { gauge: 1.4, tread: false, press });
   for (const [x, z, r] of [
-    [22, 13.6, 1.5],
-    [50.6, 12.2, 1.1],
-    [8.6, 32.6, 0.9],
-    [47.4, 28.2, 1.3],
-    [21.5, 42.6, 1],
-    [29, 4.6, 0.8],
+    [22, 13.6, 1.7],
+    [47.4, 27.6, 1.3],
+    [29, 4.6, 0.9],
   ]) {
     spill(p, x, z, r);
   }
@@ -1238,8 +1241,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
   for (const at of GRATES.yard) grate(p, at, '#3e4549');
   for (const [x, z] of [
     [31.6, 12.6],
-    [18.8, 29.4],
-    [50.2, 41.8],
+    [50.2, 43.4],
   ]) {
     p.stain(x, z, 0.95, 0.95, '30,34,38', 0.5);
     ctx.fillStyle = '#6b7276';
@@ -1281,6 +1283,12 @@ function matterMap(arena: Arena) {
       if (o.kind === 'hay' && !o.loose)
         p.stain(o.x, o.z, o.w / 2 + 1.7, o.d / 2 + 1.6, '0,190,0', 0.9);
   } else {
+    // Whatever is painted on keeps its edges, wherever the bare floor is calmed.
+    p.rect(0, 2, w, 7, '#0000ff');
+    p.blob(BADGE[0], BADGE[1], BADGE[2] + 0.2, BADGE[2] + 0.2, 0, 40, 2);
+    p.ctx.fillStyle = '#0000ff';
+    p.ctx.fill();
+    p.rect(CLEAR[0] - 0.4, CLEAR[1] - 0.4, CLEAR[2] + 0.8, CLEAR[3] + 0.8, '#0000ff');
     p.rect(0, d * 0.47 - 2.9, w, 5.8, '#1c0000');
     p.foot(w * 0.5, d * 0.79 + 0.6, w * 0.24, d * 0.42, 1.5, 1, '255,0,0');
     // Grit gathers along the kerbs.

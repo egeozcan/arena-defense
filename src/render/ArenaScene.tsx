@@ -509,7 +509,7 @@ function Scene(props: Props) {
     return [at.x + a.width / 2, at.z + a.depth / 2];
   };
   const look = useMemo<Look>(
-    () => (overview ? { ...OVERVIEW, sharp: [a.width / 2, a.depth / 2] } : DRIVING),
+    () => ({ ...(overview ? OVERVIEW : DRIVING), sharp: [a.width / 2, a.depth / 2] }),
     [overview, a.width, a.depth],
   );
   return (

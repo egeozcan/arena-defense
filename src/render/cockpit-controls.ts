@@ -105,11 +105,11 @@ const BACK = [
   [0.12, 0.036, 0.0285],
 ];
 
-/** Swells from a narrow root to its full width and ends in a round tip. */
+/** Swells from a narrow root to its full width and runs out to a blunt point. */
 const paddle = (wide: number, root: number) => (t: number) =>
   wide *
   (root + (1 - root) * Math.min(1, t / 0.55) ** 0.8) *
-  Math.sqrt(Math.max(0.0004, 1 - Math.max(0, (t - 0.76) / 0.24) ** 2));
+  Math.max(0.02, 1 - Math.max(0, (t - 0.62) / 0.38) ** 2.1) ** 0.72;
 
 /**
  * The wing of a duck in a cartoon, which is a hand when it has to be: three broad feathers go over
@@ -166,10 +166,11 @@ function wing(kit: CockpitKit, spot: Spot, { grip, thumb, bend = 0 }: Hand) {
         curl(x, 214, 0.011),
       ],
       [1, 0, 0],
-      paddle(0.0238, 0.72),
-      0.0098,
+      paddle(0.0238, 0.74),
+      0.0072,
       i ? SHINGLES[0] : '#ffdb57',
       PLUMAGE,
+      i ? [0.5, 0.66] : [0.58],
     );
   }
   // The covers, those next to the fingers first. Each row lies on the roots of the one before it.
@@ -203,10 +204,11 @@ function wing(kit: CockpitKit, spot: Spot, { grip, thumb, bend = 0 }: Hand) {
       along(0.118, 0.009, 0.011),
     ],
     [thumb * -0.5, 0.86, 0],
-    paddle(0.0215, 0.74),
-    0.0098,
+    paddle(0.0235, 0.66),
+    0.0066,
     '#ffdb57',
     PLUMAGE,
+    [0.66],
   );
 }
 

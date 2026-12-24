@@ -270,6 +270,17 @@ export class Relief extends Painter {
 
   /** A wheel presses the ground down and pushes some of it up at both sides. */
   rut(line: [number, number][], width: number, weight: number, tread: boolean) {
+    // It runs out at both ends: nothing that rolls sets down and lifts off at once.
+    const fade = Math.min(7, line.length >> 2);
+    this.groove(line.slice(fade, line.length - fade), width, weight, tread);
+    for (let i = 0; i < fade; i++) {
+      const thin = weight * ((i + 0.5) / fade),
+        end = line.length - 1 - i;
+      this.groove(line.slice(i, i + 2), width, thin, tread);
+      this.groove(line.slice(end - 1, end + 1), width, thin, tread);
+    }
+  }
+  private groove(line: [number, number][], width: number, weight: number, tread: boolean) {
     this.ctx.lineCap = 'butt';
     this.add(() => {
       for (const [grow, alpha] of [

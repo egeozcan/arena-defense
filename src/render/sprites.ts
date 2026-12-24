@@ -247,17 +247,18 @@ const fragmentShader = /* glsl */ `
       float seed = floor(param), old = fract(param);
       float top = 0.0, all = 0.0;
       vec3 n = vec3(0.0);
-      for (int i = 0; i < 8; i++) {
+      for (int i = 0; i < 12; i++) {
         float f = float(i);
         float luck = fract(sin(seed * 17.31 + f * 43.71) * 43758.5);
         float turn = f * 2.399 + seed;
-        vec2 at = vec2(cos(turn), sin(turn) * 0.82) * step(0.5, f) * (0.32 + 0.17 * luck) * (0.8 + 0.3 * old);
-        float wide = i == 0 ? 0.5 : 0.24 + 0.19 * luck;
+        vec2 at = vec2(cos(turn), sin(turn) * 0.82) * step(0.5, f) * (0.3 + 0.022 * f + 0.1 * luck) * (0.8 + 0.3 * old);
+        float wide = i == 0 ? 0.46 : 0.31 - 0.012 * f + 0.09 * luck;
         vec2 q = (vP - at) / wide;
         float h = 1.0 - dot(q, q);
         if (h <= 0.0) continue;
         h = sqrt(h);
-        float weight = exp(h * wide * 16.0);
+        // Each keeps a roundness of its own, with a crease where it meets the next.
+        float weight = exp(h * wide * 34.0);
         top = max(top, h * wide);
         n += vec3(q, h) * weight;
         all += weight;
@@ -270,8 +271,9 @@ const fragmentShader = /* glsl */ `
       float sun = dot(n, normalize(vec3(-0.42, 0.72, 0.5)));
       vec3 deep = pow(vColor.rgb, vec3(1.5)) * vec3(0.56, 0.44, 0.64);
       vec3 pale = mix(vColor.rgb, vec3(0.98, 0.95, 0.88), 0.4);
-      color = mix(deep, vColor.rgb, smoothstep(0.02, 0.2, sun));
-      color = mix(color, pale, smoothstep(0.58, 0.76, sun));
+      // Three tones with a clean step between them, the darkest under every billow.
+      color = mix(deep, vColor.rgb, smoothstep(0.16, 0.26, sun));
+      color = mix(color, pale, smoothstep(0.74, 0.82, sun));
       // Its edge is drawn a shade darker, so that it stands out from pale ground.
       color = mix(color, deep * 0.9, 0.6 * smoothstep(0.075, 0.0, top - eaten));
       // The last of it lets the light through.
@@ -280,7 +282,7 @@ const fragmentShader = /* glsl */ `
       if (shape == 21) {
         // It cools from the rim inward and from curl to curl: white, yellow, orange, a last deep
         // red round the edge of each billow, and then only the powder is left.
-        float heat = 1.52 - old * 2.9 + 0.86 * (n.z - 0.66) + 0.16 * (curl - 0.5) + 0.12 * sun;
+        float heat = 1.5 - old * 2.9 + 0.9 * (n.z - 0.7) + 0.12 * (curl - 0.5) + 0.42 * (sun - 0.3) - 0.5 * dot(vP, vP);
         color = mix(color, vec3(0.8, 0.17, 0.1), smoothstep(0.02, 0.12, heat));
         color = mix(color, vec3(1.0, 0.46, 0.08), smoothstep(0.24, 0.34, heat));
         color = mix(color, vec3(1.0, 0.8, 0.2), smoothstep(0.55, 0.66, heat));
@@ -295,14 +297,22 @@ const fragmentShader = /* glsl */ `
       float grain = cloudy(vP * 4.2 + seed * 3.0);
       float away = r + (grain - 0.5) * 0.09;
       float thick = smoothstep(reach - 0.13, reach - 0.19, away + (grain - 0.5) * 0.3);
-      a = smoothstep(reach + 0.012, reach - 0.012, away) * (0.62 + 0.3 * thick);
+      // How far in from the rim: paint swells up right behind it.
+      float body = reach - away;
+      a = smoothstep(-0.012, 0.012, body);
       // Drops lie around it, each round and whole.
       vec2 cell = floor(vP * 4.6 + seed), near = fract(vP * 4.6 + seed) - 0.5;
       vec2 drift = vec2(luck(cell + 1.7), luck(cell + 5.1)) - 0.5;
       float drop = 0.1 + 0.2 * luck(cell + 3.0);
       float spat = step(0.62, luck(cell)) * step(length(cell + 0.5 - seed), 4.0);
-      a = max(a, 0.85 * spat * smoothstep(drop, drop - 0.07, length(near - drift * 0.4)));
-      color *= 0.93 + 0.13 * thick;
+      a = max(a, spat * smoothstep(drop, drop - 0.07, length(near - drift * 0.4)));
+      // Wet paint: a dark foot all round, and light that runs along the rim that looks at the sun.
+      vec3 foot = color * color * vec3(0.8, 0.74, 0.8);
+      color = mix(foot, color * (0.94 + 0.14 * thick), smoothstep(0.0, 0.07, body));
+      float sunny = max(0.0, dot(way, normalize(vec2(-0.79, 0.61))) + 0.15);
+      float gleam = smoothstep(0.06, 0.085, body) * smoothstep(0.15, 0.11, body) * sunny;
+      gleam += smoothstep(0.74, 0.8, grain) * smoothstep(0.12, 0.2, body) * 0.6;
+      color = mix(color, vec3(1.0, 0.985, 0.94), min(0.8, gleam * 0.85));
     } else {
       // Four chevrons marching toward +y, fading out at both ends of the lane.
       float lane = vP.y * 0.5 + 0.5;

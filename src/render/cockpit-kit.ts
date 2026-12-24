@@ -799,10 +799,12 @@ export class CockpitKit {
     thick: number,
     hue: string,
     finish: Finish,
+    /** Where the wind has parted it, along its length: one side has a notch there. */
+    parted: number[] = [],
   ) {
     const curve = new CatmullRomCurve3(points.map((p) => new Vector3(...p))),
-      rings = 30,
-      round = 20,
+      rings = 44,
+      round = 24,
       flat = new Vector3(...side).normalize();
     const at = new Float32Array((rings + 1) * (round + 1) * 3),
       dusk = new Float32Array((rings + 1) * (round + 1)),
@@ -820,17 +822,31 @@ export class CockpitKit {
       for (let k = 0; k <= round; k++) {
         const a = (k / round) * Math.PI * 2,
           x = Math.cos(a),
-          y = Math.sin(a) + 0.2 * Math.exp(-((x * 5) ** 2)) * Math.sign(Math.sin(a)) * (1 - t);
+          // The quill stands out along the middle, less and less towards the tip.
+          y = Math.sin(a) + 0.42 * Math.exp(-((x * 7) ** 2)) * Math.sign(Math.sin(a)) * (1 - t);
         const n = i * (round + 1) + k;
+        const split = parted.reduce(
+            (deep, at, m) =>
+              x * (m % 2 ? -1 : 1) > 0 ? Math.max(deep, 1 - Math.abs(t - at) / 0.035) : deep,
+            0,
+          ),
+          reach = x * half * (1 - 0.24 * split * Math.abs(x));
         at.set(
           [
-            p.x + across.x * x * half + up.x * y * deep,
-            p.y + across.y * x * half + up.y * y * deep,
-            p.z + across.z * x * half + up.z * y * deep,
+            p.x + across.x * reach + up.x * y * deep,
+            p.y + across.y * reach + up.y * y * deep,
+            p.z + across.z * reach + up.z * y * deep,
           ],
           n * 3,
         );
-        dusk[n] = Math.min(1, Math.abs(x) ** 5 * 0.85 + Math.max(0, 0.4 - t) * 1.5);
+        // Deeper in colour at its root, along its edges and at the tip.
+        dusk[n] = Math.min(
+          1,
+          Math.abs(x) ** 3.6 * 1.05 +
+            Math.max(0, 0.4 - t) * 1.5 +
+            Math.max(0, t - 0.72) * 2.4 +
+            split * 0.5,
+        );
         if (i < rings && k < round) {
           const [c, d] = [n + round + 1, n + round + 2];
           index.push(n, c, n + 1, n + 1, c, d);

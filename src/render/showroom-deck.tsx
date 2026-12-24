@@ -105,8 +105,9 @@ const softBox = /* glsl */ `
 export function deckMaterial(map: Texture, deck: Deck) {
   const material = new MeshStandardMaterial({
     map,
-    // Paler than its paint: dark tyres and their shade have to stand out against it.
-    color: new Color(1.5, 1.42, 1.46),
+    // Oiled steel under warm lamps: cool enough that they do not turn it brown, and just pale
+    // enough that dark tyres and their shade stand out against it.
+    color: new Color(0.98, 1.1, 1.36),
     // The lamps behind the stand would glare on anything smoother; the mirror does the shining.
     roughness: 0.95,
     metalness: 0,
@@ -163,13 +164,13 @@ export function deckMaterial(map: Texture, deck: Deck) {
           float graze = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.0);
           // It covers what is under it, dark parts as well as bright ones: a mirror that only adds
           // light would show loose scraps of whatever happens to gleam.
-          float shine = (0.1 + 0.5 * graze) * (1.0 - 0.62 * away) * uMirrorOn * seen.a;
+          float shine = (0.26 + 0.6 * graze) * (1.0 - 0.86 * away) * uMirrorOn * seen.a;
           // Nor may it outshine the plate: in the shade of the vehicle a pale rim would hang there
           // like a smudge.
           // The vehicle's colour glows on the plate all around its foot.
           vec3 glow = textureLod(uMirror, at, 6.0).rgb;
           outgoingLight += glow * glow * 0.22 * (1.0 - away);
-          outgoingLight = mix(outgoingLight, min(shown + outgoingLight * 0.12, outgoingLight * 1.12 + 0.012), shine);
+          outgoingLight = mix(outgoingLight, min(shown + outgoingLight * 0.12, outgoingLight * 1.5 + 0.05), shine);
         }
         #include <opaque_fragment>`,
       );

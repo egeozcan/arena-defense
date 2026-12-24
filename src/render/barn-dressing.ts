@@ -16,7 +16,7 @@ import { FARM_SIDE } from './trackside';
 import { silo } from './buildings';
 import { baleLoad, flowers, pickup, rollBale } from './roadside';
 
-const RED = '#a8452f',
+const TEAL = '#3f8086',
   CREAM = '#e9dcba',
   WOOD = '#8f6540',
   DARK = '#5c3d26',
@@ -32,11 +32,11 @@ function siding(k: PropKit, x0: number, x1: number, h: number, z = -0.2) {
     w = (x1 - x0) / count;
   for (let i = 0; i < count; i++)
     k.box(x0 + (i + 0.5) * w, 0.3 + (h - 0.3) / 2, z, w - 0.05, h - 0.3, 0.16 + (i % 2) * 0.03, {
-      color: RED,
+      color: TEAL,
       vary: 0.24,
     });
   k.box((x0 + x1) / 2, 0.14, z, x1 - x0, 0.36, 0.42, { color: STONE, bevel: 0.05 });
-  k.box((x0 + x1) / 2, h / 2, z - 0.05, x1 - x0, h - 0.02, 0.1, { color: '#6b2a1e' });
+  k.box((x0 + x1) / 2, h / 2, z - 0.05, x1 - x0, h - 0.02, 0.1, { color: '#1f454c' });
   k.grime = null;
 }
 function post(k: PropKit, x: number, h: number, z = -0.2, thick = 0.36) {
@@ -133,14 +133,14 @@ function barnHouse(d: Dress, x: number) {
           foot = Math.abs(m) < DOOR ? 3.35 : 0;
         const loft = Math.abs(m) < 0.95;
         if (loft) {
-          k.box(m, (3.35 + 4.3) / 2, -0.2, w - 0.05, 0.95, 0.2, { color: RED, vary: 0.2 });
-          k.box(m, (5.9 + top) / 2, -0.2, w - 0.05, top - 5.9, 0.2, { color: RED, vary: 0.2 });
+          k.box(m, (3.35 + 4.3) / 2, -0.2, w - 0.05, 0.95, 0.2, { color: TEAL, vary: 0.2 });
+          k.box(m, (5.9 + top) / 2, -0.2, w - 0.05, top - 5.9, 0.2, { color: TEAL, vary: 0.2 });
         } else
-          k.box(m, (foot + top) / 2, -0.2, w - 0.05, top - foot, 0.2, { color: RED, vary: 0.22 });
+          k.box(m, (foot + top) / 2, -0.2, w - 0.05, top - foot, 0.2, { color: TEAL, vary: 0.22 });
       }
       k.grime = null;
       // Dark boarding behind the gaps, with the two openings left free.
-      const lining = { color: '#5d2519' };
+      const lining = { color: '#1c3e46' };
       const outer: [number, number][] = [
         [-DOOR, 0.05],
         [-DOOR, 3.35],
@@ -167,11 +167,11 @@ function barnHouse(d: Dress, x: number) {
       k.box(0, 1.7, -4.1, DOOR * 2, 3.4, 0.1, { color: gloom });
       for (const s of [-1, 1]) {
         k.box(s * (DOOR + 0.05), 1.7, -2.2, 0.1, 3.4, 4, { color: '#432d1f' });
-        k.box(s * (HALF - 0.1), 1.8, -deep / 2 - 0.2, 0.2, 3.6, deep, { color: '#c4452f' });
+        k.box(s * (HALF - 0.1), 1.8, -deep / 2 - 0.2, 0.2, 3.6, deep, { color: '#3a7a80' });
         // Boards, a cream base and two windows, or the wall in the shade is a dark hole.
         for (let i = 0; i < 12; i++)
           k.box(s * (HALF + 0.02), 1.8, -0.6 - i * (deep / 12), 0.07, 3.5, 0.5, {
-            color: '#d2503a',
+            color: '#468a8f',
             vary: 0.2,
           });
         k.box(s * (HALF + 0.05), 0.2, -deep / 2 - 0.2, 0.12, 0.4, deep, { color: '#c9bfa8' });
@@ -197,7 +197,7 @@ function barnHouse(d: Dress, x: number) {
         k.box(s * (HALF - 0.15), 1.8, -0.06, 0.32, 3.5, 0.18, trim);
         k.box(s * 1.02, 5.1, -0.06, 0.16, 1.7, 0.14, trim);
         k.group(s * 5.05, 1.62, 0.06, 0, () => {
-          k.box(0, 0, 0, 3, 3.1, 0.1, { color: '#b9513a' });
+          k.box(0, 0, 0, 3, 3.1, 0.1, { color: '#4c969a' });
           for (const e of [-1.4, 1.4]) k.box(e, 0, 0.07, 0.2, 3.1, 0.06, trim);
           for (const e of [-1.45, 1.45]) k.box(0, e, 0.07, 3, 0.2, 0.06, trim);
           k.box(0, 0, 0.065, 0.18, 3.9, 0.05, { ...trim, rz: 0.755 });
