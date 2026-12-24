@@ -17,7 +17,7 @@ const PITCH = 0.19;
 // The three-quarter view that shows each vehicle's tool best.
 const HERO_ANGLE: Record<VehicleKind, number> = {
   harvester: 0.62,
-  sprayer: 0.62,
+  sprayer: 0.86,
   excavator: 0.95,
   crane: 0.6,
   baler: 0.62,
@@ -221,8 +221,8 @@ export function ShowroomScene({
     const look: Look = { ...GARAGE, focus: [0, 0.1, 1, 2] };
     return () => {
       const far = camera.position.length();
-      look.focus![2] = far + 3.4;
-      look.focus![3] = far + 13;
+      look.focus![2] = far + 2.8;
+      look.focus![3] = far + 8.6;
       if (scene.fog instanceof Fog) {
         // Air gathers behind the stand, never in front of it.
         scene.fog.near = far + 1.2;

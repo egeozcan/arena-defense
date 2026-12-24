@@ -30,8 +30,25 @@ export function vehicleAppearance(kind: VehicleKind, upgrades = STOCK_UPGRADES) 
     paint: `#${paint.map((c) => c.toString(16).padStart(2, '0')).join('')}`,
     toolWidth: 1 + upgrades.attack * 0.055,
     reach: toolExtension(upgrades.unique),
-    tireScale: 1 + upgrades.traction * 0.035,
+    wheels: wheelRadii(kind, upgrades.traction),
   };
+}
+
+/** The front and rear wheels of each make, in metres. A pair of its own gives each its stance. */
+const WHEELS: Partial<Record<VehicleKind, [number, number]>> = {
+  // Drives in front, steers behind on a small pair.
+  harvester: [0.58, 0.37],
+  // Steps over the crop on four tall ones.
+  sprayer: [0.56, 0.56],
+  // Sits back on its haunches like a hot rod.
+  baler: [0.46, 0.62],
+  blower: [0.53, 0.5],
+  mixer: [0.52, 0.52],
+};
+export function wheelRadii(kind: VehicleKind, traction = 0) {
+  const grow = 1 + traction * 0.035,
+    [front, rear] = WHEELS[kind] ?? [0.58, 0.43];
+  return { front: front * grow, rear: rear * grow };
 }
 
 // Both the painted shell and the bolt-on plates follow this mounting point.

@@ -755,7 +755,10 @@ export function bulldozerBlade(u: VehicleUpgrades, paint: string) {
           {/* Hardened edge plates, the outer two marked. */}
           {[-2, -1, 0, 1, 2].map((i) => (
             <group key={i} position={[i * 0.55, -0.5, 0.54]}>
-              <Paint size={[0.53, 0.16, 0.06]} color={Math.abs(i) === 2 ? attack : iron} />
+              <Paint size={[0.53, 0.16, 0.06]} color={iron} />
+              {Math.abs(i) === 2 && (
+                <Paint position={[0, 0.075, 0.004]} size={[0.54, 0.035, 0.07]} color={attack} />
+              )}
               <Bolts way="z" r={0.026} at={[-0.15, 0.15].map((x) => [x, 0.02, 0.03] as Vec)} />
             </group>
           ))}
@@ -777,7 +780,7 @@ export function bulldozerBlade(u: VehicleUpgrades, paint: string) {
                 <Plate
                   position={[s * 1.43, 0, 0]}
                   width={0.13}
-                  color={gun}
+                  color={paint}
                   outline={[
                     [-0.02, 0.36],
                     [-0.02, 0.56],
@@ -794,16 +797,45 @@ export function bulldozerBlade(u: VehicleUpgrades, paint: string) {
                   accent={attack}
                   open={0.34}
                 />
+                {/* The cheek ends in a fist of its own paint that holds a forged claw. */}
+                <Plate
+                  position={[s * 1.43, 0, 0]}
+                  width={0.14}
+                  bevel={0.035}
+                  color={paint}
+                  outline={[
+                    [0.14, -0.2],
+                    [0.32, -0.14],
+                    [0.5, -0.2],
+                    [0.6, -0.4],
+                    [0.3, -0.48],
+                    [0.12, -0.44],
+                  ]}
+                />
+                <Plate
+                  position={[s * 1.43, 0, 0]}
+                  width={0.2}
+                  bevel={0.014}
+                  color={attack}
+                  outline={[
+                    [0.29, -0.43],
+                    [0.605, -0.35],
+                    [0.63, -0.41],
+                    [0.3, -0.5],
+                  ]}
+                />
                 <Plate
                   position={[s * 1.43, 0, 0]}
                   width={0.13}
-                  color={attack}
+                  bevel={0.03}
+                  color={bright}
                   outline={[
-                    [0.3, -0.27],
-                    [0.5, -0.24],
-                    [0.66, -0.52],
-                    [0.62, -0.62],
-                    [0.36, -0.58],
+                    [0.3, -0.45],
+                    [0.61, -0.37],
+                    [0.74, -0.5],
+                    [0.84, -0.63],
+                    [0.66, -0.62],
+                    [0.36, -0.59],
                   ]}
                 />
                 <Line

@@ -72,10 +72,10 @@ const wear: Record<Finish, string> = {
   chrome: /* glsl */ `
     // Plating stays clean: a few hairlines, and dust only right above the ground.
     float line = smoothstep(0.62, 0.8, brushed(vBody, w, 11.0, 0.3, 0.1).b);
-    float grime = low * low * smoothstep(0.35, 0.7, near4.b) * (1.0 - rim);
-    base = mix(base, vec3(0.24, 0.17, 0.11), grime * 0.5);
-    rough += line * 0.1 + grime * 0.4;
-    metal *= 1.0 - grime * 0.7;`,
+    float grime = low * low * low * mix(0.6, 1.0, smoothstep(0.3, 0.7, near4.b)) * (1.0 - rim);
+    base = mix(base, vec3(0.24, 0.17, 0.11), grime * 0.4);
+    rough += line * 0.1 + grime * 0.35;
+    metal *= 1.0 - grime * 0.45;`,
   trim: /* glsl */ `
     base *= mix(0.86, 1.1, near4.b);
     base = mix(base, base * 1.35 + 0.02, rim * 0.35);

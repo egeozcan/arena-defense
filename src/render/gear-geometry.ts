@@ -4,11 +4,13 @@ import {
   type BufferGeometry,
   Color,
   CylinderGeometry,
+  ExtrudeGeometry,
   LatheGeometry,
+  Shape,
   TorusGeometry,
   Vector2,
 } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { wheelDetailMatrices } from './running-gear';
 import { UPGRADE_COLORS } from './vehicle-appearance';
 
@@ -189,6 +191,26 @@ function rimFace(style: RimStyle, r: number): BufferGeometry[] {
   }
 }
 
+/** A band of steel bent over the tread and down both shoulders of a tyre; x points outwards. */
+function gripStrap(r: number) {
+  const skin: [number, number][] = [
+    [0.236, -r * 0.2],
+    [0.23, -r * 0.07],
+    [0.178, 0.024],
+    [0.06, 0.048],
+  ];
+  const over = [...skin, ...skin.map(([y, x]): [number, number] => [-y, x]).reverse()];
+  const under = over.map(([y, x]): [number, number] => [y * 0.88, x - 0.045]).reverse();
+  const shape = new Shape([...over, ...under].map(([y, x]) => new Vector2(y, x)));
+  const band = new ExtrudeGeometry(shape, {
+    depth: 0.1,
+    bevelSize: 0.01,
+    bevelThickness: 0.01,
+    bevelSegments: 1,
+  });
+  return mergeVertices(band.translate(0, 0, -0.05).rotateZ(-Math.PI / 2));
+}
+
 export function wheelGeometry(radius: number, chains: boolean, style: RimStyle = 'spoke') {
   const r = radius;
   const { chains: straps } = wheelDetailMatrices(r, 1);
@@ -216,41 +238,31 @@ export function wheelGeometry(radius: number, chains: boolean, style: RimStyle =
   ]);
   const parts = [disk, back, axle, ...rimFace(style, r)];
   if (chains) {
-    // One chain runs in a zigzag right round the tread, hooked into a ring on either side.
-    const link = tint(new TorusGeometry(0.041, 0.0135, 5, 9), '#c9d2d4');
-    const hook = tint(new BoxGeometry(0.06, 0.034, 0.075), UPGRADE_COLORS.traction);
-    const step = (Math.PI * 2) / straps.length,
-      slope = Math.atan2(r * step, 0.42);
-    straps.forEach((matrix, i) => {
-      const way = i % 2 ? 1 : -1;
-      for (let n = 0; n < 9; n++) {
-        const t = n / 8,
-          across = t * 2 - 1;
-        parts.push(
-          link
-            .clone()
-            .scale(1, 1.3, 1)
-            .rotateY(n % 2 ? 0.35 : Math.PI / 2 - 0.35)
-            .rotateX(-way * slope)
-            // It lies on the lugs, and falls with them over the shoulders of the tyre.
-            .translate(
-              r * (1 - 1.42 * Math.max(0, Math.abs(across) * 0.21 - 0.12)) + 0.012,
-              way * across * 0.21,
-              0,
-            )
-            .rotateY(t * step)
-            .translate(-r, 0, 0)
-            .applyMatrix4(matrix),
-        );
-      }
+    // Forged grips are strapped over the tread, each clamped to a cable on either side.
+    const strap = tint(gripStrap(r), '#7f8b93');
+    const bar = tint(new BoxGeometry(0.06, 0.17, 0.05), '#b4bfc5');
+    const clamp = tint(new BoxGeometry(0.085, 0.045, 0.125), UPGRADE_COLORS.traction);
+    const bolt = tint(new CylinderGeometry(0.021, 0.024, 0.03, 6), '#e4e9ea');
+    for (const matrix of straps) {
+      parts.push(strap.clone().applyMatrix4(matrix));
       for (const side of [-1, 1])
         parts.push(
-          hook
+          // Two bars set like an arrow bite into the ground.
+          bar
             .clone()
-            .translate(-r * 0.115, side * 0.216, 0)
+            .rotateX(side * 0.62)
+            .translate(0.052, side * 0.066, 0)
+            .applyMatrix4(matrix),
+          clamp
+            .clone()
+            .translate(-r * 0.15, side * 0.226, 0)
+            .applyMatrix4(matrix),
+          bolt
+            .clone()
+            .translate(-r * 0.15, side * 0.26, 0)
             .applyMatrix4(matrix),
         );
-    });
+    }
     for (const side of [-1, 1])
       parts.push(
         tint(

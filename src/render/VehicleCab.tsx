@@ -36,7 +36,7 @@ function Window({ width, height }: { width: number; height: number }) {
         map={glassTexture()}
         transparent
         roughness={0.09}
-        clearcoat={1}
+        clearcoat={0.6}
         clearcoatRoughness={0.05}
         metalness={0.1}
         depthWrite={false}

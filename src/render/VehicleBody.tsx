@@ -153,18 +153,18 @@ function Fender({
   kind,
   side,
   paint,
-  tireScale,
+  wheels,
   vehicle,
   sim,
 }: {
   kind: VehicleKind;
   side: number;
   paint: string;
-  tireScale: number;
+  wheels: { front: number; rear: number };
   vehicle?: SimVehicle;
   sim?: SimView;
 }) {
-  const [front, rear] = [0.58 * tireScale, 0.43 * tireScale];
+  const { front, rear } = wheels;
   return (
     <>
       <group position={[side * 0.9, front, 0.75]}>
@@ -240,14 +240,14 @@ export function Frame({
   kind,
   farm,
   paint,
-  tireScale,
+  wheels,
   vehicle,
   sim,
 }: {
   kind: VehicleKind;
   farm: boolean;
   paint: string;
-  tireScale: number;
+  wheels: { front: number; rear: number };
   vehicle?: SimVehicle;
   sim?: SimView;
 }) {
@@ -283,7 +283,7 @@ export function Frame({
               sim={sim}
               side={side}
               paint={paint}
-              tireScale={tireScale}
+              wheels={wheels}
             />
             <Box position={[side * 0.702, 0.687, 0]} size={[0.117, 0.236, 0.633]} color={ink} />
             <Paint

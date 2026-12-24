@@ -131,7 +131,7 @@ export function Wheel({
   x,
   z,
   big = false,
-  tireScale = 1,
+  r = big ? 0.58 : 0.43,
   traction = 0,
   steering = false,
   rear = false,
@@ -142,14 +142,14 @@ export function Wheel({
 }: RunningGearProps & {
   z: number;
   big?: boolean;
-  tireScale?: number;
+  r?: number;
   steering?: boolean;
   rear?: boolean;
 }) {
   const knuckle = useRef<Group>(null),
     rotor = useRef<Group>(null);
   const radius = big ? 0.58 : 0.43;
-  const r = radius * tireScale;
+  const scale = r / radius;
   const style = RIMS[kind] ?? 'spoke',
     chains = traction >= 2;
   useFrame(() => {
@@ -161,7 +161,7 @@ export function Wheel({
   });
   return (
     <group position={[x, r, z]} ref={knuckle} name={kind + '-wheel'}>
-      <group rotation={[0, 0, Math.PI / 2]} scale={[tireScale, 1, tireScale]}>
+      <group rotation={[0, 0, Math.PI / 2]} scale={[scale, 1, scale]}>
         <group ref={rotor}>
           <mesh geometry={big ? tires.big : tires.small} castShadow receiveShadow>
             <meshStandardMaterial map={(rubber ??= rubberMap())} vertexColors roughness={0.88} />

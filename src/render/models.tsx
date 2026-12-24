@@ -195,7 +195,7 @@ export const VehicleModel = memo(function VehicleModel({
                 x={x}
                 z={0.75}
                 big
-                tireScale={appearance.tireScale}
+                r={appearance.wheels.front}
                 traction={tiers.traction}
                 steering={kind !== 'harvester'}
                 vehicle={vehicle}
@@ -206,7 +206,7 @@ export const VehicleModel = memo(function VehicleModel({
                 kind={kind}
                 x={x}
                 z={-0.72}
-                tireScale={appearance.tireScale}
+                r={appearance.wheels.rear}
                 traction={tiers.traction}
                 steering={kind === 'harvester'}
                 rear
@@ -260,7 +260,7 @@ export const VehicleModel = memo(function VehicleModel({
             sim={sim}
             farm={farm}
             paint={c}
-            tireScale={appearance.tireScale}
+            wheels={appearance.wheels}
           />
           <group ref={slew ? upper : undefined} userData={{ dynamic: slew }}>
             <ChassisUpgrades kind={kind} upgrades={tiers} paint={c} />

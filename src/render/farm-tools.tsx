@@ -75,7 +75,8 @@ function CheekCover({ s }: { s: number }) {
 
 function Harvester({ c, tiers, appearance, tool, reel, cockpit, onShow }: VehicleToolProps) {
   const lift = tiers.unique >= 2 ? 0.78 : 0.58,
-    drop = useRest(tool, onShow, tiers);
+    drop = useRest(tool, onShow, tiers),
+    wide = tiers.unique >= 1;
   const knife = useRef<Group>(null);
   const leftRotor = useRef<Group>(null);
   const rightRotor = useRef<Group>(null);
@@ -192,20 +193,32 @@ function Harvester({ c, tiers, appearance, tool, reel, cockpit, onShow }: Vehicl
         </group>
         {sides.map((s) => (
           <group key={s} position={[s * 1.54, 0, 0]}>
-            {/* The snout that parts the crop: a tall cheek that runs out into a nose. */}
+            {/* The snout that parts the crop: a tall cheek that runs out into a nose. On a wider
+                table it stands further out, and here only a rib is left to carry the reel. */}
             <Hull
               color={c}
               end={0.05}
               cuts={[
                 { z: -0.24, y: 0.05, w: 0.2, h: 0.46, r: 0.09 },
                 { z: 0.12, y: 0.12, w: 0.25, h: 0.66, r: 0.115 },
-                { z: 0.46, y: 0.08, w: 0.26, h: 0.56, r: 0.12 },
-                { z: 0.82, y: -0.04, w: 0.21, h: 0.3, r: 0.1 },
-                { z: 1.14, y: -0.13, w: 0.09, h: 0.12, r: 0.045 },
+                ...(wide
+                  ? [
+                      { z: 0.42, y: 0.14, w: 0.24, h: 0.56, r: 0.11 },
+                      { z: 0.6, y: 0.16, w: 0.2, h: 0.4, r: 0.095 },
+                    ]
+                  : [
+                      { z: 0.46, y: 0.08, w: 0.26, h: 0.56, r: 0.12 },
+                      { z: 0.82, y: -0.04, w: 0.21, h: 0.3, r: 0.1 },
+                      { z: 1.14, y: -0.13, w: 0.09, h: 0.12, r: 0.045 },
+                    ]),
               ]}
             />
-            <Paint position={[0, -0.19, 0.4]} size={[0.2, 0.07, 1.1]} color={ink} />
-            <CheekCover s={s} />
+            {!wide && (
+              <>
+                <Paint position={[0, -0.19, 0.4]} size={[0.2, 0.07, 1.1]} color={ink} />
+                <CheekCover s={s} />
+              </>
+            )}
             <Shaft at={[0, 0.34, 0.36]} axis="x" r={0.19} length={0.21} color={c} facets={20} />
             <Shaft
               at={[s * 0.11, 0.34, 0.36]}
@@ -223,7 +236,7 @@ function Harvester({ c, tiers, appearance, tool, reel, cockpit, onShow }: Vehicl
               color={gold}
               facets={6}
             />
-            {[0, 1, 2].map((n) => (
+            {(wide ? [] : [0, 1, 2]).map((n) => (
               <Hull
                 key={n}
                 color={ivory}

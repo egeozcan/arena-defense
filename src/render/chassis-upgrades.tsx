@@ -21,7 +21,7 @@ import {
   rubber,
 } from './equipment';
 import { cabBend } from './cab-shape';
-import { cabLayout, UPGRADE_COLORS } from './vehicle-appearance';
+import { cabLayout, UPGRADE_COLORS, wheelRadii } from './vehicle-appearance';
 import { Arch, Hull } from './bodywork';
 import { Box, Paint, type Vec } from './vehicle-parts';
 
@@ -458,7 +458,9 @@ export function rearHeader(paint: string) {
 export function gripKit(kind: VehicleKind, tier: number, paint: string) {
   const tracked = kind === 'excavator' || kind === 'crane' || kind === 'bulldozer';
   const grow = 1 + tier * 0.035;
-  const mudguard = 1.02 + (grow - 1) * 0.86;
+  const { front, rear } = wheelRadii(kind, tier);
+  /** The top of the rear mudguard. */
+  const mudguard = rear * 2 + 0.16;
   return (
     <>
       {tier >= 1 && (
@@ -500,8 +502,8 @@ export function gripKit(kind: VehicleKind, tier: number, paint: string) {
                 <>
                   {/* Mud flaps on steel hangers behind both wheels. */}
                   {[
-                    [0.04, 0.95, 0.44],
-                    [-1.25, mudguard - 0.27, 0.46],
+                    [0.58 - front * 0.9, front * 1.45 + 0.08, 0.44],
+                    [-0.85 - rear * 0.9, rear * 1.48 + 0.09, 0.46],
                   ].map(([z, y, h]) => (
                     <group key={z} position={[s * 0.92, y, z]} rotation={[0.08, 0, 0]}>
                       <Box size={[0.44, h, 0.028]} color={rubber} />
@@ -525,13 +527,13 @@ export function gripKit(kind: VehicleKind, tier: number, paint: string) {
                   {/* Wider flares over both wheels. */}
                   {(
                     [
-                      [0.58, 0.75, 1.17],
-                      [0.43, -0.72, 1.13],
+                      [front, 0.75, 1.17],
+                      [rear, -0.72, 1.13],
                     ] as const
                   ).map(([r, z, x]) => (
-                    <group key={z} position={[s * x, r * grow, z]}>
+                    <group key={z} position={[s * x, r, z]}>
                       <Arch
-                        r={r * grow + 0.075}
+                        r={r + 0.075}
                         thick={0.13}
                         wide={0.06}
                         from={0.5}
@@ -543,11 +545,7 @@ export function gripKit(kind: VehicleKind, tier: number, paint: string) {
                         r={0.016}
                         at={[0.7, 1.15, 1.6, 2.05, 2.5].map(
                           (a) =>
-                            [
-                              s * 0.03,
-                              Math.sin(a) * (r * grow + 0.14),
-                              Math.cos(a) * (r * grow + 0.14),
-                            ] as Vec,
+                            [s * 0.03, Math.sin(a) * (r + 0.14), Math.cos(a) * (r + 0.14)] as Vec,
                         )}
                       />
                     </group>
@@ -689,11 +687,11 @@ export function gripKit(kind: VehicleKind, tier: number, paint: string) {
                     points={[
                       ...[0.45, 0.9, 1.4, 1.9, 2.35].map((a): Vec => [
                         s * 1.21,
-                        0.58 * grow + Math.sin(a) * (0.58 * grow + 0.22),
-                        0.75 + Math.cos(a) * (0.58 * grow + 0.22),
+                        front + Math.sin(a) * (front + 0.22),
+                        0.75 + Math.cos(a) * (front + 0.22),
                       ]),
-                      [s * 1.2, 0.43 * grow + 0.7, -0.5],
-                      [s * 1.19, 0.43 * grow + 0.68, -0.9],
+                      [s * 1.2, rear * 2 + 0.2, -0.5],
+                      [s * 1.19, rear * 2 + 0.18, -0.9],
                       [s * 1.12, 0.9, -1.3],
                     ]}
                     r={0.034}
@@ -704,15 +702,15 @@ export function gripKit(kind: VehicleKind, tier: number, paint: string) {
                       key={a}
                       position={[
                         s * 1.19,
-                        0.58 * grow + Math.sin(a) * (0.58 * grow + 0.18),
-                        0.75 + Math.cos(a) * (0.58 * grow + 0.18),
+                        front + Math.sin(a) * (front + 0.18),
+                        0.75 + Math.cos(a) * (front + 0.18),
                       ]}
                       rotation={[-a, 0, 0]}
                     >
                       <Paint size={[0.09, 0.1, 0.13]} color={traction} />
                     </group>
                   ))}
-                  <Lamp at={[s * 1.0, 0.58 * grow * 2 + 0.24, 0.92]} r={0.085} />
+                  <Lamp at={[s * 1.0, front * 2 + 0.24, 0.92]} r={0.085} />
                 </>
               )
             }

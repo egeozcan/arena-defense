@@ -1039,15 +1039,15 @@ function wallDressing(k: Kit) {
     });
   }
 
-  // High windows onto the evening, and an extractor fan.
+  // High windows onto the late afternoon, and an extractor fan.
   for (const x of [-5.4, 0.05])
     k.at([x, 6.5, WALL + 0.04], 0, () => {
       k.box([4.3, 1.72, 0.1], [0, 0, 0], C.navy, { r: 0.04 });
       for (let i = 0; i < 4; i++)
         for (const y of [-0.39, 0.39])
-          k.box([0.94, 0.7, 0.04], [-1.53 + i * 1.02, y, 0.05], '#516a8c', {
+          k.box([0.94, 0.7, 0.04], [-1.53 + i * 1.02, y, 0.05], '#cfc6bd', {
             tex: region('night'),
-            finish: [0.3, 0, 0.2],
+            finish: [0.3, 0, 0.62],
             r: 0,
           });
       k.plank([4.6, 0.12, 0.34], [0, -0.92, 0.12], C.darkWood);

@@ -7,13 +7,13 @@ import { Ball } from './bodywork';
 import { Coat, type Vec } from './vehicle-parts';
 import { hull, turned } from './vehicle-shapes';
 
-const DOWN = '#ffcf1c',
-  FEATHER = '#ffb90e',
+const DOWN = '#ffc002',
+  FEATHER = '#ffa800',
   BILL = '#ff7a1c',
   NIGHT = '#15202a',
   CREAM = '#fff1cb',
   /** The roof keeps the sun off. */
-  LIT = 0.38;
+  LIT = 0.3;
 const sides = [-1, 1];
 
 interface Character {
@@ -214,7 +214,7 @@ export function Driver({
     <group>
       <Ball at={[0, 0.14, -0.03]} size={[0.24, 0.215, 0.24]} color={DOWN} glow={LIT} />
       {/* A paler breast, and a tail that curls up. */}
-      <Ball at={[0, 0.15, 0.06]} size={[0.17, 0.16, 0.165]} color="#ffe27a" glow={LIT} />
+      <Ball at={[0, 0.15, 0.06]} size={[0.17, 0.16, 0.165]} color="#ffd65a" glow={LIT} />
       {[-0.5, 0, 0.5].map((a) => (
         <Ball
           key={a}

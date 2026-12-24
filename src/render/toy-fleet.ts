@@ -3,7 +3,7 @@ import { VEHICLES, type VehicleKind } from '../sim/data';
 import { PRESS, SPOUT, toolExtension } from '../sim/projectiles';
 import { cabBend } from './cab-shape';
 import { Toy, type Vec } from './toy-kit';
-import { UPGRADE_COLORS, type VehicleUpgrades } from './vehicle-appearance';
+import { UPGRADE_COLORS, wheelRadii, type VehicleUpgrades } from './vehicle-appearance';
 
 /**
  * The fleet as the overview shows it: eight toys of broad solid shapes, each in one body
@@ -132,11 +132,13 @@ function cab(toy: Toy, kind: VehicleKind, [x, y, z]: Vec, width: number, hue: st
   toy.bendFrom(first, [x, y, z], cabBend(kind, tall, 1.4));
 }
 
-function wheels(toy: Toy, hue: string, u: VehicleUpgrades, rearSteers: boolean) {
+function wheels(toy: Toy, kind: VehicleKind, hue: string, u: VehicleUpgrades) {
+  const rearSteers = kind === 'harvester',
+    own = wheelRadii(kind, u.traction);
   const grip = stage(u.traction),
     hub = grip ? GREEN : hue,
     width = 0.42 + grip * 0.05,
-    [front, back] = [0.6 * (1 + u.traction * 0.035), 0.5 * (1 + u.traction * 0.035)];
+    [front, back] = [own.front + 0.02, own.rear + 0.05];
   const x = 0.9 + grip * 0.02;
   toy.box([0, 0.62, 0], [1.3, 0.42, 2.2], INK);
   const [r, z] = rearSteers ? [front, 0.78] : [back, -0.76];
@@ -147,7 +149,13 @@ function wheels(toy: Toy, hue: string, u: VehicleUpgrades, rearSteers: boolean) 
   return { wheel, axle: { x, y: radius, z: rearSteers ? -0.76 : 0.78 } };
 }
 
-function fenders(toy: Toy, hue: string, front = 1.27, back = 1.08) {
+function fenders(
+  toy: Toy,
+  kind: VehicleKind,
+  hue: string,
+  front = wheelRadii(kind).front * 2 + 0.11,
+  back = wheelRadii(kind).rear * 2 + 0.2,
+) {
   for (const side of SIDES) {
     toy.box([side * 0.94, front, 0.78], [0.62, 0.24, 1.1], hue, { round: 0.11 });
     toy.box([side * 0.94, back, -0.78], [0.6, 0.22, 1.0], hue, { round: 0.1 });
@@ -251,8 +259,8 @@ function harvester(hue: string, u: VehicleUpgrades): ToyParts {
   const base = new Toy(),
     tool = new Toy(),
     reel = new Toy();
-  const { wheel, axle } = wheels(base, hue, u, true);
-  fenders(base, hue);
+  const { wheel, axle } = wheels(base, 'harvester', hue, u);
+  fenders(base, 'harvester', hue);
   base.box([0, 1.06, -0.32], [1.42, 0.7, 1.66], hue);
   base.box([0, 1.12, 0.72], [1.12, 0.42, 1.2], hue, { rx: 0.4 });
   louvres(base, [0, 1.33, 0.76], [0.74, 0.72], { rx: 0.4 - Math.PI / 2, count: 5 });
@@ -348,8 +356,8 @@ function harvester(hue: string, u: VehicleUpgrades): ToyParts {
 function sprayer(hue: string, u: VehicleUpgrades): ToyParts {
   const base = new Toy(),
     tool = new Toy();
-  const { wheel, axle } = wheels(base, hue, u, false);
-  fenders(base, hue);
+  const { wheel, axle } = wheels(base, 'sprayer', hue, u);
+  fenders(base, 'sprayer', hue);
   base.box([0, 1.02, -0.1], [1.42, 0.62, 2.1], hue);
   cab(base, 'sprayer', [0, 1.33, -0.52], 1.2, hue);
   stack(base, u, 0.7, 1.2, -0.98);
@@ -445,8 +453,8 @@ function baler(hue: string, u: VehicleUpgrades): ToyParts {
     upper = new Toy(),
     tool = new Toy(),
     reel = new Toy();
-  const { wheel, axle } = wheels(base, hue, u, false);
-  fenders(base, hue);
+  const { wheel, axle } = wheels(base, 'baler', hue, u);
+  fenders(base, 'baler', hue);
   base.box([0, 1.04, -0.1], [1.42, 0.66, 1.9], hue);
   // The belly: a drum on its side with straw behind the spokes.
   base.rod([-0.62, 1.27, 0.7], [0.62, 1.27, 0.7], 0.8, hue, 0.8, 26);
@@ -535,8 +543,8 @@ function blower(hue: string, u: VehicleUpgrades): ToyParts {
     upper = new Toy(),
     tool = new Toy(),
     reel = new Toy();
-  const { wheel, axle } = wheels(base, hue, u, false);
-  fenders(base, hue);
+  const { wheel, axle } = wheels(base, 'blower', hue, u);
+  fenders(base, 'blower', hue);
   base.box([0, 1.04, 0.1], [1.42, 0.64, 2.36], hue);
   louvres(base, [0, 1.04, 1.29], [1.0, 0.4], { count: 4 });
   stack(base, u, 0.74, 1.16, -1.0);
@@ -912,8 +920,8 @@ function mixer(hue: string, u: VehicleUpgrades): ToyParts {
     upper = new Toy(),
     tool = new Toy(),
     reel = new Toy();
-  const { wheel, axle } = wheels(base, hue, u, false);
-  fenders(base, hue, 1.27, 1.1);
+  const { wheel, axle } = wheels(base, 'mixer', hue, u);
+  fenders(base, 'mixer', hue);
   base.box([0, 0.98, 1.08], [1.46, 0.62, 1.16], hue);
   louvres(base, [0, 0.95, 1.67], [0.86, 0.38], { count: 4, hue: PALE });
   for (const side of SIDES) {

@@ -485,19 +485,46 @@ export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrad
         [(foot[0] + mirror[0]) / 2, mirror[1] + 0.03, 1],
         [mirror[0], mirror[1], 0.985],
       ],
-      0.011,
+      0.014,
       INK,
+    );
+    // A second stay below the first keeps it from shaking.
+    kit.pipe(
+      [
+        [foot[0], mirror[1] - 0.13, 0.98],
+        [(foot[0] + mirror[0]) / 2, mirror[1] - 0.09, 0.995],
+        [mirror[0], mirror[1] - 0.05, 0.985],
+      ],
+      0.009,
+      GREY,
+      STEEL,
     );
     facing(kit, mirror, () => {
       kit.at([0, 0, 0], [0, 0, s * 0.03], () => {
-        kit.block([0.15, 0.21, 0.055], [0, 0, 0.03], paint, {}, 0.026);
-        kit.block([0.132, 0.192, 0.02], [0, 0, 0.004], INK, { finish: SATIN }, 0.009);
+        kit.block([0.156, 0.216, 0.07], [0, 0, 0.036], paint, {}, 0.032);
+        // The rubber lip stands proud of the glass and throws its shade on it.
+        kit.pipe(lip(0.062, 0.092, 0.026, -0.006), 0.0115, INK, RUBBER, true);
         // The glass itself comes from `buildMirrors`.
         kit.ring(0.02, 0.004, [0, -0.099, 0.03], SILVER, { finish: CHROME });
       });
     });
   }
   return kit.build();
+}
+
+/** Round the edge of a pane with rounded corners, closed. */
+function lip(x: number, y: number, r: number, z: number): Vec[] {
+  return [0, 1, 2, 3].flatMap((quarter) => {
+    const middle = (quarter + 0.5) * (Math.PI / 2);
+    return [0, 1, 2, 3].map((i): Vec => {
+      const a = (quarter + i / 3) * (Math.PI / 2);
+      return [
+        Math.sign(Math.cos(middle)) * (x - r) + Math.cos(a) * r,
+        Math.sign(Math.sin(middle)) * (y - r) + Math.sin(a) * r,
+        z,
+      ];
+    });
+  });
 }
 
 const mirrorSpot = (s: number) => seen(0.5 + s * 0.448, 0.7, 0.93);
@@ -540,8 +567,12 @@ const mirrorFragment = /* glsl */ `
     c = mix(c, flank, smoothstep(edge + 0.012, edge - 0.012, inward) * step(vUv2.y, 0.74));
     // Glass: a cool cast, a streak of sun and shade under the frame.
     c = c * vec3(0.93, 0.97, 1.0) + 0.16 * smoothstep(0.07, 0.0, abs(p.x * 0.8 + p.y * 0.5 - 0.2)) * (0.4 + vUv2.y);
-    vec2 rim = min(vUv2, 1.0 - vUv2);
-    c *= mix(0.5, 1.0, smoothstep(0.0, 0.07, min(rim.x, rim.y * 1.5)));
+    vec2 at = abs(p) * vec2(0.124, 0.184), corner = max(at - vec2(0.036, 0.066), 0.0);
+    float rim = 0.026 - length(corner);
+    if (rim < 0.0) discard;
+    // The lip shades the glass, most of all from above, and the ground edge catches the light.
+    c *= mix(0.32, 1.0, smoothstep(0.008, 0.02 + 0.012 * step(0.0, p.y), rim));
+    c += vec3(0.16, 0.2, 0.22) * smoothstep(0.004, 0.0, abs(rim - 0.022)) * step(0.0, -p.y);
     gl_FragColor = vec4(c, 1.0);
   }`;
 /** The glass of both mirrors. They show the world that the driver has left behind. */
@@ -549,7 +580,7 @@ export function buildMirrors(kind: VehicleKind, paint: string) {
   const sides = kind === 'mixer' ? [-1] : [-1, 1];
   return sides.map((s) => {
     const glass = new Mesh(
-      new PlaneGeometry(0.114, 0.173),
+      new PlaneGeometry(0.124, 0.184),
       new ShaderMaterial({
         vertexShader: mirrorVertex,
         fragmentShader: mirrorFragment,

@@ -33,9 +33,9 @@ const LAMPS: Lamp[] = [
     size: 0.4,
   })),
   { at: [9.4, 5.2, -4.2], color: tint(WARM, 2.4), reach: 1.9, size: 0.3 },
-  // Sun behind the door windows, and dusk in the high window.
+  // The same sun behind the door windows and in the high window.
   { at: [-5.4, 2.6, -5.3], color: tint([1, 0.76, 0.46], 0.9), reach: 1.6, size: 0.5 },
-  { at: [0.2, 6.6, -5.2], color: tint([0.42, 0.66, 1], 1.6), reach: 2.2, size: 0.6 },
+  { at: [0.2, 6.6, -5.2], color: tint([1, 0.86, 0.66], 1.2), reach: 2.2, size: 0.6 },
   // Open side of the garage.
   { at: [-9, 7, 8], color: tint([0.62, 0.74, 1], 1.0), reach: 16, size: 1.4 },
   { at: [6, 7, 11], color: tint([1, 0.86, 0.7], 1.0), reach: 16, size: 1.4 },

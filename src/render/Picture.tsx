@@ -95,7 +95,7 @@ export const GARAGE: Look = {
   shade: '#3a2f4c',
   bloom: 0.55,
   from: 0.88,
-  blur: 0.0075,
+  blur: 0.0085,
   focus: [0, 0.1, 100, 200],
   middle: 0.9,
   contrast: 0.24,

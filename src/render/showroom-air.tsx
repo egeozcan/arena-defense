@@ -31,7 +31,7 @@ const VERTEX = `
     gl_Position = projectionMatrix * view;
   }`;
 
-function shaft(color: string, strength: number, cone: boolean) {
+function shaft(color: string, strength: number) {
   return new ShaderMaterial({
     uniforms: { color: { value: new Color(color) }, strength: { value: strength } },
     vertexShader: VERTEX,
@@ -43,11 +43,7 @@ function shaft(color: string, strength: number, cone: boolean) {
       void main() {
         // Thickest under the shade, gone long before the floor, and no edge anywhere.
         float fall = pow(vUv.y, 2.6) * smoothstep(1.0, 0.78, vUv.y);
-        float side = ${
-          cone
-            ? 'pow(smoothstep(0.1, 1.0, vEdge), 5.0)'
-            : 'smoothstep(0.0, 0.3, vUv.x) * smoothstep(1.0, 0.7, vUv.x)'
-        };
+        float side = pow(smoothstep(0.1, 1.0, vEdge), 5.0);
         gl_FragColor = vec4(color * strength * fall * side, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -58,52 +54,16 @@ function shaft(color: string, strength: number, cone: boolean) {
   });
 }
 
-/** Sun through the four door windows, down to the patches on the floor. */
-function sunbeams() {
-  const position: number[] = [],
-    uv: number[] = [],
-    normal: number[] = [];
-  for (let i = 0; i < 4; i++) {
-    const x = -5.4 - 1.77 + i * 1.18;
-    const corners: [Vec, Vec, number, number][] = [
-      [[x - 0.42, 2.84, -5.9], [x + 0.55, 0.02, -2.5], 0, 0],
-      [[x + 0.42, 2.84, -5.9], [x + 1.5, 0.02, -2.5], 1, 0],
-    ];
-    const [[a, c], [b, d]] = corners;
-    const quad: [Vec, number, number][] = [
-      [c, 0, 0],
-      [d, 1, 0],
-      [b, 1, 1],
-      [c, 0, 0],
-      [b, 1, 1],
-      [a, 0, 1],
-    ];
-    for (const [p, u, v] of quad) {
-      position.push(...p);
-      uv.push(u, v);
-      normal.push(0, 0.6, 0.8);
-    }
-  }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
-  geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normal), 3));
-  geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
-  return geometry;
-}
-
 export function LightShafts({ glow }: { glow: Texture }) {
   const parts = useMemo(
     () => ({
-      lamp: shaft('#ffca8c', 0.12, true),
-      sun: shaft('#ffb96a', 0.035, false),
-      beams: sunbeams(),
+      lamp: shaft('#ffca8c', 0.1),
     }),
     [],
   );
   useEffect(() => () => Object.values(parts).forEach((part) => part.dispose()), [parts]);
   return (
     <>
-      <mesh geometry={parts.beams} material={parts.sun} />
       {CEILING_LAMPS.map((x) => (
         <mesh key={x} position={[x, 3.6, -1.6]} material={parts.lamp}>
           <cylinderGeometry args={[0.62, 2.1, 3.9, 32, 1, true]} />

@@ -346,12 +346,12 @@ const PICTURES: Record<RegionName, (ctx: Draw, w: number, h: number, rng: Random
     ctx.fillRect(0, 0, w, h);
   },
   night(ctx, w, h) {
-    // The same low sun as behind the door, seen higher up: gold at the foot, dusk above.
+    // The same late sun as behind the door, seen higher up.
     const sky = ctx.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, '#6b83c4');
-    sky.addColorStop(0.45, '#c99ab0');
-    sky.addColorStop(0.75, '#ffb983');
-    sky.addColorStop(1, '#ffd796');
+    sky.addColorStop(0, '#a9c8de');
+    sky.addColorStop(0.4, '#f0d9b4');
+    sky.addColorStop(0.75, '#ffd28a');
+    sky.addColorStop(1, '#ffc268');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, h);
     // Long bars of cloud, lit from below.
@@ -362,8 +362,8 @@ const PICTURES: Record<RegionName, (ctx: Draw, w: number, h: number, rng: Random
       [330, 64, 90, 9],
     ]) {
       for (const [drop, hue] of [
-        [0, 'rgba(120,98,150,.42)'],
-        [thick * 0.5, 'rgba(255,214,160,.5)'],
+        [0, 'rgba(206,150,120,.42)'],
+        [thick * 0.5, 'rgba(255,238,200,.6)'],
       ] as const) {
         ctx.fillStyle = hue;
         ctx.beginPath();
