@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
   CanvasTexture,
-  EqualStencilFunc,
   PlaneGeometry,
   SRGBColorSpace,
   Vector3,
@@ -251,10 +250,6 @@ export function ImpactWords({
         depthTest={false}
         toneMapped={false}
         fog={false}
-        // Should a boom swing across all the same, it passes in front of the word.
-        stencilWrite
-        stencilRef={0}
-        stencilFunc={EqualStencilFunc}
       />
     </mesh>
   );

@@ -100,7 +100,7 @@ function puffGeometry() {
   ];
   return merge(
     lobes.map(([x, y, z, r], i) => {
-      const ball = new IcosahedronGeometry(r, i ? 0 : 1);
+      const ball = new IcosahedronGeometry(r, i ? 1 : 2);
       ball.deleteAttribute('uv');
       ball.deleteAttribute('normal');
       const smooth = mergeVertices(ball);
@@ -127,7 +127,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
       air: new SpriteBatch(1400, 5),
       flecks: new PropBatch(paint(new BoxGeometry(), '#ffffff'), 1200),
       shreds: new PropBatch(shredGeometry(), 1000, { twoSided: true, shine: 0.8 }),
-      puffs: new PropBatch(puffGeometry(), 320),
+      puffs: new PropBatch(puffGeometry(), 320, { shade: [0.84, 0.77, 0.74] }),
       coins: new PropBatch(coinGeometry(), 90, { shine: 1 }),
     }),
     [],
@@ -485,16 +485,17 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         const wave = (0.6 + age * 6) * power;
         sprite(
           floor,
-          SHAPE.ring,
+          SHAPE.wave,
           LAY.floor,
           x,
           0.1,
           z,
           wave,
           wave,
-          '#fff3d2',
-          fade * 0.8,
-          0.16 * fade + 0.02,
+          '#f3cf8e',
+          fade * 0.85,
+          1 - fade,
+          0.25,
         );
       }
     }
@@ -557,30 +558,31 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         const ring = size * (0.45 + open * 0.85);
         sprite(
           air,
-          SHAPE.ring,
+          SHAPE.wave,
           LAY.face,
           e.x,
           e.y,
           e.z,
           ring,
           ring,
-          '#ffffff',
-          (calm ? 0.55 : lead ? 0.95 : 0.6) * Math.min(1, (1 - t) * 2) * Math.sqrt(share),
-          (lead && !crowded ? 0.26 : 0.16) * (1 - t) + 0.02,
+          e.color,
+          (calm ? 0.5 : lead ? 0.9 : 0.55) * Math.min(1, (1 - t) * 2) * Math.sqrt(share),
+          t,
+          0.35,
         );
         if (e.y < 2.4 && !calm && lead)
           sprite(
             floor,
-            SHAPE.ring,
+            SHAPE.wave,
             LAY.floor,
             e.x,
             0.1,
             e.z,
             ring * 1.15,
             ring * 1.15,
-            '#fff6df',
-            0.55 * (1 - t) * share,
-            0.12,
+            '#fff0cf',
+            0.5 * (1 - t) * share,
+            t,
           );
       }
       if (!calm && age < 0.62 && lead)
@@ -737,16 +739,17 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
           r = 1.5 + (1 - (1 - t) ** 3) * 4.2;
         sprite(
           floor,
-          SHAPE.ring,
+          SHAPE.wave,
           LAY.floor,
           vx,
           0.11,
           vz,
           r,
           r,
-          '#fff1b5',
-          1 - t,
-          0.22 * (1 - t) + 0.02,
+          '#ffc94a',
+          Math.min(1, (1 - t) * 1.6),
+          t,
+          0.4,
         );
         // Round the driver's own seat they would cover the whole view.
         for (let i = 0; i < 5 && !own; i++) {

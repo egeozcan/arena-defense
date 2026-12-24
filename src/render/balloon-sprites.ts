@@ -277,7 +277,11 @@ const fragmentShader = /* glsl */ `
     float fill = inside(whole), all = inside(whole - line);
     color = mix(edge, color, fill);
 
-    color = mix(color, mix(edge, crowd, fill), mass);
+    // It keeps its form in the shade, and a dull spark of its gloss.
+    vec3 behind = skin * skin * vec3(0.44, 0.38, 0.56) + skin * vec3(0.2, 0.17, 0.27);
+    behind = mix(crowd, behind, 0.72) + vec3(0.2, 0.19, 0.27) * gloss(p, at, size) * 0.6;
+    behind *= 0.8 + 0.3 * smoothstep(-1.0, 0.9, p.y - p.x * 0.4);
+    color = mix(color, mix(edge, mix(crowd, behind, inside(d)), fill), mass);
     grey = dot(color, vec3(0.3, 0.55, 0.15));
     color = mix(color, mix(vec3(grey), vec3(0.74, 0.68, 0.58), 0.5), vState.y * 0.68);
     color = mix(color, vec3(1.0, 0.99, 0.94), vState.x * fill);

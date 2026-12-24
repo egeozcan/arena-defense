@@ -35,6 +35,8 @@ export const SHAPE = {
   /** A ring that runs out clockwise: the parameter is the share left. */
   timer: 16,
   no: 17,
+  /** The front of a blast: a hard rim that runs out inward. The parameter is its age. */
+  wave: 18,
 } as const;
 /**
  * How a sprite is placed: facing the camera, flat on the floor, hanging down from its point,
@@ -143,11 +145,14 @@ const fragmentShader = /* glsl */ `
       float t = clamp((angle / 1.25 - head + 1.1) / 1.1, 0.0, 1.0) * step(angle / 1.25, head);
       a = smoothstep(1.0, 0.95, r) * smoothstep(1.0 - 0.34 * t - 0.02, 1.0 - 0.1 * t, r) * t;
     } else if (shape == 10) {
-      float angle = atan(vP.y, vP.x) + param;
-      float notch = smoothstep(0.16, 0.24, abs(fract(angle * 0.9549) - 0.5));
-      a = inside(abs(r - 0.92) - 0.055) * notch;
-      float inner = smoothstep(0.35, 0.9, r) * step(r, 0.9);
-      a = max(a, inner * inner * 0.5);
+      // A thin rim, a turning track of segments inside it and light that gathers at both.
+      float turn = (atan(vP.y, vP.x) + param) * 0.1591549;
+      float slot = abs(fract(turn * 6.0) - 0.5);
+      float track = inside(abs(r - 0.865) - 0.032) * smoothstep(0.1, 0.13, 0.5 - slot);
+      float tick = inside(abs(r - 0.79) - 0.02) * step(0.42, abs(fract(turn * 36.0) - 0.5));
+      a = max(inside(abs(r - 0.965) - 0.014), max(track * 0.92, tick * 0.6));
+      float inner = smoothstep(0.3, 0.95, r) * step(r, 0.965);
+      a = max(a, inner * inner * 0.34);
     } else if (shape == 11) {
       float d = min(box(vP, vec2(0.78, 0.26)), box(vP, vec2(0.26, 0.78)));
       a = inside(d - 0.2);
@@ -184,6 +189,15 @@ const fragmentShader = /* glsl */ `
       color = mix(INK, vec3(1.0, 0.965, 0.863), inside(r - 0.88));
       color = mix(color, vColor.rgb, inside(r - 0.74));
       color = mix(color, vec3(1.0), inside(max(min(q.x, q.y) - 0.13, max(q.x, q.y) - 0.48)));
+    } else if (shape == 18) {
+      float angle = atan(vP.y, vP.x);
+      // Nowhere quite as thick as elsewhere, and torn once it is spent.
+      float wide = (0.34 - 0.22 * param) * (0.75 + 0.25 * sin(angle * 3.0 + vColor.r * 9.0));
+      float rim = inside(r - 0.97);
+      float body = smoothstep(0.97 - wide, 0.965, r);
+      float torn = smoothstep(param * 1.5 - 1.0, param * 1.5 - 0.7, sin(angle * 7.0 + vColor.g * 20.0) * 0.5 + 0.5);
+      a = rim * (body * body * body * 0.85 + smoothstep(0.045, 0.0, abs(r - 0.945)) * 0.55) * torn;
+      color = mix(color, vec3(1.0, 0.995, 0.96), smoothstep(0.86, 0.95, r) * (1.0 - param * 0.5));
     } else {
       // Four chevrons marching toward +y, fading out at both ends of the lane.
       float lane = vP.y * 0.5 + 0.5;

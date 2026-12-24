@@ -9,6 +9,7 @@ import {
   Matrix4,
   Object3D,
   ShaderMaterial,
+  Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rgb } from './sprites';
@@ -34,6 +35,7 @@ const vertexShader = /* glsl */ `
   }`;
 const fragmentShader = /* glsl */ `
   uniform float uShine;
+  uniform vec3 uShade;
   varying vec3 vColor;
   varying vec3 vNormalW;
   varying vec3 vNormalV;
@@ -43,7 +45,7 @@ const fragmentShader = /* glsl */ `
     vec3 n = normalize(vNormalW) * side;
     vec3 v = normalize(vNormalV) * side;
     float sun = dot(n, normalize(vec3(-0.42, 0.78, 0.47))) * 0.5 + 0.5;
-    vec3 color = mix(pow(vColor, vec3(1.5)) * vec3(0.66, 0.7, 0.86), vColor, smoothstep(0.18, 0.72, sun));
+    vec3 color = mix(pow(vColor, vec3(1.5)) * uShade, vColor, smoothstep(0.18, 0.72, sun));
     color += (vec3(1.0, 0.98, 0.9) - color) * smoothstep(0.78, 1.0, sun) * 0.22;
     float spec = max(0.0, dot(v, normalize(vec3(-0.42, 0.6, 0.68))));
     color *= mix(0.8, 1.0, smoothstep(-0.5, 0.55, v.y - v.x * 0.5));
@@ -81,7 +83,7 @@ export class PropBatch {
   constructor(
     geometry: BufferGeometry,
     private readonly limit: number,
-    { shine = 0, twoSided = false } = {},
+    { shine = 0, twoSided = false, shade = [0.66, 0.7, 0.86] } = {},
   ) {
     this.tint = new InstancedBufferAttribute(new Float32Array(limit * 4), 4);
     this.tint.setUsage(DynamicDrawUsage);
@@ -91,7 +93,7 @@ export class PropBatch {
       new ShaderMaterial({
         vertexShader,
         fragmentShader,
-        uniforms: { uShine: { value: shine } },
+        uniforms: { uShine: { value: shine }, uShade: { value: new Vector3(...shade) } },
         side: twoSided ? DoubleSide : FrontSide,
         toneMapped: false,
       }),
