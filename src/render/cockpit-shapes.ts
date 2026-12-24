@@ -40,27 +40,6 @@ export function roundBall(detail: number, lump = 0) {
 /** A drop, chip or spark: whatever its scale makes of it. */
 export const beadGeometry = () => paint(roundBall(1), '#ffffff');
 
-/** Smooth lobes that read as one soft cloud. */
-export function cloudGeometry() {
-  const lobes = [
-    [0, 0, 0, 0.74],
-    [0.6, -0.1, 0.18, 0.5],
-    [-0.52, -0.08, 0.36, 0.54],
-    [-0.14, -0.06, -0.6, 0.5],
-    [0.14, 0.46, 0.08, 0.5],
-  ];
-  return merge(
-    lobes.map(([x, y, z, r], i) =>
-      paint(
-        roundBall(i ? 1 : 2)
-          .scale(r, r, r)
-          .translate(x, y, z),
-        '#ffffff',
-      ),
-    ),
-  );
-}
-
 /** One gore of a burst balloon: a curved leaf of rubber with a rolled, wavy edge. */
 export function petalGeometry() {
   const at: number[] = [],

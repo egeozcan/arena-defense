@@ -6,7 +6,6 @@ import {
   Color,
   CylinderGeometry,
   Float32BufferAttribute,
-  IcosahedronGeometry,
   InstancedMesh,
   Object3D,
   Vector3,
@@ -21,7 +20,7 @@ import { LANDING, SCRAP_TICKS, TREAD_TICKS } from '../ui/traces';
 import { drawStreams } from './streams';
 import { clearOfVehicles, CRUMBS, LEAD, PopRanks, SUPPORT, underBalloons } from './crowd';
 import { useCalm, useQuality } from './motion';
-import { LAY, SHAPE, SpriteBatch } from './sprites';
+import { LAY, SHAPE, smoke, SpriteBatch } from './sprites';
 import { merge, paint, PropBatch } from './toon-props';
 
 const forward = new Vector3(0, 0, 1);
@@ -124,29 +123,8 @@ const powders = new Map<string, string>();
 function powder(hue: string) {
   let pale = powders.get(hue);
   if (!pale)
-    powders.set(hue, (pale = `#${new Color(hue).lerp(new Color('#fff3dd'), 0.12).getHexString()}`));
+    powders.set(hue, (pale = `#${new Color(hue).lerp(new Color('#fff3dd'), 0.34).getHexString()}`));
   return pale;
-}
-/** A lumpy little cloud rather than a ball. */
-function puffGeometry() {
-  const lobes = [
-    [0, 0, 0, 0.78],
-    [0.62, -0.12, 0.2, 0.56],
-    [-0.5, -0.1, 0.42, 0.6],
-    [-0.12, -0.08, -0.62, 0.54],
-    [0.12, 0.5, 0.1, 0.5],
-  ];
-  return merge(
-    lobes.map(([x, y, z, r], i) => {
-      const ball = new IcosahedronGeometry(r, i ? 1 : 2);
-      ball.deleteAttribute('uv');
-      ball.deleteAttribute('normal');
-      const smooth = mergeVertices(ball);
-      ball.dispose();
-      smooth.computeVertexNormals();
-      return paint(smooth.translate(x, y, z), '#ffffff');
-    }),
-  );
 }
 // Repeatable scatter, so an effect looks the same on every frame it is drawn.
 function scatter(seed: number) {
@@ -167,7 +145,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
       flecks: new PropBatch(paint(new BoxGeometry(), '#ffffff'), 1200),
       shreds: new PropBatch(shredGeometry(), 1000, { twoSided: true, shine: 0.8 }),
       settled: new PropBatch(shredGeometry(), 300, { twoSided: true, shine: 0.3 }),
-      puffs: new PropBatch(puffGeometry(), 320, { shade: [0.6, 0.46, 0.62], soft: true }),
+      puffs: new SpriteBatch(420, 3),
       coins: new PropBatch(coinGeometry(), 90, { shine: 1 }),
     }),
     [],
@@ -260,13 +238,20 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         angle,
       );
 
-    const puff = (x: number, y: number, z: number, size: number, hue: string, faint = 0.15) => {
-      size *= clear(x, y, z) * (overview ? 1 : 0.5);
-      if (size <= 0.02) return;
-      obj.position.set(x, Math.max(size * 0.5, y), z);
-      obj.rotation.set(0, x * 3 + z, 0);
-      obj.scale.set(size, size * 0.86, size);
-      puffs.add(obj, hue, faint);
+    /** A cloud of dust or smoke; `old` runs from 0 to 1, `seed` tells it from the others. */
+    const puff = (
+      x: number,
+      y: number,
+      z: number,
+      size: number,
+      hue: string,
+      old: number,
+      seed: number,
+    ) => {
+      size *= clear(x, y, z) * (overview ? 1.35 : 0.75);
+      if (size <= 0.03) return;
+      y = Math.max(size * 0.5, y);
+      puffs.add(SHAPE.smoke, LAY.face, x, y, z, size, size * 0.94, hue, 1, smoke(seed, old));
     };
     /** What flashes above the floor lights it up: `t` runs from 0 to 1 as it dies away. */
     const lightFloor = (x: number, z: number, r: number, hue: string, t: number, much = 1) => {
@@ -455,7 +440,9 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             y + age * 0.8,
             z + Math.cos(hit.angle) * (0.3 + age * (2 + i)),
             bold * 0.34 * Math.sin(Math.min(1, age / 0.36) * Math.PI) * (1 - i * 0.18),
-            hay ? '#fff0c4' : '#eceee6',
+            hay ? '#f3dca0' : '#dfe2da',
+            age / 0.4,
+            hit.tick + i * 7,
           );
         for (let i = 0; i < some(10); i++) {
           const a = hit.angle + Math.sin(i * 2.4 + hit.tick) * 1.25;
@@ -582,8 +569,9 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
               (0.28 + scatter(i + hit.tick) * 0.2) *
               Math.sin((0.25 + (age / 0.48) * 0.75) * Math.PI) *
               power,
-            hit.kind === 'mixer' ? '#e3e5dc' : '#f0dcb4',
-            0.1 + (age / 0.48) * 0.6,
+            hit.kind === 'mixer' ? '#d9dcd2' : '#e8cf9e',
+            age / 0.48,
+            hit.tick + i * 5,
           );
         }
         const wave = (0.6 + age * 6) * power;
@@ -700,20 +688,23 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             t * 0.9,
           );
         }
-      // Flash, then rubber, and last the powder from inside, which opens out and thins away.
-      if (!calm && age > 0.07 && age < 0.72 && lead)
-        for (let i = 0; i < some(7); i++) {
+      // Flash, then rubber, and last the powder from inside: one cloud that opens out, with a few
+      // wisps thrown off it.
+      if (!calm && age > 0.06 && age < 0.74 && lead)
+        for (let i = 0; i < 1 + some(3); i++) {
           const angle = e.id + i * 2.4,
-            t = (age - 0.07) / 0.65,
+            t = (age - 0.06 - (i ? 0.05 : 0)) / 0.63,
             open = 1 - (1 - t) ** 3,
-            r = size * (0.12 + open * 0.6) * (0.45 + 0.55 * scatter(e.id * 1.7 + i));
+            r = i ? size * (0.35 + open * 0.75) : 0;
+          if (t <= 0 || t >= 1) continue;
           puff(
             e.x + Math.cos(angle) * r,
-            e.y + Math.sin(i * 2.1 + e.id) * r * 0.45 + t * 0.6,
+            e.y + Math.sin(i * 2.1 + e.id) * r * 0.4 + t * 0.7,
             e.z + Math.sin(angle) * r,
-            size * (0.17 + scatter(e.id + i) * 0.24) * (0.55 + open * 0.65),
-            i % 4 === 1 ? '#ffe9cf' : powder(e.color),
-            t ** 1.6,
+            size * (i ? 0.2 + scatter(e.id + i) * 0.16 : 0.62) * (0.5 + open * 0.55),
+            powder(e.color),
+            t,
+            e.id + i * 11,
           );
         }
       if (!calm && age < 0.3 && spend.sparks) {
@@ -959,8 +950,9 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             (0.2 + scatter(i * 3 + v.id) * 0.13) *
             Math.sin(Math.min(1, t * 1.15 + 0.08) * Math.PI) *
             power,
-          soil ? '#f3dfb6' : '#efebdc',
-          0.25 + t * 0.7,
+          soil ? '#e6c98f' : '#ddd6c6',
+          t,
+          i * 3 + v.id,
         );
       }
     }

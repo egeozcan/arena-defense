@@ -9,12 +9,11 @@ import {
   Matrix4,
   Object3D,
   ShaderMaterial,
-  Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rgb } from './sprites';
 
-// Small painted parts (straps, crates, shreds, dust) share one inexpensive shader:
+// Small painted parts (straps, crates, shreds) share one inexpensive shader:
 // vertex colour times instance tint, wrapped light from the sun side and a sky rim.
 const vertexShader = /* glsl */ `
   attribute vec3 aPaint;
@@ -35,8 +34,6 @@ const vertexShader = /* glsl */ `
   }`;
 const fragmentShader = /* glsl */ `
   uniform float uShine;
-  uniform vec3 uShade;
-  uniform float uSoft;
   varying vec3 vColor;
   varying vec3 vNormalW;
   varying vec3 vNormalV;
@@ -46,23 +43,15 @@ const fragmentShader = /* glsl */ `
     vec3 n = normalize(vNormalW) * side;
     vec3 v = normalize(vNormalV) * side;
     float sun = dot(n, normalize(vec3(-0.42, 0.78, 0.47))) * 0.5 + 0.5;
-    vec3 color = mix(pow(vColor, vec3(1.5)) * uShade, vColor, smoothstep(0.18, 0.72, sun));
+    vec3 color = mix(pow(vColor, vec3(1.5)) * vec3(0.66, 0.7, 0.86), vColor, smoothstep(0.18, 0.72, sun));
     color += (vec3(1.0, 0.98, 0.9) - color) * smoothstep(0.78, 1.0, sun) * 0.22;
     float spec = max(0.0, dot(v, normalize(vec3(-0.42, 0.6, 0.68))));
     color *= mix(0.8, 1.0, smoothstep(-0.5, 0.55, v.y - v.x * 0.5));
     color += uShine * smoothstep(0.9, 0.98, spec) * vec3(0.7);
     color += pow(1.0 - clamp(v.z, 0.0, 1.0), 3.0) * vec3(0.16, 0.2, 0.24);
     float grey = dot(color, vec3(0.3, 0.55, 0.15));
-    color = mix(color, mix(vec3(grey), vec3(0.72, 0.67, 0.58), 0.55), vDim * 0.6 * (1.0 - uSoft));
-    // Dust is a solid thing for a moment, lit on one side. Then it wears away from its rim inward,
-    // and keeps a clean edge until the last of it is gone.
-    float worn = vDim * 0.97;
-    float thick = smoothstep(worn - 0.04, worn + 0.05 + vDim * 0.12, v.z) * (1.0 - vDim * vDim * 0.35);
-    color = mix(color, pow(vColor, vec3(1.25)) * uShade, uSoft * 0.85 * (1.0 - smoothstep(0.3, 0.6, sun)));
-    // Drawn like a cloud in a comic: a deep edge runs round every lobe.
-    float edge = smoothstep(worn + 0.5, worn + 0.2, v.z);
-    color = mix(color, pow(vColor, vec3(1.7)) * uShade * 0.8, uSoft * 0.62 * edge);
-    gl_FragColor = vec4(color, mix(1.0, thick, uSoft));
+    color = mix(color, mix(vec3(grey), vec3(0.72, 0.67, 0.58), 0.55), vDim * 0.6);
+    gl_FragColor = vec4(color, 1.0);
   }`;
 
 /** Bakes one display-space colour into a geometry and drops what the shader does not read. */
@@ -92,7 +81,7 @@ export class PropBatch {
   constructor(
     geometry: BufferGeometry,
     private readonly limit: number,
-    { shine = 0, twoSided = false, soft = false, shade = [0.66, 0.7, 0.86] } = {},
+    { shine = 0, twoSided = false } = {},
   ) {
     this.tint = new InstancedBufferAttribute(new Float32Array(limit * 4), 4);
     this.tint.setUsage(DynamicDrawUsage);
@@ -102,13 +91,7 @@ export class PropBatch {
       new ShaderMaterial({
         vertexShader,
         fragmentShader,
-        uniforms: {
-          uShine: { value: shine },
-          uSoft: { value: soft ? 1 : 0 },
-          uShade: { value: new Vector3(...shade) },
-        },
-        transparent: soft,
-        depthWrite: !soft,
+        uniforms: { uShine: { value: shine } },
         side: twoSided ? DoubleSide : FrontSide,
         toneMapped: false,
       }),

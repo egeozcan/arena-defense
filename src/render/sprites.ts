@@ -39,7 +39,12 @@ export const SHAPE = {
   wave: 18,
   /** The print of a tyre or a track over one stretch of ground, along its length. */
   tread: 19,
+  /** A cloud of smoke or dust; its parameter comes from `smoke()`. Leave its angle at 0. */
+  smoke: 20,
 } as const;
+/** Which of many clouds it is, a whole number, and its age from 0 to 1, as one parameter. */
+export const smoke = (seed: number, age: number) =>
+  (Math.abs(Math.floor(seed)) % 61) + Math.min(0.99, Math.max(0, age));
 /**
  * How a sprite is placed: facing the camera, flat on the floor, hanging down from its point,
  * or facing the camera behind whatever is round the point, as shade on the things beyond.
@@ -224,6 +229,39 @@ const fragmentShader = /* glsl */ `
       float lug = abs(fract(vP.y + across * 0.32) - 0.5);
       float soft = max(fwidth(vP.y), 0.03);
       a = smoothstep(1.0, 0.72, across) * (0.42 + 0.58 * smoothstep(0.25 + soft, 0.25 - soft, lug));
+    } else if (shape == 20) {
+      // A cloud as a comic draws it: billows that melt into one body, one side in the sun and the
+      // other in a deep shade of the same colour. With age it opens out and is eaten into curls.
+      float seed = floor(param), old = fract(param);
+      float top = 0.0, all = 0.0;
+      vec3 n = vec3(0.0);
+      for (int i = 0; i < 8; i++) {
+        float f = float(i);
+        float luck = fract(sin(seed * 17.31 + f * 43.71) * 43758.5);
+        float turn = f * 2.399 + seed;
+        vec2 at = vec2(cos(turn), sin(turn) * 0.82) * step(0.5, f) * (0.32 + 0.17 * luck) * (0.8 + 0.3 * old);
+        float wide = i == 0 ? 0.5 : 0.24 + 0.19 * luck;
+        vec2 q = (vP - at) / wide;
+        float h = 1.0 - dot(q, q);
+        if (h <= 0.0) continue;
+        h = sqrt(h);
+        float weight = exp(h * wide * 16.0);
+        top = max(top, h * wide);
+        n += vec3(q, h) * weight;
+        all += weight;
+      }
+      n = normalize(n / max(all, 1e-4) + vec3(0.0, 0.0, 1e-3));
+      float curl = sin(vP.x * 9.0 + seed * 3.0 + sin(vP.y * 7.0 + seed) * 1.6)
+        * sin(vP.y * 8.0 - seed + sin(vP.x * 6.0) * 1.4) * 0.5 + 0.5;
+      a = inside(0.03 + old * old * 0.3 + old * 0.34 * (curl - 0.25) - top);
+      float sun = dot(n, normalize(vec3(-0.42, 0.72, 0.5)));
+      vec3 deep = pow(vColor.rgb, vec3(1.35)) * vec3(0.62, 0.5, 0.72);
+      vec3 pale = mix(vColor.rgb, vec3(0.98, 0.95, 0.88), 0.55);
+      color = mix(deep, vColor.rgb, smoothstep(0.02, 0.2, sun));
+      color = mix(color, pale, smoothstep(0.5, 0.68, sun));
+      // The last of it lets the light through.
+      color = mix(color, pale, old * 0.2);
+      a *= 1.0 - 0.45 * smoothstep(0.6, 1.0, old);
     } else {
       // Four chevrons marching toward +y, fading out at both ends of the lane.
       float lane = vP.y * 0.5 + 0.5;

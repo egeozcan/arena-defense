@@ -6,11 +6,11 @@ import type { SimVehicle } from '../sim/engine';
 import { vehicleStats, vehicleTool } from '../sim/capabilities';
 import { driverSide, type DriverInput } from '../sim/vehicle-pilot';
 import type { SimView } from '../ui/sim-client';
-import { beadGeometry, cloudGeometry, coinGeometry, Jet, petalGeometry } from './cockpit-shapes';
+import { beadGeometry, coinGeometry, Jet, petalGeometry } from './cockpit-shapes';
 import { asideFrom, type Aside } from './cab-view';
 import type { DriverRig } from './driver-rig';
 import { useCalm, useQuality } from './motion';
-import { LAY, SHAPE, SpriteBatch } from './sprites';
+import { LAY, SHAPE, smoke, SpriteBatch } from './sprites';
 import { PropBatch } from './toon-props';
 
 // The driver's own tool at work, drawn for an eye a few metres away. Effects of the other
@@ -131,7 +131,7 @@ export function CockpitEffects({
       air: new SpriteBatch(260, 6),
       beads: new PropBatch(beadGeometry(), 900, { shine: 0.8 }),
       petals: new PropBatch(petalGeometry(), 360, { twoSided: true, shine: 0.9 }),
-      puffs: new PropBatch(cloudGeometry(), 150),
+      puffs: new SpriteBatch(200, 5),
       coins: new PropBatch(coinGeometry(), 40, { shine: 0.8 }),
     }),
     [],
@@ -212,13 +212,20 @@ export function CockpitEffects({
       obj.scale.set(size, size, size * stretch);
       beads.add(obj, hue);
     };
-    const puff = (px: number, py: number, pz: number, size: number, hue: string) => {
-      size *= open(px, py, pz, 1.1);
-      if (size < 0.01) return;
-      obj.position.set(px, Math.max(size * 0.45, py), pz);
-      obj.rotation.set(0, px * 3 + pz, 0);
-      obj.scale.set(size, size * 0.84, size);
-      puffs.add(obj, hue);
+    /** A cloud of dust or smoke; `old` runs from 0 to 1, `seed` tells it from the others. */
+    const puff = (
+      px: number,
+      py: number,
+      pz: number,
+      size: number,
+      hue: string,
+      old: number,
+      seed: number,
+    ) => {
+      size *= open(px, py, pz, 1.1) * 1.5;
+      if (size < 0.015) return;
+      py = Math.max(size * 0.45, py);
+      puffs.add(SHAPE.smoke, LAY.face, px, py, pz, size, size * 0.92, hue, 1, smoke(seed, old));
     };
     const front = driverSide(v, input.current) === 'front';
 
@@ -343,7 +350,9 @@ export function CockpitEffects({
               aim.y + t * 0.25,
               aim.z + Math.sin(i * 1.9 + time) * spread * 0.7,
               0.22 * Math.sin(t * Math.PI),
-              '#e6fffb',
+              '#dcfaf5',
+              t,
+              i * 5,
             );
         }
       }
@@ -372,7 +381,9 @@ export function CockpitEffects({
             my + Math.sin(a) * r * 0.75,
             mz + az * far - ax * Math.cos(a) * r,
             0.1 * Math.sin(Math.min(1, 0.22 + t) * Math.PI),
-            '#fff1cb',
+            '#f3dda6',
+            t,
+            hit.tick + i,
           );
         }
         for (let i = 0; i < some(hay ? 34 : 20); i++) {
@@ -525,7 +536,9 @@ export function CockpitEffects({
             0.12 + t * 0.4,
             hz + Math.sin(a) * out,
             0.3 * r * Math.sin((0.2 + t * 0.8) * Math.PI),
-            kind === 'mixer' ? '#e6e9e4' : '#f3e0bb',
+            kind === 'mixer' ? '#d9dcd6' : '#e8cf9e',
+            t,
+            hit.tick + i,
           );
         }
       }
@@ -578,7 +591,9 @@ export function CockpitEffects({
             e.y + aside.y * drag * 3 - i * size * 0.3,
             z0 + aside.z * (0.15 + i * 0.35 + drag * 4),
             size * (0.42 - i * 0.12) * Math.sin(Math.min(1, 0.25 + t * 0.8) * Math.PI),
-            i ? e.color : '#fff6e6',
+            i ? e.color : '#f6e6cc',
+            t * 0.8,
+            e.id + i,
           );
         continue;
       }
@@ -631,7 +646,9 @@ export function CockpitEffects({
           e.y + aside.y * out + Math.sin(a) * size * 0.35,
           z0 + aside.z * out + Math.sin(a) * size * 0.4,
           size * 0.24 * Math.sin((0.3 + t * 0.7) * Math.PI),
-          '#fff6e6',
+          '#f6e6cc',
+          t * 0.9,
+          e.id + i * 3,
         );
       }
       if (!calm)
@@ -697,7 +714,9 @@ export function CockpitEffects({
           (0.16 + scatter(count + 7) * 0.14 + t * 0.16) *
             Math.sin(Math.min(1, 0.12 + t) * Math.PI) *
             (bold * 0.8 + turn * 0.5),
-          sim.arena.kind === 'barn' ? '#f2dca6' : '#eee4d0',
+          sim.arena.kind === 'barn' ? '#e6c98f' : '#ddd4c2',
+          t,
+          count,
         );
       }
       const cell = 15,

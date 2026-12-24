@@ -374,7 +374,7 @@ function barnFloor(arena: Arena, scale: number, marks: number) {
   }
 
   // Slippery straw covers the whole bay near the road, up to a sill in the floor.
-  boards(p, [0, d - 6, w, 6], ['#a27b52', '#ab845b', '#99734c', '#b28c62', '#a47e58'], {
+  boards(p, [0, d - 6, w, 6], ['#a3845f', '#ab8c67', '#9a7b58', '#b1926c', '#a58663'], {
     board: 1,
     length: 9,
   });
