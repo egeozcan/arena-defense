@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
+  type BufferGeometry,
   CanvasTexture,
   type Group,
   type InstancedMesh,
@@ -17,6 +18,7 @@ import { TRACK_HALF_LENGTH, TRACK_LINK_COUNT, trackLinkPose } from './running-ge
 import {
   carrierGeometry,
   hubGeometry,
+  type RimStyle,
   rollerGeometry,
   tireGeometry,
   trackShoeGeometry,
@@ -90,17 +92,21 @@ function rubberMap() {
   return map;
 }
 
+const RIMS: Partial<Record<VehicleKind, RimStyle>> = {
+  harvester: 'spoke',
+  sprayer: 'dish',
+  baler: 'star',
+  blower: 'swept',
+  mixer: 'truck',
+};
 // Fixed set of shared shapes; tintable hub caps keep the cache independent of paint combinations.
-const hub = hubGeometry();
-function wheelSet(radius: number) {
-  return {
-    tire: tireGeometry(radius),
-    rim: wheelGeometry(radius, false),
-    cleated: wheelGeometry(radius, true),
-  };
+const tires = { big: tireGeometry(0.58), small: tireGeometry(0.43) };
+const made = new Map<string, BufferGeometry>();
+function shared(key: string, make: () => BufferGeometry) {
+  let geometry = made.get(key);
+  if (!geometry) made.set(key, (geometry = make()));
+  return geometry;
 }
-const front = wheelSet(0.58);
-const back = wheelSet(0.43);
 let rubber: CanvasTexture | undefined;
 
 interface RunningGearProps {
@@ -142,7 +148,8 @@ export function Wheel({
     rotor = useRef<Group>(null);
   const radius = big ? 0.58 : 0.43;
   const r = radius * tireScale;
-  const shape = big ? front : back;
+  const style = RIMS[kind] ?? 'spoke',
+    chains = traction >= 2;
   useFrame(() => {
     const alpha = interpolation?.current ?? 1;
     const steer = vehicle ? vehicle.psteer + (vehicle.steer - vehicle.psteer) * alpha : 0;
@@ -154,14 +161,23 @@ export function Wheel({
     <group position={[x, r, z]} ref={knuckle} name={kind + '-wheel'}>
       <group rotation={[0, 0, Math.PI / 2]} scale={[tireScale, 1, tireScale]}>
         <group ref={rotor}>
-          <mesh geometry={shape.tire} castShadow receiveShadow>
+          <mesh geometry={big ? tires.big : tires.small} castShadow receiveShadow>
             <meshStandardMaterial map={(rubber ??= rubberMap())} vertexColors roughness={0.88} />
           </mesh>
           <group scale={[1, x > 0 ? -1 : 1, 1]}>
-            <mesh geometry={traction >= 2 ? shape.cleated : shape.rim} receiveShadow>
+            <mesh
+              geometry={shared(`${style}${radius}${chains}`, () =>
+                wheelGeometry(radius, chains, style),
+              )}
+              receiveShadow
+            >
               <meshStandardMaterial vertexColors metalness={0.38} roughness={0.42} />
             </mesh>
-            <mesh geometry={hub} scale={[radius, 1, radius]} receiveShadow>
+            <mesh
+              geometry={shared(`hub${style}`, () => hubGeometry(style))}
+              scale={[radius, 1, radius]}
+              receiveShadow
+            >
               <meshStandardMaterial
                 vertexColors
                 color={traction >= 1 ? UPGRADE_COLORS.traction : paint}

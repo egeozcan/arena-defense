@@ -159,7 +159,7 @@ const OIL = /* glsl */ `
     vec3 c = mix(vec3(0.05, 0.045, 0.075), vec3(0.1, 0.085, 0.13), puff(q));
     c += rainbow * shows * (0.2 + 0.3 * fresnel);
     c = mix(c, sky, clamp(0.13 + 0.95 * fresnel + bend * 0.16, 0.0, 0.82));
-    c += vec3(1.0, 0.93, 0.78) * (pow(sun, 260.0) * 1.6 + pow(sun, 24.0) * 0.26);
+    c += vec3(1.0, 0.93, 0.78) * (pow(sun, 260.0) * 1.6 + pow(sun, 24.0) * 0.26) * (isOrthographic ? 1.0 - bend : 1.0);
     // Thin at the very edge, where the ground looks through.
     float a = mix(0.62, 0.985, smoothstep(0.0, 0.1, shore));`;
 const RAIN = /* glsl */ `

@@ -27,6 +27,8 @@ const ghost = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 function build(vehicle: SimVehicle) {
   const { kind, upgrades } = vehicle;
   let { paint } = vehicleAppearance(kind, upgrades);
+  // Lemon in full sun, right before one's eyes, would pale: from the seat it is a warmer yellow.
+  if (kind === 'excavator') paint = '#ffc400';
   // Red is what the low sun bleaches most, and here it lies right under the driver's eyes.
   if (kind === 'harvester')
     paint = `#${new Color(paint).lerp(new Color('#c80f08'), 0.55).getHexString()}`;

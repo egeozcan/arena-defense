@@ -84,9 +84,114 @@ export function tireGeometry(radius: number) {
   ]);
 }
 
-export function wheelGeometry(radius: number, chains: boolean) {
+/** Every wheeled machine rolls on rims of its own. */
+export type RimStyle = 'spoke' | 'dish' | 'star' | 'swept' | 'truck';
+
+/** Lays copies of a part around the axle; it is built pointing outwards along +X. */
+function around(count: number, part: BufferGeometry, turn = 0) {
+  return Array.from({ length: count }, (_, i) =>
+    part.clone().rotateY(turn + (i / count) * Math.PI * 2),
+  );
+}
+
+/** A flat bar in the face of the wheel, from one radius to another, narrower towards its end. */
+function bar(from: number, to: number, wide: number, tip: number, y: number, shade: string) {
+  const part = new BoxGeometry(to - from, 0.047, wide, 3, 1, 1).translate((from + to) / 2, y, 0);
+  const at = part.getAttribute('position');
+  for (let i = 0; i < at.count; i++) {
+    const t = (at.getX(i) - from) / (to - from);
+    at.setZ(i, at.getZ(i) * (1 + (tip / wide - 1) * t));
+  }
+  part.computeVertexNormals();
+  return tint(part, shade);
+}
+
+function nuts(count: number, out: number, y: number, size = 0.021) {
+  return around(
+    count,
+    tint(
+      new CylinderGeometry(size * 0.85, size, 0.034, 6).translate(out, y, 0),
+      '#e7e6db',
+      '#c9ccc6',
+    ),
+    Math.PI / count,
+  );
+}
+
+function rimFace(style: RimStyle, r: number): BufferGeometry[] {
+  const cream = '#f2e7cb';
+  switch (style) {
+    case 'dish':
+      // The painted dish is part of the hub: here are only the clamps that hold it to the rim.
+      return [
+        ...around(
+          8,
+          tint(new BoxGeometry(r * 0.09, 0.05, r * 0.15).translate(r * 0.485, 0.205, 0), '#cfd3cd'),
+        ),
+        ...nuts(8, r * 0.485, 0.24, 0.024).map((nut) => nut.rotateY(-Math.PI / 8)),
+      ];
+    case 'star':
+      // Five forked arms.
+      return [
+        ...around(5, bar(r * 0.1, r * 0.34, r * 0.2, r * 0.16, 0.194, cream)),
+        ...[-1, 1].flatMap((side) =>
+          around(
+            5,
+            bar(0, r * 0.22, r * 0.085, r * 0.1, 0.194, cream)
+              .rotateY(side * 0.5)
+              .translate(r * 0.29, 0, side * -r * 0.035),
+          ),
+        ),
+        ...nuts(5, r * 0.36, 0.226),
+      ];
+    case 'swept':
+      // Blades that lean into the turn, like those of the fan on its back.
+      return [
+        ...around(
+          9,
+          bar(r * 0.12, r * 0.47, r * 0.06, r * 0.13, 0.192, cream)
+            .rotateY(0.34)
+            .translate(0, 0, r * 0.1),
+        ),
+        ...nuts(9, r * 0.2, 0.236, 0.013),
+      ];
+    case 'truck':
+      // A pressed steel disc that bulges out, with hand holes and a full ring of nuts.
+      return [
+        turned(32, [
+          [r * 0.46, 0.17, '#8d8f88'],
+          [r * 0.4, 0.186, cream],
+          [r * 0.3, 0.222, '#fff6de'],
+          [r * 0.22, 0.226, cream],
+          [0, 0.226, cream],
+        ]),
+        ...around(
+          8,
+          tint(
+            new CylinderGeometry(r * 0.052, r * 0.052, 0.02, 12)
+              .scale(0.8, 1, 1.35)
+              .rotateZ(-0.34)
+              .translate(r * 0.358, 0.203, 0),
+            '#10181d',
+          ),
+        ),
+        ...nuts(10, r * 0.255, 0.238, 0.018),
+      ];
+    default:
+      return wheelDetailMatrices(r, 1).spokes.flatMap((matrix) => [
+        tint(new BoxGeometry(r * 0.42, 0.047, r * 0.14), cream)
+          .translate(r * 0.015, -0.056, 0)
+          .applyMatrix4(matrix),
+        tint(new CylinderGeometry(0.019, 0.023, 0.031, 6), '#e7e6db')
+          .translate(-r * 0.045, -0.009, 0)
+          .applyMatrix4(matrix),
+      ]);
+  }
+}
+
+export function wheelGeometry(radius: number, chains: boolean, style: RimStyle = 'spoke') {
   const r = radius;
-  const { spokes, chains: straps } = wheelDetailMatrices(r, 1);
+  const { chains: straps } = wheelDetailMatrices(r, 1);
   const disk = turned(32, [
     [r * 0.57, -0.17, '#2b393e'],
     [r * 0.57, 0.201, '#585e61'],
@@ -101,8 +206,6 @@ export function wheelGeometry(radius: number, chains: boolean) {
     new CylinderGeometry(r * 0.55, r * 0.55, 0.025, 12).translate(0, -0.17, 0),
     '#33434c',
   );
-  const spoke = tint(new BoxGeometry(r * 0.42, 0.047, r * 0.14), '#f2e7cb');
-  const stud = tint(new CylinderGeometry(0.019, 0.023, 0.031, 6), '#e7e6db');
   const axle = turned(12, [
     [r * 0.16, 0.23, '#1a262d'],
     [r * 0.145, 0.261, '#e1e3d6'],
@@ -111,19 +214,7 @@ export function wheelGeometry(radius: number, chains: boolean) {
     [r * 0.086, 0.271, '#27343d'],
     [0, 0.271, '#414e55'],
   ]);
-  const parts = [disk, back, axle];
-  for (const matrix of spokes) {
-    parts.push(
-      spoke
-        .clone()
-        .translate(r * 0.015, -0.056, 0)
-        .applyMatrix4(matrix),
-      stud
-        .clone()
-        .translate(-r * 0.045, -0.009, 0)
-        .applyMatrix4(matrix),
-    );
-  }
+  const parts = [disk, back, axle, ...rimFace(style, r)];
   if (chains) {
     // One chain runs in a zigzag right round the tread, hooked into a ring on either side.
     const link = tint(new TorusGeometry(0.041, 0.0135, 5, 9), '#c9d2d4');
@@ -170,7 +261,43 @@ export function wheelGeometry(radius: number, chains: boolean) {
   return mergeGeometries(parts);
 }
 
-export function hubGeometry() {
+/** What of a wheel takes the vehicle's paint, for a wheel of radius one. */
+export function hubGeometry(style: RimStyle = 'spoke') {
+  if (style === 'dish')
+    return mergeGeometries([
+      turned(32, [
+        [0.45, 0.17, '#4e575e'],
+        [0.45, 0.2, '#e4e4e4'],
+        [0.41, 0.2, '#ffffff'],
+        [0.24, 0.166, '#c4c4c4'],
+        [0.215, 0.17, '#ffffff'],
+        [0.2, 0.236, '#ffffff'],
+        [0, 0.236, '#8d8d8d'],
+      ]),
+      ...around(
+        6,
+        tint(
+          new CylinderGeometry(0.062, 0.062, 0.012, 14).rotateZ(0.2).translate(0.33, 0.186, 0),
+          '#1a1f22',
+        ),
+      ),
+    ]);
+  if (style === 'swept' || style === 'star')
+    return turned(24, [
+      [0.21, 0.17, '#4e575e'],
+      [0.21, 0.221, '#c6c6c6'],
+      [0.185, 0.24, '#ffffff'],
+      [0.12, 0.247, '#ffffff'],
+      [0, 0.247, '#6d6d6d'],
+    ]);
+  if (style === 'truck')
+    return turned(24, [
+      [0.2, 0.2, '#4e575e'],
+      [0.2, 0.245, '#d8d8d8'],
+      [0.17, 0.275, '#ffffff'],
+      [0.1, 0.29, '#ffffff'],
+      [0, 0.292, '#ffffff'],
+    ]);
   return turned(24, [
     [0.3, 0.17, '#4e575e'],
     [0.3, 0.219, '#c6c6c6'],

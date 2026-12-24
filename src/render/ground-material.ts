@@ -170,7 +170,7 @@ const matters = /* glsl */ `
     c = mix(c, base * mix(vec3(0.6, 0.7, 0.62), vec3(1.3, 1.26, 0.98), smoothstep(0.08, 0.6, h.a)), lawn);
     // Tarmac is a bed of small stones, worn flat and dark in between.
     vec4 chips = texture2D(uRelief, p / 0.92 + 0.17);
-    c = mix(c, base * mix(vec3(0.66, 0.67, 0.72), vec3(1.3, 1.29, 1.26), smoothstep(0.1, 0.86, chips.b)), tar);
+    c = mix(c, base * mix(vec3(0.86, 0.88, 0.95), vec3(1.42, 1.42, 1.42), smoothstep(0.1, 0.86, chips.b)), tar);
     groundKind = vec4(earth, poured, stony, lawn);
     groundCover = vec2(straw, tar);
     if (straw > 0.02) {

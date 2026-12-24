@@ -73,8 +73,8 @@ function leafMaterial(rich: boolean) {
         #endif
         float grey = diffuseColor.r;
         // Down in the crown a green turns cool and deep; on top it catches the sun.
-        vec3 deep = lit * vec3(0.2, 0.33, 0.38);
-        vec3 high = min(lit * vec3(1.22, 1.14, 0.86) + vec3(0.02, 0.018, 0.0), vec3(1.0));
+        vec3 deep = lit * vec3(0.3, 0.46, 0.46);
+        vec3 high = min(lit * vec3(1.14, 1.09, 0.9) + vec3(0.02, 0.018, 0.0), vec3(1.0));
         float sky = clamp(vLeaf.x + (vLeaf.y - 0.5) * 0.24, 0.0, 1.0);
         vec3 leaf = mix(deep, mix(lit, high, smoothstep(0.62, 1.0, sky)), smoothstep(0.02, 0.8, sky));
         leaf *= mix(0.8, 1.5, grey) * mix(0.93, 1.07, fract(vLeaf.y * 7.3));
@@ -97,7 +97,7 @@ function leafMaterial(rich: boolean) {
           // Sun through the leaves, seen against the light.
           vec3 sunV = normalize((viewMatrix * vec4(-0.5, 0.78, 0.39, 0.0)).xyz);
           float through = pow(clamp(dot(normalize(vViewPosition), -sunV) * 0.5 + 0.5, 0.0, 1.0), 2.0);
-          outgoingLight += diffuseColor.rgb * vec3(0.9, 1.0, 0.35) * through * 0.55 * vLeaf.x * max(0.0, 1.0 - vLeaf.w);
+          outgoingLight += diffuseColor.rgb * vec3(0.9, 1.0, 0.35) * through * 0.42 * vLeaf.x * max(0.0, 1.0 - vLeaf.w);
         }
         #include <opaque_fragment>`,
       );

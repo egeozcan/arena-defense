@@ -108,8 +108,25 @@ function stall(k: PropKit, o: Obstacle) {
           color: '#e0d0aa',
           bevel: 0.04,
         });
-    for (const x of [-1.6, 0, 1.5])
-      k.ball(x, 0.95, 0, 0.72, { color: '#d8b05a', flat: 0.55, vary: 0.14 });
+    // Forkfuls of hay, higher than the boards, with stalks hanging over them.
+    const reach = o.w / 2 - 0.5;
+    for (const [t, high] of [
+      [-0.78, 0.72],
+      [-0.25, 0.95],
+      [0.34, 0.8],
+      [0.84, 0.62],
+    ]) {
+      k.mound(t * reach, 0.72, 0, o.d * 0.52, high, {
+        color: '#e0b95f',
+        made: 'straw',
+        vary: 0.12,
+        lump: 0.34,
+      });
+      k.stalks(t * reach, 0.86, 0, 0.9, 0.3, o.d * 0.86, 34, 0.26, {
+        color: '#f0d68c',
+        vary: 0.2,
+      });
+    }
     for (let i = 0; i < 4; i++)
       for (const s of [-1, 1])
         k.box(0, 2.42 + 0.3 - i * 0.14, s * (0.14 + i * 0.3), o.w + 0.24, 0.09, 0.36, {

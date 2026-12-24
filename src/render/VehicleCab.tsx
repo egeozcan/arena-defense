@@ -134,7 +134,7 @@ function Roof({ kind, paint, width }: { kind: VehicleKind; paint: string; width:
           },
         ]}
       />
-      {/* A hatch with the number, to be read from above. */}
+      {/* A hatch with the number, tilted so that it reads from ahead as well as from above. */}
       {kind !== 'baler' && (
         <>
           <Hull
@@ -142,11 +142,11 @@ function Roof({ kind, paint, width }: { kind: VehicleKind; paint: string; width:
             position={[0, top - 0.012, 0.12]}
             end={0.02}
             cuts={[
-              { z: -0.21, w: width * 0.6, h: 0.05, r: 0.022 },
+              { z: -0.21, y: 0.065, w: width * 0.6, h: 0.18, r: 0.022 },
               { z: 0.21, w: width * 0.6, h: 0.05, r: 0.022 },
             ]}
           />
-          <mesh position={[0, top + 0.015, 0.12]} rotation={[-Math.PI / 2, 0, 0]}>
+          <mesh position={[0, top + 0.081, 0.12]} rotation={[0.3 - Math.PI / 2, 0, 0]}>
             <planeGeometry args={[width * 0.51, width * 0.255]} />
             <meshStandardMaterial map={fleetBadge(kind)} roughness={0.55} />
           </mesh>

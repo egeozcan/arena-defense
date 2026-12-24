@@ -634,10 +634,11 @@ export function gripKit(kind: VehicleKind, tier: number, paint: string) {
               <Boards
                 at={
                   tracked
-                    ? [s * (kind === 'bulldozer' ? 0.93 : 0.95), 1.02, -0.46]
+                    ? [s * (kind === 'bulldozer' ? 0.98 : 1.0), 0.93, -0.42]
                     : [s * 1.0, mudguard + 0.21, -0.72]
                 }
                 side={s}
+                flat={tracked}
               />
             )}
           </Both>
@@ -721,10 +722,10 @@ export function gripKit(kind: VehicleKind, tier: number, paint: string) {
   );
 }
 
-/** Slotted boards to put under a stuck wheel, strapped to the side. */
-function Boards({ at, side }: { at: Vec; side: number }) {
+/** Slotted boards to put under a stuck wheel, strapped to the side or laid on the track guard. */
+function Boards({ at, side, flat }: { at: Vec; side: number; flat: boolean }) {
   return (
-    <group position={at} rotation={[0, (side * Math.PI) / 2, 0]}>
+    <group position={at} rotation={[flat ? -1.3 : 0, (side * Math.PI) / 2, 0, 'YXZ']}>
       {[0, 1].map((n) => (
         <group key={n} position={[n * 0.03, n * 0.02, n * 0.045]}>
           <Paint size={[0.82, 0.24, 0.035]} color={traction} />

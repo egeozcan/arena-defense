@@ -84,6 +84,48 @@ function lane(p: Painter, w: number, d: number, tones: [string, string, string],
   ctx.globalAlpha = 1;
 }
 
+/** Low swells in the meadow: bright where they face the sun, cool and deep behind their backs. */
+function swells(p: Painter, barn: boolean) {
+  // Across the sunlight, which comes from -x and +z.
+  const turn = 0.9,
+    [sx, sz] = [-0.78, 0.62];
+  for (let row = 0; row < 9; row++)
+    for (let i = 0; i < 11; i++) {
+      const x = p.left + ((i + p.between(0.1, 0.9)) / 11) * p.width,
+        z = p.top + ((row + p.between(0.1, 0.9)) / 9) * p.depth,
+        r = p.between(2.2, 4.6);
+      const lean = turn + p.between(-0.3, 0.3);
+      p.stain(
+        x - sx * r * 0.62,
+        z - sz * r * 0.62,
+        r * 1.25,
+        r * 0.5,
+        barn ? '24,84,62' : '66,92,52',
+        0.5,
+        lean,
+      );
+      p.stain(
+        x - sx * r * 0.44,
+        z - sz * r * 0.44,
+        r,
+        r * 0.22,
+        barn ? '18,70,56' : '52,78,48',
+        0.42,
+        lean,
+      );
+      p.stain(
+        x + sx * r * 0.2,
+        z + sz * r * 0.2,
+        r * 1.15,
+        r * 0.62,
+        barn ? '190,222,96' : '204,206,112',
+        0.5,
+        lean,
+      );
+      p.stain(x + sx * r * 0.02, z + sz * r * 0.02, r * 0.85, r * 0.2, '236,240,150', 0.3, lean);
+    }
+}
+
 /** The land right beside the arena: roads, trodden edges and the arena's own shade. */
 function nearGround(kind: ArenaKind, w: number, d: number, scale: number) {
   const p = new Painter(w + APRON * 2, d + APRON * 2, scale, 331, -APRON, -APRON);
@@ -103,6 +145,7 @@ function nearGround(kind: ArenaKind, w: number, d: number, scale: number) {
       0.17,
       p.between(0, 3),
     );
+  swells(p, barn);
   // Taller grass stands in clumps with an edge to them, darker at the foot.
   for (let i = 0; i < 420; i++) {
     const [x, z] = [p.left + p.rng.next() * p.width, p.top + p.rng.next() * p.depth],

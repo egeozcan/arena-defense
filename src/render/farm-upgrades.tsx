@@ -1332,7 +1332,7 @@ export function blowerTools(u: VehicleUpgrades, paint: string) {
         <group name="specialist-blower-stage-2">
           {/* The petals have become the leaves of a shutter, from the mouth out to the duct. */}
           <mesh geometry={shutter(14, [0.9, 0.72], [1.14, 0.93], 0.035)} receiveShadow>
-            <Coat color="#8f9ea8" side={DoubleSide} />
+            <Coat color="#5f7280" side={DoubleSide} />
           </mesh>
           <Bolts
             way="z"

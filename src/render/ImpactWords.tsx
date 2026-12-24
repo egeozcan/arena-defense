@@ -93,6 +93,8 @@ interface Spot {
   kind: number;
   aside: number;
   lift: number;
+  /** Share of its full size. */
+  size: number;
 }
 
 /** One comic word at a time, for multi-pops and finished carriers only. */
@@ -106,7 +108,7 @@ export function ImpactWords({
   outline: FleetOutline;
 }) {
   const ref = useRef<Mesh>(null);
-  const spot = useRef<Spot>({ word: null, kind: 0, aside: 0, lift: 0 });
+  const spot = useRef<Spot>({ word: null, kind: 0, aside: 0, lift: 0, size: 1 });
   const words = useMemo(() => new PopWords(), [sim]);
   const calm = useCalm();
   const fleet = useMemo<number[]>(() => [], []);
@@ -166,11 +168,14 @@ export function ImpactWords({
       place.kind = word.word;
       place.aside = 0;
       place.lift = 2;
+      place.size = 1;
       if (flat) {
         // Above whatever is left of the crowd; to one side if the screen ends there.
         mesh.getWorldPosition(at).project(camera);
         const ceiling =
           ((1 - at.y) * size.height * 0.5 - (safeArea?.top ?? 0)) * perPixel - height * 0.55;
+        const cellar =
+          (-(at.y + 1) * size.height * 0.5 + (safeArea?.bottom ?? 0)) * perPixel + height * 0.55;
         const half = height * 1.35;
         const [leftEdge, rightEdge] = [
           (-(at.x + 1) * size.width * 0.5 + (safeArea?.left ?? 0)) * perPixel + half,
@@ -187,51 +192,54 @@ export function ImpactWords({
             radius + BERTH,
           );
         });
-        const tall = height * 0.5;
-        const clear = (aside: number, lift: number) => {
+        const clear = (aside: number, lift: number, size: number) => {
           for (let i = 0; i < fleet.length; i += 3)
             if (
               Math.hypot(
-                Math.max(0, Math.abs(fleet[i] - aside) - half),
-                Math.max(0, Math.abs(fleet[i + 1] - lift) - tall),
+                Math.max(0, Math.abs(fleet[i] - aside) - half * size),
+                Math.max(0, Math.abs(fleet[i + 1] - lift) - height * 0.5 * size),
               ) < fleet[i + 2]
             )
               return false;
           return true;
         };
         let best = Infinity;
-        for (const step of STEPS) {
-          const aside = half * step;
-          let lift = 1.6;
-          for (const b of sim.balloons) {
-            const [dx, dy, dz] = [b.x - word.x, b.y - word.y, b.z - word.z];
-            if (dx * dx + dz * dz > 100) continue;
-            const across = dx * right.x + dy * right.y + dz * right.z - aside,
-              above = dx * up.x + dy * up.y + dz * up.z;
-            if (Math.abs(across) < half + 0.8) lift = Math.max(lift, above + 1.5 + height * 0.42);
+        // A smaller word right beside the bang says more than a big one far from it.
+        for (const size of [1, 0.74])
+          for (const step of STEPS) {
+            const aside = half * step;
+            let [over, under] = [1.6, -1.6];
+            for (const b of sim.balloons) {
+              const [dx, dy, dz] = [b.x - word.x, b.y - word.y, b.z - word.z];
+              if (dx * dx + dz * dz > 100) continue;
+              const across = dx * right.x + dy * right.y + dz * right.z - aside,
+                above = dx * up.x + dy * up.y + dz * up.z;
+              if (Math.abs(across) >= half * size + 0.8) continue;
+              over = Math.max(over, above + 1.5 + height * 0.42 * size);
+              under = Math.min(under, above - 1.2 - height * 0.42 * size);
+            }
+            // Above the crowd and any vehicle in the way, or below them if that is nearer.
+            for (const way of [1, -1]) {
+              let lift = way > 0 ? over : under;
+              for (let n = 0; n < 24 && !clear(aside, lift, size); n++) lift += way * 0.5;
+              const kept = Math.max(cellar, Math.min(lift, Math.max(1.6, ceiling)));
+              const beyond = Math.max(0, leftEdge - aside, aside - rightEdge);
+              const cost =
+                Math.abs(lift) +
+                Math.abs(aside) * 0.8 +
+                (Math.abs(lift - kept) + beyond) * 6 +
+                (way < 0 ? 0.8 : 0) +
+                (size < 1 ? 1.6 : 0) +
+                (clear(aside, kept, size) ? 0 : 40);
+              if (cost >= best) continue;
+              best = cost;
+              place.aside = aside;
+              place.lift = kept;
+              place.size = size;
+            }
           }
-          // Over a vehicle in the way, or down to one side of the crowd if that is nearer.
-          const start = lift;
-          for (let up = 0; up < 24 && !clear(aside, lift); up++) {
-            const lower = start - up * 0.5;
-            if (step && lower > -4 && clear(aside, lower)) lift = lower;
-            else lift = start + up * 0.5;
-          }
-          const over = Math.max(0, lift - ceiling);
-          const beyond = Math.max(0, leftEdge - aside, aside - rightEdge);
-          const cost =
-            Math.abs(lift) +
-            Math.abs(aside) * 0.8 +
-            over * 6 +
-            beyond * 6 +
-            (clear(aside, Math.min(lift, Math.max(1.6, ceiling))) ? 0 : 40);
-          // Before the fleet has been drawn once there is nothing to keep off.
-          if (!fleet.length && sim.vehicles.length) place.word = null;
-          if (cost >= best) continue;
-          best = cost;
-          place.aside = aside;
-          place.lift = Math.min(lift, Math.max(1.6, ceiling));
-        }
+        // Before the fleet has been drawn once there is nothing to keep off.
+        if (!fleet.length && sim.vehicles.length) place.word = null;
       }
     }
     if (!flat) {
@@ -255,7 +263,7 @@ export function ImpactWords({
         ? 0.4 + (age / 0.09) * 0.95
         : 1 + 0.35 * Math.exp(-(age - 0.09) * 26) * Math.cos((age - 0.09) * 42);
     const leave = Math.min(1, (1 - age) / 0.16);
-    mesh.scale.setScalar(height * punch * (calm ? 1 : leave));
+    mesh.scale.setScalar(height * place.size * punch * (calm ? 1 : leave));
     mesh.quaternion.copy(camera.quaternion);
     mesh.rotateZ(word.tilt);
     (mesh.material as { opacity?: number }).opacity = leave;
