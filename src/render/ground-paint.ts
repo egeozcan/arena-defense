@@ -88,7 +88,7 @@ function lane(p: Painter, w: number, d: number, tones: [string, string, string],
 function nearGround(kind: ArenaKind, w: number, d: number, scale: number) {
   const p = new Painter(w + APRON * 2, d + APRON * 2, scale, 331, -APRON, -APRON);
   const barn = kind === 'barn';
-  p.fill(barn ? '#79b153' : '#a3ae7b');
+  p.fill(barn ? '#79b153' : '#86a850');
   for (let i = 0; i < 240; i++)
     p.stain(
       p.left + p.rng.next() * p.width,
@@ -98,13 +98,13 @@ function nearGround(kind: ArenaKind, w: number, d: number, scale: number) {
       p.pick(
         barn
           ? ['64,120,58', '164,200,92', '92,150,66', '188,205,110']
-          : ['176,164,122', '120,140,92', '198,184,140', '128,146,98'],
+          : ['196,172,104', '92,138,62', '178,176,92', '110,150,66'],
       ),
       0.26,
       p.between(0, 3),
     );
   // Bare earth where the grass gives up.
-  const bare = barn ? '178,142,96' : '196,180,142';
+  const bare = barn ? '178,142,96' : '204,158,98';
   for (let i = 0; i < 190; i++) {
     const t = p.rng.next();
     const around = p.between(-0.6, barn ? 2 : 4.4);
@@ -157,20 +157,28 @@ function nearGround(kind: ArenaKind, w: number, d: number, scale: number) {
     p.ctx.lineCap = 'round';
     p.wear(p.left, d + 5, p.width, 4, '#e2c999', 380, 0.4);
   } else {
-    lane(p, w, d, ['#8d9294', '#4d5458', '#b7a983'], 3.2);
+    lane(p, w, d, ['#6b757c', '#39424a', '#c49a62'], 3.2);
     // A site road and a gravel hardstanding behind the wall.
-    p.rect(p.left, -11.6, p.width, 11.6, '#b9ab8a', 0.75);
+    for (let i = 0; i < 70; i++)
+      p.stain(
+        p.left + (i / 69) * p.width,
+        -6 + p.between(-1.6, 1.6),
+        p.between(4, 7),
+        p.between(4.4, 6.6),
+        '202,154,94',
+        0.62,
+      );
     for (let i = 0; i < 90; i++)
       p.stain(
         p.left + p.rng.next() * p.width,
         -p.rng.next() * 12,
         p.between(1, 4),
         p.between(0.5, 1.6),
-        p.pick(['128,112,82', '220,206,172']),
+        p.pick(['142,98,54', '234,196,136']),
         0.26,
       );
-    p.rect(p.left, d + 3.4, p.width, 5.4, '#a59a7c', 0.8);
-    p.rect(p.left, d + 3.8, p.width, 4.6, '#858b8d');
+    p.rect(p.left, d + 3.2, p.width, 5.8, '#c49a62', 0.8);
+    p.rect(p.left, d + 3.8, p.width, 4.6, '#66717a');
     p.line(
       [
         [p.left, d + 6.1],
@@ -181,14 +189,14 @@ function nearGround(kind: ArenaKind, w: number, d: number, scale: number) {
       0.7,
       [2.4, 2.4],
     );
-    p.wear(p.left, d + 3.8, p.width, 4.6, '#9ba09f', 420, 0.5);
-    p.tracks([w * 0.3, -1, w * 0.3, -9, w * 0.45, -9, w + 20, -8], '#6d5f45', 0.34);
-    p.tracks([w * 0.62, -1, w * 0.6, -8, w * 0.4, -7, -20, -8], '#6d5f45', 0.3);
+    p.wear(p.left, d + 3.8, p.width, 4.6, '#7d868b', 420, 0.5);
+    p.tracks([w * 0.3, -1, w * 0.3, -9, w * 0.45, -9, w + 20, -8], '#6b4726', 0.42);
+    p.tracks([w * 0.62, -1, w * 0.6, -8, w * 0.4, -7, -20, -8], '#6b4726', 0.36);
   }
   scatterGrass(
     p,
     2600,
-    barn ? ['#4d8f45', '#a4cb62', '#5d9c4a'] : ['#7f9560', '#b9bd86', '#728a5a'],
+    barn ? ['#4d8f45', '#a4cb62', '#5d9c4a'] : ['#5f8f40', '#b4c062', '#6d9445'],
     w,
     d,
   );
@@ -210,12 +218,12 @@ function farGround(kind: ArenaKind) {
   const p = new Painter(LAND, LAND, 1024 / LAND, 4021);
   const { ctx } = p;
   const barn = kind === 'barn';
-  p.fill(barn ? '#79b153' : '#a3ae7b');
+  p.fill(barn ? '#79b153' : '#86a850');
   const cells = barn ? 11 : 9;
   const cell = LAND / cells;
   const tones = barn
     ? ['#7fb45a', '#8bb95d', '#a4b663', '#73aa55', '#b2a966', '#83b45b']
-    : ['#aeb084', '#a2ad7a', '#b8b088', '#9cab77', '#b3ac82'];
+    : ['#93ad56', '#84a64e', '#b3a961', '#7ea04c', '#a3ae58'];
   for (let row = 0; row < cells; row++)
     for (let column = 0; column < cells; column++) {
       const tone = p.pick(tones),
@@ -236,8 +244,8 @@ function farGround(kind: ArenaKind) {
     }
   if (!barn)
     for (const at of [2.5, 6.5]) {
-      p.rect(at * cell - 2, 0, 4, LAND, '#a3a390', 0.55);
-      p.rect(0, at * cell - 2, LAND, 4, '#a3a390', 0.55);
+      p.rect(at * cell - 2, 0, 4, LAND, '#8d8b74', 0.55);
+      p.rect(0, at * cell - 2, LAND, 4, '#8d8b74', 0.55);
     }
   return p;
 }

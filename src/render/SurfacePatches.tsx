@@ -2,10 +2,16 @@ import { memo, useEffect, useMemo } from 'react';
 import { BufferGeometry, type CanvasTexture, Float32BufferAttribute } from 'three';
 import type { SurfacePatch } from '../sim/data';
 import { LETTERING, letteringReady } from './fonts';
+import { groundMaterial } from './ground-material';
+import { useQuality } from './motion';
 import { Painter } from './paint-kit';
+import { Pools } from './Pools';
+import { PropKit } from './prop-kit';
+import { propPaint } from './surface-paint';
 
 // Painted for the middle size of patch and stretched a little to fit the others.
 const [WIDTH, DEPTH] = [7, 5];
+const LABEL: [number, number] = [2.6, 0.9];
 
 function rough(p: Painter) {
   const { ctx } = p;
@@ -52,61 +58,41 @@ function rough(p: Painter) {
     }
   }
   ctx.globalAlpha = 1;
+  // Ruts, dug by everything that got stuck here before.
+  p.tracks([-0.5, 1.4, 2, 2.4, 4.4, 0.8, 7.5, 2], '#3a281a', 0.6, { width: 0.42 });
+  p.tracks([-0.5, 3.9, 2.4, 3, 4.6, 4.4, 7.5, 3.4], '#3a281a', 0.5, { width: 0.42 });
   ctx.restore();
 }
 
-function oil(p: Painter) {
-  const { ctx } = p;
-  p.blob(WIDTH / 2, DEPTH / 2, WIDTH / 2 - 0.04, DEPTH / 2 - 0.04, 0.12, 22, 6);
-  ctx.fillStyle = '#20242f';
-  ctx.globalAlpha = 0.6;
-  ctx.fill();
-  ctx.globalAlpha = 1;
-  p.blob(WIDTH / 2, DEPTH / 2, WIDTH / 2 - 0.2, DEPTH / 2 - 0.18, 0.14, 20, 5);
-  ctx.save();
-  ctx.fillStyle = '#2b303d';
-  ctx.fill();
-  ctx.clip();
-  // The colours that float on spilt oil: long smears that run into one another.
-  const films = ['86,112,160', '126,100,164', '160,112,140', '164,146,98', '94,152,140'];
-  for (let i = 0; i < 15; i++)
-    p.stain(
-      WIDTH * (0.08 + (i / 15) * 0.86) + p.between(-0.3, 0.3),
-      DEPTH * (0.24 + 0.36 * Math.abs(Math.sin(i * 1.9))),
-      p.between(0.9, 1.7),
-      p.between(0.16, 0.36),
-      films[i % films.length],
-      0.42,
-      -0.5 + p.between(-0.16, 0.16),
-    );
-  p.stain(2.4, 1.1, 2, 0.32, '200,224,238', 0.5, -0.34);
-  p.stain(4.9, 2.1, 1.1, 0.16, '200,224,238', 0.4, -0.34);
-  ctx.restore();
+let churned: CanvasTexture | undefined;
+function roughTexture() {
+  if (churned) return churned;
+  const p = new Painter(WIDTH, DEPTH, 60, 841);
+  rough(p);
+  return (churned = p.texture());
 }
 
-const painted = new Map<SurfacePatch['kind'], CanvasTexture>();
+const NAMES = { oil: 'OIL', rough: 'ROUGH' } as const;
+const lettered = new Map<SurfacePatch['kind'], CanvasTexture>();
+/** The word a ground crew sprays beside a patch, with the overspray of its stencil. */
 // Drawn locally: a text loader that fetches fonts would hold back the whole
 // arena, or leave it blank when its host is unreachable.
-function patchTexture(kind: SurfacePatch['kind']) {
-  const cached = painted.get(kind);
+function stencil(kind: SurfacePatch['kind']) {
+  const cached = lettered.get(kind);
   if (cached) return cached;
-  const p = new Painter(WIDTH, DEPTH, 60, kind === 'oil' ? 77 : 841);
-  if (kind === 'oil') oil(p);
-  else rough(p);
-  const word = kind === 'oil' ? 'OIL' : 'ROUGH';
+  const p = new Painter(LABEL[0], LABEL[1], 90, 5);
+  const { ctx } = p;
   const letter = () => {
-    const { ctx } = p;
-    ctx.font = `400 1px ${LETTERING}`;
+    ctx.clearRect(0, 0, ...LABEL);
     ctx.save();
-    ctx.translate(WIDTH / 2, DEPTH - 0.72);
-    ctx.scale(0.72, 0.72);
+    ctx.translate(LABEL[0] / 2, LABEL[1] / 2);
+    ctx.font = `400 0.78px ${LETTERING}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.lineWidth = 0.24;
-    ctx.strokeStyle = kind === 'oil' ? '#141826' : '#3e2b1b';
-    ctx.fillStyle = kind === 'oil' ? '#bfe0ec' : '#ffe2a3';
-    ctx.strokeText(word, 0, 0);
-    ctx.fillText(word, 0, 0);
+    ctx.fillStyle = '#fff1d2';
+    ctx.shadowColor = 'rgba(30,20,16,0.75)';
+    ctx.shadowBlur = 9;
+    ctx.fillText(NAMES[kind], 0, 0.03);
     ctx.restore();
   };
   letter();
@@ -115,7 +101,7 @@ function patchTexture(kind: SurfacePatch['kind']) {
     letter();
     texture.needsUpdate = true;
   });
-  painted.set(kind, texture);
+  lettered.set(kind, texture);
   return texture;
 }
 
@@ -142,37 +128,90 @@ function ground(patches: SurfacePatch[]) {
   return geometry;
 }
 
-/**
- * Slow and slippery ground, one draw call per kind. Each patch is painted right up to the edge
- * the vehicles feel.
- */
+/** Stones and clods that lie on torn ground, low enough to drive over. */
+function Rubble({ patches }: { patches: SurfacePatch[] }) {
+  const rich = useQuality() === 'high';
+  const geometry = useMemo(() => {
+    const k = new PropKit(57);
+    for (const { x, z, w, d } of patches)
+      for (let i = 0; i < w * d * 1.1; i++) {
+        const [a, r, s] = [k.random() * 6.28, Math.sqrt(k.random()) * 0.46, k.random()];
+        k.ball(x + Math.cos(a) * r * w, 0.02, z + Math.sin(a) * r * d, 0.07 + s * s * 0.17, {
+          color: ['#8a6c4e', '#a08a6e', '#6f5640', '#b3a68e'][i % 4],
+          flat: 0.6,
+          ry: a,
+          made: 'stone',
+        });
+      }
+    return k.build();
+  }, [patches]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return (
+    <mesh
+      geometry={geometry}
+      material={propPaint(rich)}
+      castShadow
+      receiveShadow
+      raycast={() => null}
+    />
+  );
+}
+
+/** Slow and slippery ground. Each patch reaches right up to the edge the vehicles feel. */
 export const SurfacePatches = memo(function SurfacePatches({
   patches,
+  labels,
 }: {
   patches: SurfacePatch[];
+  /** Names beside the patches, for whoever plans from above. */
+  labels: boolean;
 }) {
-  const kinds = useMemo(
-    () =>
-      [...new Set(patches.map((p) => p.kind))].map((kind) => ({
-        kind,
-        map: patchTexture(kind),
-        geometry: ground(patches.filter((p) => p.kind === kind)),
-      })),
-    [patches],
-  );
+  const rich = useQuality() === 'high';
+  const made = useMemo(() => {
+    const of = (kind: SurfacePatch['kind']) => patches.filter((p) => p.kind === kind);
+    const names = (['oil', 'rough'] as const).map((kind) => ({
+      kind,
+      geometry: ground(
+        of(kind).map((p) => ({ ...p, z: p.z + p.d / 2 + 0.42, w: LABEL[0], d: LABEL[1] })),
+      ),
+    }));
+    return { oil: of('oil'), rough: of('rough'), torn: ground(of('rough')), names };
+  }, [patches]);
+  const churnedGround = useMemo(() => {
+    const material = groundMaterial({ map: roughTexture(), bed: 'earth', rich });
+    material.transparent = true;
+    material.depthWrite = false;
+    return material;
+  }, [rich]);
   useEffect(
     () => () => {
-      for (const { geometry } of kinds) geometry.dispose();
+      made.torn.dispose();
+      for (const { geometry } of made.names) geometry.dispose();
     },
-    [kinds],
+    [made],
   );
+  useEffect(() => () => churnedGround.dispose(), [churnedGround]);
   return (
-    <group position={[0, 0.045, 0]}>
-      {kinds.map(({ kind, map, geometry }) => (
-        <mesh key={kind} geometry={geometry} receiveShadow raycast={() => null}>
-          <meshLambertMaterial map={map} transparent depthWrite={false} />
-        </mesh>
-      ))}
+    <group>
+      {made.oil.length > 0 && <Pools kind="oil" places={made.oil} y={0.045} />}
+      {made.rough.length > 0 && (
+        <>
+          <mesh
+            geometry={made.torn}
+            material={churnedGround}
+            position={[0, 0.04, 0]}
+            receiveShadow
+            raycast={() => null}
+          />
+          <Rubble patches={made.rough} />
+        </>
+      )}
+      {labels &&
+        made.names.map(({ kind, geometry }) => (
+          <mesh key={kind} geometry={geometry} position={[0, 0.05, 0]} raycast={() => null}>
+            <meshBasicMaterial map={stencil(kind)} transparent opacity={0.85} depthWrite={false} />
+          </mesh>
+        ))}
     </group>
   );
 });

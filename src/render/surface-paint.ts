@@ -45,7 +45,7 @@ export function surfaceOf(hex: string): Surface {
 
 const SIZE = 512;
 /** Smooth noise that repeats after `px` by `py` cells. */
-function lattice(px: number, py: number, seed: number) {
+export function lattice(px: number, py: number, seed: number) {
   const rng = new Random(seed),
     dots = Float32Array.from({ length: px * py }, () => rng.next());
   const ease = (t: number) => t * t * (3 - 2 * t);

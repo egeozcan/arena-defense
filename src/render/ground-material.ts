@@ -1,0 +1,241 @@
+import {
+  type CanvasTexture,
+  DataTexture,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  MeshLambertMaterial,
+  MeshStandardMaterial,
+  RepeatWrapping,
+  RGBAFormat,
+} from 'three';
+import { Random } from '../sim/data';
+import { detailTexture, lattice } from './surface-paint';
+
+// The paintings of floor and land say what is where. Close to the ground they run out of detail:
+// here every kind of ground gets its own relief, which light can rake over.
+
+const SIZE = 512;
+/** Metres that one copy of the relief covers. */
+const TILE = 2.8;
+
+type Field = Float32Array;
+const field = (value: number) => new Float32Array(SIZE * SIZE).fill(value);
+
+/** Drops a rounded stone on a field that wraps around. */
+function stone(
+  f: Field,
+  x: number,
+  y: number,
+  r: number,
+  squash: number,
+  turn: number,
+  top: number,
+) {
+  const [c, s] = [Math.cos(turn), Math.sin(turn)],
+    reach = Math.ceil(r);
+  for (let dy = -reach; dy <= reach; dy++)
+    for (let dx = -reach; dx <= reach; dx++) {
+      const u = (dx * c + dy * s) / r,
+        v = (dy * c - dx * s) / (r * squash);
+      // Flat on top, steep at the side: a pebble, not a ball.
+      const out = u * u * u * u + v * v * v * v + u * u * v * v;
+      if (out >= 1) continue;
+      const i = ((y + dy) & (SIZE - 1)) * SIZE + ((x + dx) & (SIZE - 1));
+      f[i] = Math.max(f[i], top * (0.35 + 0.65 * Math.sqrt(1 - out)));
+    }
+}
+function pebbles(count: number, low: number, high: number, seed: number, bed: number) {
+  const f = field(bed),
+    rng = new Random(seed);
+  for (let n = 0; n < count; n++) {
+    // Small ones first, so that the large ones lie on top.
+    const r = low + (high - low) * (n / count) ** 2.2 * (0.7 + rng.next() * 0.5);
+    stone(
+      f,
+      Math.floor(rng.next() * SIZE),
+      Math.floor(rng.next() * SIZE),
+      r,
+      0.6 + rng.next() * 0.4,
+      rng.next() * 3.14,
+      0.45 + rng.next() * 0.55,
+    );
+  }
+  return f;
+}
+/** A mown lawn from above: blade over blade, dark between the tufts. */
+function turf() {
+  const f = field(0.06),
+    rng = new Random(61),
+    clump = lattice(7, 7, 67);
+  for (let n = 0; n < 9000; n++) {
+    const [x, y] = [rng.next() * SIZE, rng.next() * SIZE],
+      tuft = clump(x / SIZE, y / SIZE),
+      long = 10 + rng.next() * 22,
+      turn = tuft * 9 + rng.next() * 2.2,
+      tip = (0.3 + 0.7 * (n / 9000)) * (0.55 + tuft * 0.6);
+    for (let s = 0; s < long; s += 0.7) {
+      const t = s / long,
+        half = 1.7 * (1 - t);
+      for (let w = -half; w <= half; w += 0.8) {
+        const px = Math.floor(x + s * Math.cos(turn) - w * Math.sin(turn)) & (SIZE - 1),
+          py = Math.floor(y + s * Math.sin(turn) + w * Math.cos(turn)) & (SIZE - 1);
+        f[py * SIZE + px] = tip * (0.35 + 0.65 * t);
+      }
+    }
+  }
+  return f;
+}
+
+let relief: DataTexture | undefined;
+/** Trodden earth, poured concrete, loose stones and lawn, one in each channel. */
+function groundRelief() {
+  if (relief) return relief;
+  const pixels = new Uint8Array(SIZE * SIZE * 4);
+  const lump = lattice(12, 12, 5),
+    crumb = lattice(38, 38, 7),
+    grit = lattice(150, 150, 9),
+    swell = lattice(5, 5, 21),
+    pore = lattice(70, 70, 23),
+    sweep = lattice(3, 40, 25);
+  const loose = pebbles(190, 3, 11, 31, 0),
+    gravel = pebbles(4200, 5, 17, 33, 0.08),
+    lawn = turf();
+  for (let y = 0; y < SIZE; y++)
+    for (let x = 0; x < SIZE; x++) {
+      const [u, v] = [x / SIZE, y / SIZE],
+        i = y * SIZE + x;
+      const clods = Math.max(0, lump(u, v) * 0.6 + crumb(u, v) * 0.4 - 0.42) * 1.5;
+      const earth = 0.2 + 0.24 * crumb(v, u) + 0.2 * grit(u, v) + clods * 0.5;
+      const poured =
+        0.44 + 0.24 * grit(v, u) + 0.2 * swell(u, v) + 0.16 * sweep(u + swell(v, u) * 0.2, v);
+      const hole = Math.max(0, 0.2 - pore(u, v)) * 2.6;
+      [Math.max(earth, loose[i] * 0.95), poured - hole, gravel[i], lawn[i]].forEach((value, k) => {
+        pixels[i * 4 + k] = Math.min(255, Math.max(0, value * 255));
+      });
+    }
+  relief = new DataTexture(pixels, SIZE, SIZE, RGBAFormat);
+  relief.wrapS = relief.wrapT = RepeatWrapping;
+  relief.minFilter = LinearMipmapLinearFilter;
+  relief.magFilter = LinearFilter;
+  relief.generateMipmaps = true;
+  relief.anisotropy = 8;
+  relief.needsUpdate = true;
+  return relief;
+}
+
+const head = /* glsl */ `
+  uniform sampler2D uRelief;
+  uniform sampler2D uStraw;
+  uniform sampler2D uMatter;
+  varying vec3 vPlaceW;
+  float groundHeight = 0.0;
+  float groundGloss = 0.0;
+  /** Two scales, turned against each other, so that no copy shows. */
+  vec4 reliefAt(vec2 p) {
+    vec4 small = texture2D(uRelief, p / ${TILE.toFixed(2)});
+    vec4 large = texture2D(uRelief, vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) / ${(TILE * 2.6).toFixed(2)} + 0.31);
+    return small * 0.68 + large * 0.32;
+  }`;
+
+/** How each kind of ground takes the light. Weights: earth, concrete, stones, lawn and straw. */
+const matters = /* glsl */ `
+  {
+    vec2 p = vPlaceW.xz;
+    vec4 h = reliefAt(p);
+    float straw = 0.0;
+    float earth = 0.0, poured = 0.0, stones = 0.0, lawn = 0.0, boards = 0.0;
+    GROUND_WEIGHTS
+    vec3 base = diffuseColor.rgb;
+    // The higher one wins where two grounds meet, so that edges crumble instead of ending.
+    float stony = smoothstep(0.35, 0.6, stones + (h.b - 0.45) * 0.55 * step(0.02, stones));
+    vec3 c = base;
+    c = mix(c, base * mix(vec3(0.6, 0.55, 0.52), vec3(1.2, 1.17, 1.12), smoothstep(0.16, 0.74, h.r)), earth);
+    c = mix(c, base * mix(vec3(0.8, 0.81, 0.84), vec3(1.12, 1.11, 1.08), smoothstep(0.34, 0.86, h.g)), poured);
+    c = mix(c, base * mix(vec3(0.52, 0.5, 0.52), vec3(1.26, 1.24, 1.2), smoothstep(0.12, 0.8, h.b)), stony);
+    c = mix(c, base * mix(vec3(0.6, 0.7, 0.62), vec3(1.3, 1.26, 0.98), smoothstep(0.08, 0.6, h.a)), lawn);
+    groundHeight = h.r * 0.05 * earth + h.g * 0.012 * poured;
+    groundHeight = mix(groundHeight, h.b * 0.055, stony);
+    groundHeight = mix(groundHeight, h.a * 0.05, lawn);
+    if (straw > 0.02) {
+      float stalk = texture2D(uStraw, p * 0.44).g * 0.7 + texture2D(uStraw, p.yx * 0.19 + 0.4).g * 0.3;
+      float laid = smoothstep(0.3, 0.55, straw + (stalk - 0.5) * 0.5);
+      c = mix(c, base * mix(vec3(0.5, 0.42, 0.34), vec3(1.26, 1.22, 1.08), smoothstep(0.1, 0.72, stalk)), laid);
+      groundHeight = mix(groundHeight, stalk * 0.05, laid);
+    }
+    groundGloss = poured * (0.16 + 0.24 * h.g) * (1.0 - stony) + boards * 0.2;
+    diffuseColor.rgb = c;
+  }`;
+
+const bumps = /* glsl */ `
+  #include <normal_fragment_maps>
+  {
+    vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition);
+    float pixel = max(length(px), length(py));
+    float keep = 1.0 - smoothstep(0.02, 0.12, pixel);
+    if (keep > 0.0) {
+      vec2 lean = vec2(dFdx(groundHeight), dFdy(groundHeight)) * keep;
+      vec3 across = cross(-py, normal), down = cross(normal, -px);
+      float det = dot(-px, across);
+      normal = normalize(abs(det) * normal - sign(det) * (lean.x * across + lean.y * down));
+    }
+  }`;
+
+export interface GroundParts {
+  map: CanvasTexture;
+  /** Red: loose stones, green: straw, blue: boards and paint, on the same place as the map. */
+  matter?: CanvasTexture;
+  /** What lies there where `matter` says nothing. */
+  bed: 'earth' | 'concrete' | 'land';
+  rich: boolean;
+  /** GLSL that replaces the plain lookup of the map. */
+  lookup?: {
+    head: string;
+    body: string;
+    uniforms: Record<string, { value: unknown }>;
+    key: string;
+  };
+}
+
+export function groundMaterial({ map, matter, bed, rich, lookup }: GroundParts) {
+  const material = rich
+    ? new MeshStandardMaterial({ map, roughness: 0.96, metalness: 0 })
+    : new MeshLambertMaterial({ map });
+  const weights =
+    bed === 'land'
+      ? // Whatever is green on the painting of the land is grass.
+        `lawn = smoothstep(-0.004, 0.05, base0.g - base0.r);
+         earth = 1.0 - lawn;`
+      : `vec3 m = texture2D(uMatter, vMapUv).rgb;
+         stones = m.r; straw = m.g; boards = m.b;
+         ${bed === 'earth' ? 'earth' : 'poured'} = 1.0 - boards;`;
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, lookup?.uniforms, {
+      uRelief: { value: groundRelief() },
+      uStraw: { value: detailTexture() },
+      uMatter: { value: matter ?? null },
+    });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPlaceW;')
+      .replace(
+        '#include <project_vertex>',
+        'vPlaceW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#include <project_vertex>',
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>${head}${lookup?.head ?? ''}`)
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        ${lookup?.body ?? ''}
+        ${matters.replace('GROUND_WEIGHTS', `vec3 base0 = diffuseColor.rgb;\n${weights}`)}`,
+      );
+    if (rich)
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <normal_fragment_maps>', bumps)
+        .replace(
+          '#include <roughnessmap_fragment>',
+          'float roughnessFactor = clamp(roughness - groundGloss, 0.3, 1.0);',
+        );
+  };
+  material.customProgramCacheKey = () => `ground${bed}${rich}${lookup?.key ?? ''}`;
+  return material;
+}

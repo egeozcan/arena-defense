@@ -1,6 +1,21 @@
-import type { CanvasTexture } from 'three';
+import { type CanvasTexture, NoColorSpace } from 'three';
 import type { Arena } from '../sim/data';
 import { Painter } from './paint-kit';
+
+/** Middle and half size of a puddle, in metres. */
+export type Puddle = [x: number, z: number, rx: number, rz: number];
+export const PUDDLES: Record<Arena['kind'], Puddle[]> = {
+  barn: [
+    [17.6, 3.5, 1.25, 0.62],
+    [25.2, 2.7, 0.95, 0.5],
+  ],
+  yard: [
+    [11.4, 15.2, 2, 0.95],
+    [54.2, 28.6, 1.6, 0.8],
+    [42.8, 44.2, 2.2, 0.95],
+    [24.4, 24.6, 1.5, 0.55],
+  ],
+};
 
 /** Where balloons drift in: the middle half of both short sides. */
 export function gateSpan(depth: number): [number, number] {
@@ -79,30 +94,10 @@ function straw(p: Painter, x: number, z: number, w: number, d: number, count: nu
   }
 }
 
-/** Rain left standing: a damp halo, a flat film of water and two hard glints across it. */
-function puddle(p: Painter, x: number, z: number, rx: number, rz: number) {
-  const { ctx } = p;
-  p.stain(x, z, rx * 1.7, rz * 1.9, '40,36,34', 0.26);
-  p.blob(x, z, rx, rz, 0.62, 11, 2);
-  ctx.save();
-  ctx.fillStyle = '#8fa9b4';
-  ctx.globalAlpha = 0.62;
-  ctx.fill();
-  ctx.clip();
-  for (const [shift, width] of [
-    [-0.1, 0.24],
-    [0.26, 0.09],
-  ])
-    p.line(
-      [
-        [x + (shift - 0.5) * rx, z + rz],
-        [x + (shift + 0.5) * rx, z - rz],
-      ],
-      '#e4f1f4',
-      width * rx,
-      0.5,
-    );
-  ctx.restore();
+/** Damp ground around standing rain; the water itself is a `Pool`. */
+function damp(p: Painter, [x, z, rx, rz]: Puddle, rgb: string) {
+  p.stain(x, z, rx * 1.9, rz * 2.1, rgb, 0.42);
+  p.stain(x, z, rx * 1.3, rz * 1.4, rgb, 0.4);
 }
 
 function grate(p: Painter, x: number, z: number, w: number, d: number, dark: string) {
@@ -137,14 +132,14 @@ function shade(p: Painter, arena: Arena, rgb: string) {
   edge(0, d, 0, d - 2.4, 0.3);
   edge(0, 0, 2.6, 0, 0.42);
   edge(w, 0, w - 2.6, 0, 0.42);
-  p.stain(w * 0.5, d * 0.5, w * 0.5, d * 0.52, '255,240,205', 0.17);
+  p.stain(w * 0.5, d * 0.5, w * 0.5, d * 0.52, '255,236,196', 0.1);
 }
 
 function barnFloor(arena: Arena, scale: number) {
   const { width: w, depth: d } = arena;
   const p = new Painter(w, d, scale, 611);
   const { ctx } = p;
-  p.fill('#b7946b');
+  p.fill('#b48c60');
   // Packed earth: broad patches first, then smaller ones, then grit.
   for (let i = 0; i < 70; i++) {
     const big = i < 26;
@@ -153,8 +148,8 @@ function barnFloor(arena: Arena, scale: number) {
       p.rng.next() * d,
       p.between(big ? 4 : 1.2, big ? 9 : 3.4),
       p.between(big ? 2.5 : 0.8, big ? 5 : 2),
-      p.pick(['94,64,38', '232,203,157', '120,88,58', '205,172,122']),
-      big ? 0.2 : 0.17,
+      p.pick(['92,58,34', '238,206,152', '118,78,48', '214,176,118']),
+      big ? 0.3 : 0.24,
       p.between(-0.4, 0.4),
     );
   }
@@ -226,7 +221,7 @@ function barnFloor(arena: Arena, scale: number) {
       0.42,
       [2.2, 1.3],
     );
-  p.wear(5, 10, w - 10, 16, '#b7946b', 1500, 0.62);
+  p.wear(5, 10, w - 10, 16, '#b48c60', 1500, 0.62);
 
   // Tyre tracks: long arcs through the ways and turning loops.
   const mud = '#5a3c24';
@@ -297,6 +292,8 @@ function barnFloor(arena: Arena, scale: number) {
   p.tracks([mx + 4.6, 5.4, mx + 4, 3, mx + 1, 2, mx - 1, -1], '#4a301c', 0.45);
   ctx.restore();
 
+  for (const at of PUDDLES.barn) damp(p, at, '58,36,22');
+
   // Loose straw drops off the stacks and blows into the corners.
   for (const o of arena.obstacles)
     if (o.kind === 'hay' && !o.loose)
@@ -348,7 +345,7 @@ function hazard(p: Painter, x: number, z: number, w: number, d: number, alpha = 
   ctx.beginPath();
   ctx.rect(x, z, w, d);
   ctx.clip();
-  p.rect(x, z, w, d, '#d9ab3f', alpha);
+  p.rect(x, z, w, d, '#f0a92c', alpha);
   ctx.globalAlpha = alpha;
   ctx.fillStyle = '#3b4146';
   const wide = w > d,
@@ -372,7 +369,7 @@ function yardFloor(arena: Arena, scale: number) {
   const p = new Painter(w, d, scale, 907);
   const { ctx } = p;
   const slab = 5.333;
-  p.fill('#a3a7a8');
+  p.fill('#a4947a');
   // Cast slabs, no two of one tone; a few were poured again later.
   for (let x = 0; x < w; x += slab)
     for (let z = 9; z < d; z += slab)
@@ -381,7 +378,7 @@ function yardFloor(arena: Arena, scale: number) {
         z,
         slab,
         slab,
-        p.pick(['#a9acab', '#9ea2a4', '#a5a8a4', '#b0b2ae', '#989da0', '#a8aaa9']),
+        p.pick(['#a9997e', '#998a72', '#a69576', '#b5a485', '#91846f', '#a8977b']),
       );
   for (let i = 0; i < 74; i++)
     p.stain(
@@ -389,32 +386,32 @@ function yardFloor(arena: Arena, scale: number) {
       p.rng.next() * d,
       p.between(1.4, 6),
       p.between(0.9, 3.4),
-      p.pick(['70,78,84', '205,203,190', '96,92,82', '190,195,196']),
-      0.15,
+      p.pick(['84,76,74', '232,214,180', '120,98,72', '205,192,170']),
+      0.22,
       p.between(0, 3),
     );
-  p.speckle(['#5e6569', '#d8d9d2', '#83898b'], 5600, 0.03, 0.09, 0.32);
+  p.speckle(['#6b6258', '#e6dcc6', '#938874'], 5600, 0.03, 0.09, 0.32);
 
   // The loading strip along the wall: smooth new concrete, marked in bays.
-  p.rect(0, 0, w, 9, '#bab9ae');
+  p.rect(0, 0, w, 9, '#b9a079');
   for (let i = 0; i < 26; i++)
     p.stain(
       p.rng.next() * w,
       p.rng.next() * 9,
       p.between(2, 5),
       p.between(1, 2.4),
-      p.pick(['130,128,116', '222,220,205']),
+      p.pick(['146,124,92', '238,222,188']),
       0.24,
     );
   // Joints: a dark groove with one lit lip.
   const joint = (points: [number, number][]) => {
     p.line(
       points.map(([x, z]): [number, number] => [x + 0.06, z + 0.06]),
-      '#dfe0da',
+      '#e2d2b0',
       0.06,
       0.5,
     );
-    p.line(points, '#5a6064', 0.09, 0.8);
+    p.line(points, '#5b5148', 0.1, 0.85);
   };
   for (let x = slab; x < w - 1; x += slab)
     joint([
@@ -430,6 +427,8 @@ function yardFloor(arena: Arena, scale: number) {
   for (let i = 0; i < 6; i++) {
     const x = w / 2 - 24 + i * 8 + 4;
     if (Math.abs(x - 33) < 4.4 || x < 8 || x > w - 8) continue;
+    p.rect(x - 3.4, 2.4, 6.8, 5.4, i % 2 ? '#23838f' : '#dd6f25', 0.82);
+    p.wear(x - 3.4, 2.4, 6.8, 5.4, '#b9a079', 150, 0.6);
     p.line(
       [
         [x - 3.4, 7.8],
@@ -441,25 +440,25 @@ function yardFloor(arena: Arena, scale: number) {
       0.16,
       0.75,
     );
-    p.text(String(i + 1), x, 5.3, 2.5, white, 0.55);
+    p.text(String(i + 1), x, 5.3, 2.7, white, 0.8);
   }
-  p.wear(0, 1.5, w, 7, '#bab9ae', 760, 0.55);
+  p.wear(0, 1.5, w, 7, '#b9a079', 760, 0.55);
   hazard(p, 0, 8.76, w, 0.42, 0.72);
 
   // The tarmac road between the gates, mended more than once.
   const [from, to] = gateSpan(d);
   const road = d * 0.47,
     half = 2.9;
-  p.rect(0, road - half - 0.16, w, half * 2 + 0.32, '#5e6568', 0.55);
-  p.rect(0, road - half, w, half * 2, '#83898c');
+  p.rect(0, road - half - 0.16, w, half * 2 + 0.32, '#4a4a4c', 0.7);
+  p.rect(0, road - half, w, half * 2, '#4f5a65');
   for (let i = 0; i < 40; i++)
     p.stain(
       p.rng.next() * w,
       road + p.between(-1, 1) * half,
       p.between(1.5, 5),
       p.between(0.3, 0.9),
-      p.pick(['66,72,77', '158,162,160']),
-      0.28,
+      p.pick(['44,52,62', '150,150,146']),
+      0.3,
     );
   for (const [x, z, a, b] of [
     [13, road - 2.6, 4.2, 2.3],
@@ -467,8 +466,8 @@ function yardFloor(arena: Arena, scale: number) {
     [45, road - 1.7, 3.4, 3],
     [52.8, road + 0.6, 4.6, 1.7],
   ]) {
-    p.rect(x, z, a, b, '#6d7377');
-    ctx.strokeStyle = '#4b5155';
+    p.rect(x, z, a, b, '#4f5963');
+    ctx.strokeStyle = '#343b43';
     ctx.lineWidth = 0.13;
     ctx.globalAlpha = 0.9;
     ctx.strokeRect(x, z, a, b);
@@ -494,13 +493,13 @@ function yardFloor(arena: Arena, scale: number) {
     0.75,
     [2.6, 2],
   );
-  p.wear(0, road - half, w, half * 2, '#7f8588', 900, 0.6);
+  p.wear(0, road - half, w, half * 2, '#56616c', 900, 0.5);
 
   // Loose gravel near the trench: slow going, and it has to look that way.
   const [gx, gw, gz] = [w * 0.38, w * 0.24, d * 0.58];
   p.foot(gx + gw / 2, (gz + d) / 2 + 1, gw + 0.2, d - gz + 2, 0.9, 0.5, '60,48,34');
   p.blob(gx + gw / 2, gz + (d - gz) / 2 + 0.5, gw / 2 + 0.1, (d - gz) / 2 + 0.6, 0.035, 60, 10);
-  ctx.fillStyle = '#b09d7d';
+  ctx.fillStyle = '#c9a469';
   ctx.fill();
   ctx.save();
   ctx.clip();
@@ -510,7 +509,7 @@ function yardFloor(arena: Arena, scale: number) {
       p.between(gz, d),
       p.between(1, 3.4),
       p.between(0.6, 1.8),
-      p.pick(['112,92,66', '205,188,152', '140,120,92']),
+      p.pick(['132,92,48', '236,204,142', '160,120,70']),
       0.3,
     );
   for (let i = 0; i < 3400; i++) {
@@ -518,15 +517,15 @@ function yardFloor(arena: Arena, scale: number) {
       x = gx + p.rng.next() * gw,
       z = p.between(gz, d);
     p.rect(x + 0.03, z + 0.05, size, size * 0.75, '#4a3c2a', 0.4);
-    p.rect(x, z, size, size * 0.75, p.pick(['#cdbd9c', '#9c8a6c', '#ded2b6', '#86775f']), 0.85);
+    p.rect(x, z, size, size * 0.75, p.pick(['#e2c48c', '#b08a55', '#eedbb0', '#98754a']), 0.85);
   }
   p.tracks([gx + 2, d, gx + 4, 40, gx + 6, 34, gx + 3, gz - 2], '#5f4d36', 0.5);
   p.tracks([gx + gw - 2, d, gx + 10, 42, gx + 12, 34, gx + 13, gz - 2], '#5f4d36', 0.44);
   ctx.restore();
 
   // A turning circle left of the gravel, a cargo square on the right.
-  ctx.strokeStyle = '#d8b250';
-  ctx.globalAlpha = 0.6;
+  ctx.strokeStyle = '#f0a92c';
+  ctx.globalAlpha = 0.75;
   ctx.lineWidth = 0.42;
   ctx.setLineDash([1.7, 0.8]);
   ctx.lineCap = 'butt';
@@ -542,7 +541,8 @@ function yardFloor(arena: Arena, scale: number) {
   ctx.stroke();
   ctx.globalAlpha = 1;
   ctx.lineCap = 'round';
-  p.text('P', 15.2, 35.8, 4.2, white, 0.34);
+  p.stain(15.2, 35.6, 3.9, 3.9, '24,118,130', 0.62);
+  p.text('P', 15.2, 35.8, 4.2, white, 0.5);
   hazard(p, 44.8, 31.2, 8.6, 0.42, 0.62);
   hazard(p, 44.8, 37.4, 8.6, 0.42, 0.62);
   p.line(
@@ -569,9 +569,9 @@ function yardFloor(arena: Arena, scale: number) {
     hazard(p, x, from + 0.4, 0.42, road - half - from - 0.8, 0.66);
     hazard(p, x, road + half + 0.4, 0.42, to - road - half - 0.8, 0.66);
   }
-  p.wear(7, 30, 50, 14, '#a3a7a8', 520, 0.55);
-  p.wear(6, from, 3, to - from, '#a3a7a8', 100, 0.5);
-  p.wear(w - 9, from, 3, to - from, '#a3a7a8', 100, 0.5);
+  p.wear(7, 30, 50, 14, '#a4947a', 520, 0.55);
+  p.wear(6, from, 3, to - from, '#a4947a', 100, 0.5);
+  p.wear(w - 9, from, 3, to - from, '#a4947a', 100, 0.5);
 
   for (let i = 0; i < 15; i++)
     crack(
@@ -599,10 +599,7 @@ function yardFloor(arena: Arena, scale: number) {
     p.stain(x + r, z + r * 0.8, r * 0.4, r * 0.3, '38,38,46', 0.5);
     p.stain(x - r * 0.2, z - r * 0.1, r * 0.55, r * 0.35, '94,104,128', 0.4, x);
   }
-  puddle(p, 11.4, 15.2, 1.7, 0.72);
-  puddle(p, 54.2, 28.6, 1.3, 0.6);
-  puddle(p, 42.8, 44.6, 1.9, 0.7);
-  puddle(p, 24.4, 24.6, 1.1, 0.34);
+  for (const at of PUDDLES.yard) damp(p, at, '62,54,50');
   for (const [x, z] of [
     [18.6, 9.8],
     [45.4, 9.8],
@@ -625,19 +622,67 @@ function yardFloor(arena: Arena, scale: number) {
     ctx.stroke();
     for (let a = -2; a <= 2; a++) p.rect(x - 0.42, z + a * 0.19 - 0.04, 0.84, 0.07, '#4a5155');
   }
-  shade(p, arena, '30,32,44');
+  shade(p, arena, '40,30,46');
   return p.texture();
 }
 
-const painted = new Map<string, CanvasTexture>();
-/** The painted floor of an arena. Its fixed scenery never moves, so one per arena is enough. */
-export function floorTexture(arena: Arena, fine: boolean) {
-  const key = `${arena.kind}${fine}`;
-  let texture = painted.get(key);
-  if (!texture) {
-    texture =
-      arena.kind === 'barn' ? barnFloor(arena, fine ? 42 : 24) : yardFloor(arena, fine ? 38 : 20);
-    painted.set(key, texture);
+/** Says what each spot is made of: loose stones in red, straw in green, boards and paint in blue. */
+function matterMap(arena: Arena) {
+  const { width: w, depth: d, kind } = arena;
+  const p = new Painter(w, d, 9, 77);
+  p.fill('#000000');
+  p.ctx.globalCompositeOperation = 'lighter';
+  const [from, to] = gateSpan(d);
+  if (kind === 'barn') {
+    for (let i = 0; i < 60; i++)
+      p.stain(
+        p.rng.next() * w,
+        p.rng.next() * d,
+        p.between(0.8, 3),
+        p.between(0.5, 1.8),
+        '150,0,0',
+        0.5,
+      );
+    p.rect(0, 0, w * 0.34 - 0.6, 1.65, '#0000ff');
+    p.rect(w * 0.57 + 0.6, 0, w * 0.43 - 0.6, 1.65, '#0000ff');
+    for (const x of [0, w - 5]) p.rect(x, from, 5, to - from, '#0000ff');
+    p.rect(0, d - 5.8, w, 5.8, '#00d000');
+    p.foot(w / 2, d - 2.9, w, 5.8, 1.6, 0.7, '0,120,0');
+    for (const o of arena.obstacles)
+      if (o.kind === 'hay' && !o.loose)
+        p.stain(o.x, o.z, o.w / 2 + 1.7, o.d / 2 + 1.6, '0,190,0', 0.9);
+  } else {
+    p.rect(0, d * 0.47 - 2.9, w, 5.8, '#1c0000');
+    p.foot(w * 0.5, d * 0.79 + 0.6, w * 0.24, d * 0.42, 1.5, 1, '255,0,0');
+    // Grit gathers along the kerbs.
+    for (let i = 0; i < 46; i++)
+      p.stain(
+        p.rng.next() * w,
+        i % 2 ? p.between(0, 1) : d - p.between(0, 1),
+        p.between(0.8, 2.4),
+        p.between(0.3, 0.8),
+        '130,0,0',
+        0.6,
+      );
   }
+  const texture = p.texture();
+  texture.colorSpace = NoColorSpace;
   return texture;
+}
+
+export interface FloorPainting {
+  map: CanvasTexture;
+  matter: CanvasTexture;
+}
+const painted = new Map<string, FloorPainting>();
+/** The painted floor of an arena. Its fixed scenery never moves, so one per arena is enough. */
+export function floorPainting(arena: Arena, fine: boolean) {
+  const key = `${arena.kind}${fine}`;
+  let painting = painted.get(key);
+  if (!painting) {
+    const map =
+      arena.kind === 'barn' ? barnFloor(arena, fine ? 42 : 24) : yardFloor(arena, fine ? 38 : 20);
+    painted.set(key, (painting = { map, matter: matterMap(arena) }));
+  }
+  return painting;
 }

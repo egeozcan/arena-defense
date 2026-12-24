@@ -8,6 +8,9 @@ const VIEW_AT = /* glsl */ `
   uniform sampler2D uDepth;
   uniform mat4 uUnproject;
   vec3 viewAt(vec2 p) {
+    // Depth is known at the middle of a pixel. Anywhere else, flat ground would shade itself.
+    vec2 size = vec2(textureSize(uDepth, 0));
+    p = (floor(p * size) + 0.5) / size;
     vec4 v = uUnproject * vec4(vec3(p, texture2D(uDepth, p).r) * 2.0 - 1.0, 1.0);
     return v.xyz / v.w;
   }`;

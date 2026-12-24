@@ -5,19 +5,19 @@ import {
   Float32BufferAttribute,
   Group,
   MeshBasicMaterial,
-  MeshLambertMaterial,
   OrthographicCamera,
 } from 'three';
 import type { Arena } from '../sim/data';
 import { BARN } from './barn-dressing';
 import type { Builder, Side } from './dressing';
-import { floorTexture } from './floor-paint';
+import { floorPainting, type Puddle, PUDDLES } from './floor-paint';
+import { groundMaterial } from './ground-material';
 import { Plants } from './Foliage';
 import { useQuality } from './motion';
 import { buildObstacles } from './obstacle-props';
+import { type PoolPlace, Pools } from './Pools';
 import { PropKit } from './prop-kit';
 import { propPaint } from './surface-paint';
-import { surfaceTexture } from './textures';
 import { YARD } from './yard-dressing';
 
 // Lamps keep their colour in any light, and shine a little above the paint around them.
@@ -121,27 +121,15 @@ function Grid({ width, depth }: { width: number; depth: number }) {
 
 function Floor({ arena }: { arena: Arena }) {
   const fine = useQuality() === 'high';
-  const material = useMemo(() => {
-    const m = new MeshLambertMaterial({ map: floorTexture(arena, fine) });
-    const grain = surfaceTexture(arena.kind === 'barn' ? 'soil' : 'concrete');
-    // Close to the ground the painting runs out of detail; a fine grain takes over.
-    m.onBeforeCompile = (shader) => {
-      shader.uniforms.uGrain = { value: grain };
-      shader.uniforms.uRepeat = { value: arena.width / 2.6 };
-      shader.uniforms.uShape = { value: arena.depth / arena.width };
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          '#include <common>\nuniform sampler2D uGrain; uniform float uRepeat; uniform float uShape;',
-        )
-        .replace(
-          '#include <map_fragment>',
-          `#include <map_fragment>
-          diffuseColor.rgb *= 0.72 + 0.31 * texture2D(uGrain, vMapUv * vec2(1.0, uShape) * uRepeat).r;`,
-        );
-    };
-    return m;
-  }, [arena.kind, arena.width, arena.depth, fine]);
+  const material = useMemo(
+    () =>
+      groundMaterial({
+        ...floorPainting(arena, fine),
+        bed: arena.kind === 'barn' ? 'earth' : 'concrete',
+        rich: fine,
+      }),
+    [arena.kind, arena.width, arena.depth, fine],
+  );
   useEffect(() => () => material.dispose(), [material]);
   return (
     <mesh
@@ -165,6 +153,10 @@ const standing =
   };
 const STANDING = { barn: standing(BARN.always), yard: standing(YARD.always) };
 
+const pools = (puddles: Puddle[]) =>
+  puddles.map(([x, z, rx, rz]): PoolPlace => ({ x, z, w: rx * 2, d: rz * 2 }));
+const STANDING_RAIN = { barn: pools(PUDDLES.barn), yard: pools(PUDDLES.yard) };
+
 /** Floor, edge, walls, gates and everything that stands around an arena. */
 export const ArenaTerrain = memo(function ArenaTerrain({
   arena,
@@ -177,6 +169,7 @@ export const ArenaTerrain = memo(function ArenaTerrain({
   return (
     <group>
       <Floor arena={arena} />
+      <Pools kind="rain" places={STANDING_RAIN[arena.kind]} y={0.02} />
       {grid && <Grid width={arena.width} depth={arena.depth} />}
       <Built build={STANDING[arena.kind]} arena={arena} />
       {(Object.keys(sides) as Side[]).map((side) => (

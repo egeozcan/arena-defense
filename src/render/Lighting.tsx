@@ -12,10 +12,23 @@ import {
   type Mesh,
   type ShaderMaterial,
 } from 'three';
+import type { ArenaKind } from '../sim/data';
 import type { SimView } from '../ui/sim-client';
 import { useCalm, useQuality } from './motion';
 
-const DAY = { key: '#ffe9c4', sky: '#bfe0ff' };
+interface Mood {
+  key: string;
+  sky: string;
+  /** Light thrown back by the ground. */
+  bounce: string;
+  power: number;
+  sun: [number, number, number];
+}
+/** Late morning on the farm, a golden afternoon on the building site. */
+const MOODS: Record<ArenaKind, Mood> = {
+  barn: { key: '#ffe9c4', sky: '#bfe0ff', bounce: '#5b6a48', power: 3.5, sun: [-19, 30, 15] },
+  yard: { key: '#ffd8a2', sky: '#a9ceff', bounce: '#86694a', power: 3.65, sun: [-23, 25, 17] },
+};
 const RUSH = { key: '#ffd593', sky: '#f3dcc4' };
 
 /**
@@ -72,10 +85,12 @@ export function RushDusk({ sim, width, depth }: { sim: SimView; width: number; d
 /** Warm sun, cool sky. Pop Rush pushes the whole arena toward gold. */
 export function Lighting({
   sim,
+  kind,
   width,
   depth,
 }: {
   sim: SimView | null;
+  kind: ArenaKind;
   width: number;
   depth: number;
 }) {
@@ -84,12 +99,13 @@ export function Lighting({
   const warmth = useRef(0);
   const calm = useCalm();
   const quality = useQuality();
+  const mood = MOODS[kind];
   const colors = useMemo(
     () => ({
-      key: [new Color(DAY.key), new Color(RUSH.key)],
-      sky: [new Color(DAY.sky), new Color(RUSH.sky)],
+      key: [new Color(mood.key), new Color(RUSH.key)],
+      sky: [new Color(mood.sky), new Color(RUSH.sky)],
     }),
-    [],
+    [mood],
   );
   useFrame((_, delta) => {
     if (!key.current || !fill.current) return;
@@ -97,7 +113,7 @@ export function Lighting({
     warmth.current += (goal - warmth.current) * (1 - Math.exp(-Math.min(delta, 0.1) * 6));
     const t = warmth.current;
     key.current.color.lerpColors(colors.key[0], colors.key[1], t);
-    key.current.intensity = 3.5 + t * (calm ? 0.15 : 0.35);
+    key.current.intensity = mood.power + t * (calm ? 0.15 : 0.35);
     fill.current.color.lerpColors(colors.sky[0], colors.sky[1], t);
   });
   // Shadow texels are spent on the arena and the trees right beside it.
@@ -105,13 +121,13 @@ export function Lighting({
   return (
     <>
       <ambientLight intensity={0.42} color="#cdd6ff" />
-      <hemisphereLight ref={fill} args={[DAY.sky, '#5b6a48', 0.95]} />
+      <hemisphereLight key={kind} ref={fill} args={[mood.sky, mood.bounce, 0.95]} />
       <directionalLight
-        key={reach}
+        key={`${kind}${reach}`}
         ref={key}
-        position={[-19, 30, 15]}
-        intensity={3.5}
-        color={DAY.key}
+        position={mood.sun}
+        intensity={mood.power}
+        color={mood.key}
         castShadow={quality === 'high'}
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-reach}

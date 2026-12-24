@@ -276,7 +276,7 @@ function Spotlight({ width, depth }: { width: number; depth: number }) {
         fragmentShader={`uniform vec2 extent; varying vec2 at;
           void main() {
             float d = length(max(abs(at) - extent, 0.0));
-            gl_FragColor = vec4(0.02, 0.16, 0.17, smoothstep(3.0, 32.0, d) * 0.34);
+            gl_FragColor = vec4(0.03, 0.12, 0.16, smoothstep(6.0, 36.0, d) * 0.22);
           }`}
       />
     </mesh>
@@ -514,7 +514,7 @@ function Scene(props: Props) {
       <color attach="background" args={['#b9d08d']} />
       {props.driverId !== null && <SkyDome />}
       <fog attach="fog" args={['#c6d98f', 72, 170]} />
-      <Lighting sim={sim} width={a.width} depth={a.depth} />
+      <Lighting sim={sim} kind={a.kind} width={a.width} depth={a.depth} />
       <CameraRig
         rotation={props.rotation}
         zoom={props.zoom}
@@ -554,7 +554,7 @@ function Scene(props: Props) {
         />
         <ScreenPoints arena={a} />
         <ArrivalFx arrivals={arrivals} fleet={run.fleet} placing={phase === 'setup'} />
-        <SurfacePatches patches={a.surfaces ?? []} />
+        <SurfacePatches patches={a.surfaces ?? []} labels={overview} />
         {!(phase === 'round' || phase === 'summary') &&
           a.obstacles
             .filter((o) => o.loose)

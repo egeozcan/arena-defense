@@ -1,0 +1,216 @@
+import { useEffect, useMemo } from 'react';
+import {
+  BufferGeometry,
+  DoubleSide,
+  Float32BufferAttribute,
+  ShaderMaterial,
+  UniformsLib,
+  Vector3,
+} from 'three';
+import { Random } from '../sim/data';
+import { wind } from './Foliage';
+
+/** A pool that fills a rectangle of ground: its middle and whole size. */
+export interface PoolPlace {
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+}
+
+const ROUND = 72;
+const RINGS = [0, 0.4, 0.7, 0.84, 0.92, 0.97, 1];
+
+/**
+ * One uneven pool and a few drops thrown clear of it, never past the edges of its rectangle.
+ * Every corner knows how far the shore is and which way it lies.
+ */
+function pour(place: PoolPlace, rng: Random, square: number, at: number[], shore: number[]) {
+  const spill = (cx: number, cz: number, rx: number, rz: number, wobble: number) => {
+    const waves = [2, 3, 5, 8].map((n) => ({ n, shift: rng.next() * 6.28, size: rng.next() / n }));
+    const total = waves.reduce((sum, wave) => sum + wave.size, 0) || 1;
+    const rim = Array.from({ length: ROUND }, (_, i) => {
+      const a = (i / ROUND) * Math.PI * 2,
+        c = Math.cos(a),
+        s = Math.sin(a);
+      const full = (Math.abs(c) ** square + Math.abs(s) ** square) ** (-1 / square);
+      const dent = waves.reduce(
+        (sum, { n, shift, size }) => sum + size * (0.5 + 0.5 * Math.sin(a * n + shift)),
+        0,
+      );
+      const r = full * (1 - (wobble * dent) / total);
+      return [c * r * rx, s * r * rz];
+    });
+    const out = rim.map((_, i) => {
+      const [a, b] = [rim[(i + ROUND - 1) % ROUND], rim[(i + 1) % ROUND]],
+        [dx, dz] = [b[0] - a[0], b[1] - a[1]],
+        long = Math.hypot(dx, dz) || 1;
+      return [dz / long, -dx / long];
+    });
+    const corner = (i: number, k: number) => {
+      const [x, z] = rim[i % ROUND],
+        [nx, nz] = out[i % ROUND],
+        t = RINGS[k];
+      at.push(cx + x * t, 0, cz + z * t);
+      // Metres to the shore, measured square to it.
+      shore.push((x * nx + z * nz) * (1 - t), nx, nz);
+    };
+    for (let i = 0; i < ROUND; i++)
+      for (let k = 0; k < RINGS.length - 1; k++) {
+        corner(i, k);
+        corner(i + 1, k + 1);
+        corner(i, k + 1);
+        if (!k) continue;
+        corner(i, k);
+        corner(i + 1, k);
+        corner(i + 1, k + 1);
+      }
+  };
+  const { x, z, w, d } = place;
+  spill(x, z, w / 2, d / 2, 0.2);
+  // The corners that the rounding leaves free catch the splashes.
+  for (let n = 0; n < 9; n++) {
+    const r = 0.05 + rng.next() * 0.13,
+      sx = n % 2 ? 1 : -1,
+      sz = n % 4 < 2 ? 1 : -1;
+    spill(
+      x + sx * (w / 2 - r - rng.next() * w * 0.07),
+      z + sz * (d / 2 - r - rng.next() * d * 0.07),
+      r,
+      r * (0.7 + rng.next() * 0.3),
+      0.12,
+    );
+  }
+}
+
+const vertexShader = /* glsl */ `
+  attribute vec3 aShore;
+  varying vec3 vShore;
+  varying vec3 vAt;
+  #include <fog_pars_vertex>
+  void main() {
+    vShore = aShore;
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vAt = world.xyz;
+    vec4 mvPosition = viewMatrix * world;
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+  }`;
+const fragmentShader = /* glsl */ `
+  uniform float uWind;
+  uniform vec3 uSun;
+  varying vec3 vShore;
+  varying vec3 vAt;
+  #include <fog_pars_fragment>
+  float dot2(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+  float puff(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(dot2(i), dot2(i + vec2(1, 0)), f.x), mix(dot2(i + vec2(0, 1)), dot2(i + vec2(1, 1)), f.x), f.y);
+  }
+  /** The painted sky, as the pool sees it: clouds drift over whatever is overhead. */
+  vec3 skyAt(vec3 r, vec2 at) {
+    vec3 c = mix(vec3(1.0, 0.93, 0.76), vec3(0.6, 0.83, 0.96), smoothstep(0.0, 0.3, r.y));
+    c = mix(c, vec3(0.25, 0.56, 0.9), smoothstep(0.25, 0.95, r.y));
+    vec2 p = at * 0.34 + r.xz / max(r.y, 0.16) * 1.3 + uWind * vec2(0.03, 0.012);
+    float cloud = puff(p) * 0.6 + puff(p * 2.3 + 5.0) * 0.28 + puff(p * 5.1) * 0.12;
+    return mix(c, vec3(1.0, 0.98, 0.94), smoothstep(0.5, 0.64, cloud) * 0.9);
+  }
+  void main() {
+    vec3 v = isOrthographic ? normalize(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])) : normalize(cameraPosition - vAt);
+    float shore = vShore.x;
+    vec2 p = vAt.xz;
+    // The skin of the liquid bends down to the ground at its rim.
+    float bend = 1.0 - smoothstep(0.0, RIM, shore);
+    vec2 lean = normalize(vShore.yz + 1e-4) * bend * bend * STEEP;
+    vec2 w = vec2(puff(p * 1.7 + uWind * 0.25) - 0.5, puff(p.yx * 1.9 - uWind * 0.2 + 9.0) - 0.5);
+    vec3 n = normalize(vec3(lean.x + w.x * RIPPLE, 1.0, lean.y + w.y * RIPPLE));
+    float facing = max(dot(n, v), 0.0);
+    float fresnel = pow(1.0 - facing, 4.0);
+    vec3 r = reflect(-v, n);
+    r.y = abs(r.y);
+    vec3 sky = skyAt(r, p);
+    float sun = max(dot(r, uSun), 0.0);
+    BODY
+    gl_FragColor = vec4(c, a);
+    #include <fog_fragment>
+  }`;
+
+const OIL = /* glsl */ `
+    // Colours of a film no thicker than light is long, drawn out into swirls.
+    vec2 q = p * vec2(0.42, 0.75);
+    q += vec2(puff(q * 1.3 + 3.0), puff(q * 1.1 + 11.0)) * 1.9;
+    float film = puff(q * 1.2) * 1.5 + puff(q * 2.9) * 0.5 + facing * 0.7 - smoothstep(0.0, 0.7, shore) * 0.55;
+    vec3 rainbow = 0.5 + 0.5 * cos(6.2832 * (film * 1.35 + vec3(0.02, 0.36, 0.66)));
+    rainbow = mix(vec3(dot(rainbow, vec3(0.333))), rainbow, 1.25);
+    float shows = smoothstep(0.42, 0.75, puff(q * 0.8 + 21.0)) * 0.75 + (1.0 - smoothstep(0.02, 0.5, shore)) * 0.6;
+    vec3 c = mix(vec3(0.05, 0.045, 0.075), vec3(0.1, 0.085, 0.13), puff(q));
+    c += rainbow * shows * (0.2 + 0.3 * fresnel);
+    c = mix(c, sky, clamp(0.13 + 0.95 * fresnel + bend * 0.16, 0.0, 0.82));
+    c += vec3(1.0, 0.93, 0.78) * (pow(sun, 260.0) * 1.6 + pow(sun, 24.0) * 0.26);
+    // Thin at the very edge, where the ground looks through.
+    float a = mix(0.62, 0.985, smoothstep(0.0, 0.1, shore));`;
+const RAIN = /* glsl */ `
+    float deep = smoothstep(0.0, 0.55, shore);
+    vec3 c = mix(vec3(0.3, 0.27, 0.25), vec3(0.2, 0.25, 0.29), deep);
+    float mirror = clamp(0.4 + 0.7 * fresnel + bend * 0.12, 0.0, 0.92);
+    c = mix(c, sky, mirror) + vec3(1.0, 0.95, 0.84) * (pow(sun, 420.0) * 1.8 + pow(sun, 30.0) * 0.2);
+    // A bright line where the water clings to the ground.
+    c += vec3(0.22) * smoothstep(0.05, 0.02, shore) * smoothstep(0.0, 0.02, shore);
+    float a = mix(0.25, 0.86, smoothstep(0.0, 0.3, shore)) * smoothstep(0.0, 0.012, shore);`;
+
+const SUN = new Vector3(-0.49, 0.78, 0.39).normalize();
+function liquid(kind: 'oil' | 'rain') {
+  const oil = kind === 'oil';
+  const uniforms = { ...UniformsLib.fog, uWind: wind, uSun: { value: SUN } };
+  return new ShaderMaterial({
+    uniforms: Object.fromEntries(
+      Object.entries(uniforms).map(([key, uniform]) => [
+        key,
+        key === 'uWind' ? uniform : { value: uniform.value },
+      ]),
+    ),
+    vertexShader,
+    fragmentShader: fragmentShader.replace('BODY', oil ? OIL : RAIN),
+    defines: oil
+      ? { RIM: '0.24', STEEP: '1.15', RIPPLE: '0.1' }
+      : { RIM: '0.1', STEEP: '0.4', RIPPLE: '0.055' },
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+    fog: true,
+    toneMapped: false,
+  });
+}
+
+/** Standing liquid that mirrors the sky, all pools of one kind in one draw call. */
+export function Pools({
+  kind,
+  places,
+  y,
+}: {
+  kind: 'oil' | 'rain';
+  places: PoolPlace[];
+  y: number;
+}) {
+  const geometry = useMemo(() => {
+    const at: number[] = [],
+      shore: number[] = [];
+    for (const place of places)
+      pour(
+        place,
+        new Random(Math.round(place.x * 13 + place.z * 101) + 7),
+        kind === 'oil' ? 3 : 2.1,
+        at,
+        shore,
+      );
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute(at, 3));
+    g.setAttribute('aShore', new Float32BufferAttribute(shore, 3));
+    return g;
+  }, [places, kind]);
+  const material = useMemo(() => liquid(kind), [kind]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  useEffect(() => () => material.dispose(), [material]);
+  return <mesh geometry={geometry} material={material} position={[0, y, 0]} raycast={() => null} />;
+}

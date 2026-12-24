@@ -18,6 +18,7 @@ import { LOW } from './dressing';
 import { noise } from './finale-kit';
 import { Grass, plantAt, Plants, useWind, wind, type Plant } from './Foliage';
 import type { PlantKind } from './foliage-shapes';
+import { groundMaterial } from './ground-material';
 import { APRON, groundTextures, LAND } from './ground-paint';
 import { useCalm, useQuality } from './motion';
 import { PropKit } from './prop-kit';
@@ -31,23 +32,22 @@ function Land({ kind, width, depth }: { kind: ArenaKind; width: number; depth: n
   const fine = useQuality() === 'high';
   const material = useMemo(() => {
     const { near, far } = groundTextures(kind, width, depth, fine);
-    const m = new MeshLambertMaterial({ map: far.texture });
     const [w, d] = [width + APRON * 2, depth + APRON * 2];
-    m.onBeforeCompile = (shader) => {
-      shader.uniforms.uNear = { value: near.texture };
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D uNear;')
-        .replace(
-          '#include <map_fragment>',
-          `#include <map_fragment>
+    return groundMaterial({
+      map: far.texture,
+      bed: 'land',
+      rich: fine,
+      lookup: {
+        key: `${w}x${d}`,
+        uniforms: { uNear: { value: near.texture } },
+        head: 'uniform sampler2D uNear;',
+        body: `
           vec2 near = (vMapUv - 0.5) * vec2(${(LAND / w).toFixed(4)}, ${(LAND / d).toFixed(4)}) + 0.5;
           vec2 rim = min(near, 1.0 - near) * vec2(${w.toFixed(1)}, ${d.toFixed(1)});
           float detail = smoothstep(0.5, 9.0, min(rim.x, rim.y));
           diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uNear, near).rgb, detail);`,
-        );
-    };
-    m.customProgramCacheKey = () => `land${w}x${d}`;
-    return m;
+      },
+    });
   }, [kind, width, depth, fine]);
   useEffect(() => () => material.dispose(), [material]);
   return (
@@ -421,7 +421,7 @@ function Woods({
   const count = barn ? 150 : 80;
   const { plants, spots } = useMemo(() => {
     const rng = new Random(811),
-      haze = new Color(barn ? '#8cbb62' : '#a3ab80');
+      haze = new Color(barn ? '#8cbb62' : '#97ad5a');
     const plants: Plant[] = [],
       spots: Matrix4[] = [];
     const object = new Object3D();
