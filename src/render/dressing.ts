@@ -70,19 +70,19 @@ export function bale(
       color: '#dcb45c',
       made: 'straw',
       vary: 0.16,
-      round: 0.1,
-      lump: 0.028,
+      round: 0.17,
+      lump: 0.045,
       ties: [-0.27, 0.27],
-      tuck: 0.045,
+      tuck: 0.07,
     });
     for (const s of [-0.27, 0.27])
       for (const e of [-0.018, 0.018])
-        k.box(s * long + e, h / 2, 0, 0.03, h + 0.032, deep + 0.044, {
+        k.box(s * long + e, h / 2, 0, 0.026, h + 0.012, deep + 0.024, {
           color: '#c9502f',
           made: 'plain',
-          bevel: 0.05,
+          bevel: 0.013,
         });
-    k.stalks(0, h / 2, 0, long, h, deep, 26, 0.13, { color: '#efd48b', vary: 0.2 });
+    k.stalks(0, h / 2, 0, long, h, deep, 34, 0.14, { color: '#efd48b', vary: 0.2 });
   });
 }
 

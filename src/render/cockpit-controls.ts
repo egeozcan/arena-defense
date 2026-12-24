@@ -55,9 +55,9 @@ export interface Controls {
 
 /**
  * A wing around a grip at the origin: the grip runs along x, the arm comes from `elbow` and the
- * feathers close over the far side.
+ * feathers close over the far side. The thumb, if it has one, lies along the grip on that side.
  */
-function wing(kit: CockpitKit, elbow: Vec, [cloth, cuff, band]: Sleeve) {
+function wing(kit: CockpitKit, elbow: Vec, [cloth, cuff, band]: Sleeve, thumb = 0) {
   const wrist = new Vector3(0, -0.014, -0.034),
     arm = new Vector3(...elbow).sub(wrist),
     along = arm.clone().normalize();
@@ -91,6 +91,23 @@ function wing(kit: CockpitKit, elbow: Vec, [cloth, cuff, band]: Sleeve) {
         [0.72, 1.3, 0.24],
       );
     }
+  if (thumb) {
+    // It comes round the near side of the grip and shuts the hand.
+    kit.ball(
+      0.0175,
+      [thumb * 0.043, -0.006, -0.024],
+      FEATHER,
+      { rot: [0, thumb * 0.34, thumb * 0.42], finish: PLUMAGE },
+      [1.75, 0.86, 0.86],
+    );
+    kit.ball(
+      0.0145,
+      [thumb * 0.066, 0.007, -0.021],
+      TIP,
+      { rot: [0, thumb * -0.3, thumb * 0.5], finish: PLUMAGE },
+      [1.35, 0.84, 0.84],
+    );
+  }
   // The sleeve is rolled up to the elbow and falls into folds behind the cuff.
   const long = arm.length(),
     upright = new Euler().setFromQuaternion(
@@ -144,11 +161,11 @@ function wing(kit: CockpitKit, elbow: Vec, [cloth, cuff, band]: Sleeve) {
   }
 }
 /** The wing at a grip that is turned by `lean` around z; its elbow is given in the outer frame. */
-function hold(kit: CockpitKit, at: Vec, lean: number, elbow: Vec, sleeve: Sleeve) {
+function hold(kit: CockpitKit, at: Vec, lean: number, elbow: Vec, sleeve: Sleeve, thumb = 0) {
   const local = new Vector3(...elbow)
     .sub(new Vector3(...at))
     .applyAxisAngle(new Vector3(0, 0, 1), -lean);
-  kit.at(at, [0, 0, lean], () => wing(kit, local.toArray(), sleeve));
+  kit.at(at, [0, 0, lean], () => wing(kit, local.toArray(), sleeve, thumb));
 }
 
 const HUB = seen(0.5, 1.085, 0.57),
@@ -217,6 +234,7 @@ function steeringWheel(kind: VehicleKind, paint: string): Controls {
       s * 0.86,
       [-s * 0.34, -0.16, -0.2],
       SLEEVES[kind],
+      s,
     );
   const wheel = new Group(),
     turn = new Group();

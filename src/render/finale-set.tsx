@@ -71,21 +71,21 @@ function floorTexture(kind: ArenaKind) {
     ctx.fill();
   }
   if (barnFloor)
-    for (let i = 0; i < 190; i++) {
-      const length = 14 + rng.next() * 34,
+    for (let i = 0; i < 260; i++) {
+      const length = 8 + rng.next() * 22,
         turn = rng.next() * 6.28,
         bend = (rng.next() - 0.5) * 12,
         hue = ['#f7d987', '#ffe9ab', '#d8a03f'][i % 3];
       wrapped(rng.next() * px, rng.next() * px, 60, () => {
         ctx.rotate(turn);
         ctx.lineCap = 'round';
-        ctx.lineWidth = 4.4;
-        ctx.strokeStyle = 'rgba(120,70,28,.28)';
-        ctx.beginPath();
-        ctx.moveTo(1, 3);
-        ctx.quadraticCurveTo(length / 2, bend + 3, length, 3);
-        ctx.stroke();
         ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(120,70,28,.2)';
+        ctx.beginPath();
+        ctx.moveTo(1, 2);
+        ctx.quadraticCurveTo(length / 2, bend + 2, length, 2);
+        ctx.stroke();
+        ctx.lineWidth = 1.9;
         ctx.strokeStyle = hue;
         ctx.beginPath();
         ctx.moveTo(0, 0);
@@ -239,7 +239,7 @@ const TREES = 84;
 /** Loose straw or gravel that gives the floor a crisp grain close to the camera. */
 function Litter({ kind }: { kind: ArenaKind }) {
   const mesh = useRef<InstancedMesh>(null);
-  const count = kind === 'barn' ? 420 : 60;
+  const count = kind === 'barn' ? 900 : 90;
   useLayoutEffect(() => {
     const litter = mesh.current!;
     const rng = new Random(640),
@@ -249,13 +249,15 @@ function Litter({ kind }: { kind: ArenaKind }) {
       const a = rng.next() * 6.28,
         r = 1 + rng.next() ** 0.7 * 15;
       object.position.set(Math.cos(a) * r, 0.012, Math.sin(a) * r * 0.8 + 2);
-      object.rotation.set(0, rng.next() * 6.28, (rng.next() - 0.5) * 0.3);
-      if (kind === 'barn') object.scale.set(0.14 + rng.next() * 0.2, 0.014, 0.018);
+      object.rotation.set(0, rng.next() * 6.28, (rng.next() - 0.5) * 0.5);
+      if (kind === 'barn') object.scale.set(0.05 + rng.next() ** 2 * 0.17, 0.008, 0.011);
       else object.scale.setScalar(0.02 + rng.next() * 0.035);
       object.updateMatrix();
       litter.setMatrixAt(i, object.matrix);
       color.set(
-        kind === 'barn' ? ['#ffe19a', '#f3c55c', '#d49a3e'][i % 3] : ['#aaa89d', '#8d8f8b'][i % 2],
+        kind === 'barn'
+          ? ['#fff0bd', '#ffe08e', '#f2c566', '#d9a14d'][i % 4]
+          : ['#aaa89d', '#8d8f8b'][i % 2],
       );
       litter.setColorAt(i, color);
     }
@@ -281,7 +283,7 @@ const verge: Ground = {
   at(x, z) {
     if (z > EDGE + 0.5) return null;
     const tone = noise(x * 0.3, z * 0.4) * 34;
-    return [96 + tone, 158 + tone * 0.8, 52 + tone * 0.3];
+    return [88 + tone, 128 + tone * 0.9, 50 + tone * 0.3];
   },
 };
 

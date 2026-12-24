@@ -2,15 +2,15 @@ import { type BufferGeometry, Color, Vector3 } from 'three';
 import { PropKit } from './prop-kit';
 
 // The town at the end of the world. No light reaches that far, so it brings its own: gold on the
-// side of the sun, violet in the shade, and more air in front of whatever stands further off.
+// side of the sun, blue in the shade, and more air in front of whatever stands further off.
 
 type Hues = { wall: string; glass: string; trim: string };
 const PLASTER: Hues[] = [
-  { wall: '#d8b48c', glass: '#5f8fa8', trim: '#f3dcb6' },
-  { wall: '#b9836a', glass: '#4f7c94', trim: '#ecc7a2' },
-  { wall: '#c9c6b8', glass: '#4b86a4', trim: '#f2ecd9' },
-  { wall: '#8fa9a6', glass: '#3f7690', trim: '#dfe8da' },
-  { wall: '#d99a6c', glass: '#58849a', trim: '#f6d9ad' },
+  { wall: '#e6c39a', glass: '#38708f', trim: '#fbe8c6' },
+  { wall: '#c4785a', glass: '#2f5f7d', trim: '#f4d2ac' },
+  { wall: '#dcd8c8', glass: '#2f7396', trim: '#fbf6e4' },
+  { wall: '#86b0ac', glass: '#275f7c', trim: '#e8f1e2' },
+  { wall: '#e39c66', glass: '#3a6b87', trim: '#fbe0b6' },
 ];
 const flat = { made: 'plain' as const };
 
@@ -155,19 +155,19 @@ export function daylight(
   const { position: p, normal, color } = geometry.attributes;
   const air = new Color(haze),
     warm = new Color('#ffdca4'),
-    cool = new Color('#6f7cc0');
+    cool = new Color('#7f9cc8');
   for (let i = 0; i < p.count; i++) {
     n.fromBufferAttribute(normal, i);
     hue.fromBufferAttribute(color, i);
     const sun = Math.max(0, n.dot(SUN)),
       up = Math.max(0, n.y);
     lit.copy(hue).multiply(warm).multiplyScalar(1.16);
-    shade.copy(hue).multiply(cool).multiplyScalar(0.8);
+    shade.copy(hue).multiply(cool).multiplyScalar(0.84);
     hue.lerpColors(shade, lit, Math.min(1, sun * 1.5 + up * 0.35));
     // Air lies thickest over the ground.
     const far = Math.hypot(p.getX(i) - middle[0], p.getZ(i) - middle[1]);
-    const veil = 0.06 + 0.4 * Math.min(1, Math.max(0, (far - from) / (to - from)));
-    hue.lerp(air, Math.min(0.88, veil + 0.24 * Math.exp(-Math.max(0, p.getY(i)) / 9)));
+    const veil = 0.05 + 0.3 * Math.min(1, Math.max(0, (far - from) / (to - from)));
+    hue.lerp(air, Math.min(0.88, veil + 0.2 * Math.exp(-Math.max(0, p.getY(i)) / 9)));
     color.setXYZ(i, hue.r, hue.g, hue.b);
   }
   return geometry;

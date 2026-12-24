@@ -23,9 +23,12 @@ import { container } from './yard-dressing';
 // What stands on the set of the title and the victory picture. Built from the same parts as the
 // arenas, but for an eye close to the ground.
 
-const RED = '#c8372a',
-  DEEP = '#7c231c',
-  TIN = '#5d7f90',
+/** Walls, what lies in their shade, and doors. */
+type BarnPaint = [wall: string, deep: string, leaf: string];
+const RED: BarnPaint = ['#c8372a', '#7c231c', '#d34433'],
+  /** Behind a red machine the barn wears the colour that lets it stand out. */
+  TEAL: BarnPaint = ['#3d8288', '#1f4a52', '#4b979b'];
+const TIN = '#5d7f90',
   WOOD = '#a97d50';
 
 /** A row of upright boards between two roof heights, none quite like its neighbour. */
@@ -83,7 +86,13 @@ function gooseneck(k: PropKit, x: number, y: number, z: number) {
 }
 
 /** A gambrel barn of `w` by `l`, its front toward +z. */
-export function grandBarn(k: PropKit, w: number, l: number, eave: number) {
+export function grandBarn(
+  k: PropKit,
+  w: number,
+  l: number,
+  eave: number,
+  [wall, deep, leaf]: BarnPaint = RED,
+) {
   const half = w / 2,
     knee = half * 0.62,
     kneeY = eave + half * 0.62,
@@ -103,7 +112,7 @@ export function grandBarn(k: PropKit, w: number, l: number, eave: number) {
       bevel: 0.12,
       made: 'stone',
     });
-  k.box(0, eave / 2, -0.15, w - 0.2, eave, l - 0.1, { color: DEEP, made: 'plain' });
+  k.box(0, eave / 2, -0.15, w - 0.2, eave, l - 0.1, { color: deep, made: 'plain' });
   k.prism(
     [
       [-half + 0.1, eave],
@@ -114,15 +123,15 @@ export function grandBarn(k: PropKit, w: number, l: number, eave: number) {
     ],
     -z,
     z - 0.14,
-    { color: DEEP, made: 'plain' },
+    { color: deep, made: 'plain' },
   );
   const doorW = w * 0.19,
     doorH = eave * 0.76;
-  boards(k, -half, -doorW, z, 0.4, roofline, RED);
-  boards(k, doorW, half, z, 0.4, roofline, RED);
-  boards(k, -doorW, doorW, z, doorH, roofline, RED);
+  boards(k, -half, -doorW, z, 0.4, roofline, wall);
+  boards(k, doorW, half, z, 0.4, roofline, wall);
+  boards(k, -doorW, doorW, z, doorH, roofline, wall);
   for (const s of [-1, 1]) {
-    k.group(s * half, 0, 0, (s * Math.PI) / 2, () => boards(k, -z, z, 0, 0.1, () => eave, RED));
+    k.group(s * half, 0, 0, (s * Math.PI) / 2, () => boards(k, -z, z, 0, 0.1, () => eave, wall));
     k.box(s * half, eave / 2, z + 0.04, 0.4, eave, 0.3, {
       color: CREAM,
       made: 'painted',
@@ -177,7 +186,7 @@ export function grandBarn(k: PropKit, w: number, l: number, eave: number) {
   k.box(0, doorH + 0.24, z + 0.24, doorW * 5.4, 0.16, 0.12, { color: INK, made: 'metal' });
   for (const s of [-1, 1])
     k.group(s * doorW * 1.62, 0.1, z + 0.24, 0, () => {
-      boards(k, -doorW / 2, doorW / 2, 0, 0, () => doorH, '#d34433');
+      boards(k, -doorW / 2, doorW / 2, 0, 0, () => doorH, leaf);
       const trim = { color: CREAM, made: 'painted' as const, bevel: 0.03 };
       for (const y of [0.16, doorH / 2, doorH - 0.16]) k.box(0, y, 0.08, doorW, 0.28, 0.1, trim);
       for (const x of [-1, 1])
@@ -208,7 +217,7 @@ export function grandBarn(k: PropKit, w: number, l: number, eave: number) {
   bale(k, 0.5, loft - 0.88, z + 0.06, 1, 0.7, 0.5, 0.1);
   for (const s of [-1, 1])
     k.group(s * 1.22, loft, z + 0.12, s * 0.42 + (s > 0 ? 0 : Math.PI), () => {
-      k.box(0.5, 0, 0, 1, 1.8, 0.1, { color: '#d34433', made: 'painted', bevel: 0.02 });
+      k.box(0.5, 0, 0, 1, 1.8, 0.1, { color: leaf, made: 'painted', bevel: 0.02 });
       for (const y of [-0.7, 0.7])
         k.box(0.5, y, 0.06, 1, 0.16, 0.06, { color: CREAM, made: 'painted' });
     });
@@ -603,7 +612,7 @@ export function buildStage(
       ranchFence(k, 3, 47, edge);
       ranchFence(k, -52, -8, edge);
     } else {
-      on(-11.5, edge - 46, 0.42, () => grandBarn(k, 15, 17, 5.6));
+      on(-11.5, edge - 46, 0.42, () => grandBarn(k, 15, 17, 5.6, TEAL));
       on(0, 0, 0, () => {
         silo(k, -0.6, edge - 50, 2.3, 10.5, '#ece6d4', '#5d7f90');
         silo(k, 4.6, edge - 52, 2, 8, '#ece6d4', '#b9573f');
@@ -638,6 +647,16 @@ export function buildStage(
         [-11.2, 0.86, -8.4, -0.05],
       ])
         bale(k, x, y, z, 1.7, 0.86, 0.95, turn);
+      // What has come loose lies in drifts at their foot.
+      for (const [x, z, wide] of [
+        [-9.3, -7.7, 1.5],
+        [-11.3, -7.9, 2.2],
+        [-13.2, -8.3, 1.2],
+        [-8.3, -8.6, 0.9],
+      ]) {
+        k.mound(x, -0.01, z, wide * 0.55, 0.11, { color: '#dcb865', made: 'straw' });
+        k.stalks(x, 0.05, z, wide * 1.7, 0.08, 0.9, 60, 0.24, { color: '#ecd08a', vary: 0.3 });
+      }
       for (const [x, z, turn] of [
         [-31, -26, 0.5],
         [-24.5, -33, 1.2],

@@ -66,13 +66,13 @@ function Interior({ kind, paint, vehicle }: Pick<CabProps, 'kind' | 'paint' | 'v
         rotation={[-0.78, 0, 0]}
         color={seal}
       />
-      <group position={[0, 0.48, 0.21]} rotation={[0.8, 0, 0]}>
+      <group position={[0, 0.45, 0.23]} rotation={[0.95, 0, 0]}>
         <mesh>
-          <torusGeometry args={[0.165, 0.025, 6, 16]} />
+          <torusGeometry args={[0.158, 0.021, 8, 28]} />
           <meshStandardMaterial color={seal} roughness={0.85} />
         </mesh>
         <group ref={wheel} userData={{ dynamic: true }}>
-          <Box size={[0.32, 0.035, 0.04]} color={chrome} />
+          <Box size={[0.3, 0.03, 0.03]} color={chrome} />
           <Box position={[0, -0.077, 0]} size={[0.032, 0.15, 0.035]} color={seal} />
         </group>
       </group>
@@ -308,15 +308,15 @@ export function VehicleCab({ kind, paint, vehicle, sim }: CabProps) {
         <Box position={[0, 0.332, 0]} size={[width - 0.06, 0.054, 0.072]} color={seal} />
         <Box position={[0, -0.323, 0]} size={[width - 0.06, 0.038, 0.045]} color={seal} />
         <Box
-          position={[0.055, -0.211, 0.018]}
-          size={[width * 0.41, 0.025, 0.022]}
-          rotation={[0, 0, 0.4]}
+          position={[0.0, -0.268, 0.018]}
+          size={[width * 0.3, 0.025, 0.022]}
+          rotation={[0, 0, 0.16]}
           color={seal}
         />
         <Paint
-          position={[width * 0.17, -0.135, 0.035]}
-          size={[width * 0.41, 0.037, 0.023]}
-          rotation={[0, 0, 0.26]}
+          position={[width * 0.17, -0.25, 0.035]}
+          size={[width * 0.5, 0.034, 0.023]}
+          rotation={[0, 0, 0.03]}
           color="#263846"
         />
         <Box position={[-width * 0.13, -0.297, 0.03]} size={[0.078, 0.04, 0.036]} color={chrome} />
