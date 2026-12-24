@@ -119,24 +119,27 @@ const fragmentShader = /* glsl */ `
       vec2 p = abs(vP);
       a = inside(pow(p.x, 0.5) + pow(p.y, 0.5) - 0.98);
     } else if (shape == 3) {
-      // A paper star of three sheets, no two points alike: the colour, a flame, a white heart.
-      float turn = atan(vP.y, vP.x) * 0.1591549 * 9.0 + param;
-      float point = mod(floor(turn), 9.0);
-      float tall = 0.7 + 0.27 * fract(sin(point * 12.9 + vColor.g * 7.0) * 43758.5);
+      // A blast: long rays between short ones, no two alike, white hot in the middle, that cool to
+      // the colour and thin out to nothing at their tips.
+      float turn = atan(vP.y, vP.x) * 0.1591549 * 14.0 + param;
+      float point = mod(floor(turn), 14.0);
+      float luck = fract(sin(point * 12.9 + vColor.g * 7.0) * 43758.5);
+      float tall = (mod(point, 2.0) < 0.5 ? 0.78 : 0.5) + 0.22 * luck;
       float way = 1.0 - abs(fract(turn) - 0.5) * 2.0;
       // It bursts from the middle: a hole opens, until only the points are left flying outward.
       float spent = 1.0 - vColor.a;
-      float edge = mix(0.4 - 0.16 * spent, tall, pow(way, 1.5 + spent * 2.0));
+      float edge = mix(0.36 - 0.14 * spent, tall, pow(way, 1.7 + spent * 2.0));
       float hole = smoothstep(0.12, 0.95, spent) * 0.86;
-      a = inside(r - edge) * (1.0 - inside(r - hole));
-      vec3 flame = mix(vec3(1.0, 0.78, 0.2), vColor.rgb, 0.18);
-      vec3 star = mix(color * color * 0.9, color, smoothstep(1.0, 0.7, r / edge));
-      star = mix(star, flame, inside(r - edge * 0.76));
-      star = mix(star, vec3(1.0, 0.995, 0.93), smoothstep(0.62, 0.46, r / edge) * (1.0 - spent));
+      float along = r / edge;
+      a = inside(r - edge) * smoothstep(hole - 0.02, hole + 0.1, r + 0.1 * step(spent, 0.12));
+      a *= 1.0 - 0.75 * smoothstep(0.6, 1.0, along);
+      vec3 flame = mix(vec3(1.0, 0.74, 0.16), vColor.rgb, 0.18);
+      vec3 star = mix(flame, color * 0.94, smoothstep(0.5, 0.95, along));
+      star = mix(star, vec3(1.0, 0.985, 0.88), smoothstep(0.72, 0.3, along + 0.12 * luck) * (1.0 - spent));
       // The air around it lights up, brightest close by.
       float halo = max(0.0, 1.0 - r);
       color = mix(mix(vColor.rgb, flame, 0.4), star, a);
-      a = max(a / max(vColor.a, 0.05) * smoothstep(1.0, 0.9, spent), halo * halo * 0.45);
+      a = max(a / max(vColor.a, 0.05) * smoothstep(1.0, 0.9, spent), halo * halo * 0.34);
     } else if (shape == 4) {
       a = 1.0 - smoothstep(0.45, 1.0, r);
     } else if (shape == 5) {

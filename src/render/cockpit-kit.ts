@@ -465,7 +465,22 @@ export function cockpitMaterial(kind: VehicleKind) {
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec3 vSurf; varying vec3 vPart; uniform sampler2D uDetail; float grain = 0.0; float soft = 0.0;${cabin}`,
+        `#include <common>\nvarying vec3 vSurf; varying vec3 vPart; uniform sampler2D uDetail; float grain = 0.0; float soft = 0.0;${cabin}
+        vec2 pore(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+        /** Leather: small cushions with creases between them. */
+        float hide(vec2 p) {
+          vec2 cell = floor(p), at = fract(p);
+          float first = 8.0, second = 8.0;
+          for (int y = -1; y < 2; y++)
+            for (int x = -1; x < 2; x++) {
+              vec2 to = vec2(x, y) + pore(cell + vec2(x, y)) * 0.86 - at;
+              float d = dot(to, to);
+              if (d < first) { second = first; first = d; } else second = min(second, d);
+            }
+          // Far away it is only a tone.
+          float near = 1.0 - smoothstep(0.12, 0.42, max(length(dFdx(p)), length(dFdy(p))));
+          return mix(0.72, smoothstep(-0.12, 0.42, sqrt(second) - sqrt(first)), near);
+        }`,
       )
       // The low sun and the tone curve bleach paint this close to the eye, so it starts richer.
       .replace(
@@ -476,8 +491,9 @@ export function cockpitMaterial(kind: VehicleKind) {
         // Padding, rubber and moulded covers have a pebbled skin; paint is only a little scuffed.
         vec2 skin = abs(normalize(vNormal).y) > 0.5 ? vPart.xz : vPart.xy;
         soft = smoothstep(0.42, 0.52, vSurf.x) * step(vSurf.z, 0.1) * (1.0 - vSurf.y);
-        grain = texture2D(uDetail, skin * 6.3).b * 0.45 + texture2D(uDetail, skin * 14.0 + 0.3).b * 0.55;
-        diffuseColor.rgb *= mix(1.0, 0.8 + 0.44 * grain, soft * 0.8);
+        // Computed and not painted: this close to the eye any picture of leather is a blur.
+        if (soft > 0.0) grain = hide(skin * 104.0 + texture2D(uDetail, skin * 2.0).rb * 1.6) * 0.72 + texture2D(uDetail, skin * 3.1).b * 0.28;
+        diffuseColor.rgb *= mix(1.0, 0.76 + 0.32 * grain, soft * 0.75);
         grain *= soft;
         // Paint that has been out to work: rubbed pale along streaks, with dust in the low parts.
         float paint = (1.0 - smoothstep(0.34, 0.42, vSurf.x)) * (1.0 - step(0.3, vSurf.y)) * step(vSurf.z, 0.1);

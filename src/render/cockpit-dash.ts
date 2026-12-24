@@ -558,7 +558,7 @@ const mirrorFragment = /* glsl */ `
     vec3 n = normalize(vOut + vRight * (p.x * 0.42 + uSide * 0.1) + vUp * (p.y * 0.42 - 0.075));
     vec3 r = reflect(normalize(vAt - cameraPosition), n);
     vec3 plain = mix(vec3(0.72, 0.62, 0.44), vec3(0.62, 0.82, 0.95), smoothstep(-0.02, 0.06, r.y));
-    vec3 c = around(r, plain);
+    vec3 c = around(r, plain, 0.0);
     // The vehicle's own flank along the inner edge, a dark wheel arch at its foot.
     float inward = uSide > 0.0 ? vUv2.x : 1.0 - vUv2.x;
     float edge = 0.1 + 0.2 * (1.0 - vUv2.y) + 0.012 * sin(vUv2.y * 40.0) * step(vUv2.y, 0.5);

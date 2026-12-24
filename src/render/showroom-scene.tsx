@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefOb
 import { useFrame, useThree } from '@react-three/fiber';
 import { PerspectiveCamera } from '@react-three/drei';
 import { Fog, type Group, type SpotLight } from 'three';
-import type { VehicleKind } from '../sim/data';
+import { type PathName, PATHS, type VehicleKind } from '../sim/data';
 import { VehicleModel } from './models';
 import { QualityContext, type Quality } from './motion';
 import { GARAGE, Picture, type Look } from './Picture';
@@ -19,12 +19,31 @@ const HERO_ANGLE: Record<VehicleKind, number> = {
   harvester: 0.62,
   sprayer: 0.86,
   excavator: 0.95,
-  crane: 0.6,
+  // Its boom swings out over the door, not across the sign.
+  crane: -0.72,
   baler: 0.62,
   blower: 0.62,
   bulldozer: 0.66,
   mixer: 0.7,
 };
+
+/** From where a path shows best, if not from the front: grip from the side, power from behind. */
+function viewOf(kind: VehicleKind, path: PathName | null) {
+  if (path === 'traction') {
+    const side = Math.sign(HERO_ANGLE[kind]);
+    return side * Math.max(Math.abs(HERO_ANGLE[kind]), TRACKED.has(kind) ? 1.16 : 0.92);
+  }
+  return path === 'speed' ? 2.35 : HERO_ANGLE[kind];
+}
+const TRACKED = new Set<VehicleKind>(['excavator', 'crane', 'bulldozer']);
+
+/** The path that is a tier ahead of all the others, if there is one. */
+function foremost(upgrades?: VehicleUpgrades) {
+  if (!upgrades) return null;
+  const order = [...PATHS].sort((a, b) => upgrades[b] - upgrades[a]);
+  // Nobody wants to be greeted by the back of a vehicle.
+  return upgrades[order[0]] > upgrades[order[1]] && order[0] !== 'speed' ? order[0] : null;
+}
 
 const FALL = 0.24;
 const SETTLE = 0.55;
@@ -60,31 +79,52 @@ function VehicleStand({
     body = useRef<Group>(null);
   const time = useRef({ sway: 0, angle: HERO_ANGLE[kind], drop: 0 });
   const landed = useRef(-1);
+  const latest = useRef(upgrades);
+  latest.current = upgrades;
   // A new vehicle starts from its best side.
   useLayoutEffect(() => {
-    stage.current.base = HERO_ANGLE[kind];
+    const angle = viewOf(kind, foremost(latest.current));
+    stage.current.base = angle;
     stage.current.zoom = 1;
-    time.current.angle = HERO_ANGLE[kind];
+    time.current.angle = angle;
     time.current.sway = 0;
     time.current.drop = drop ? 0 : Infinity;
-    if (turntable.current) turntable.current.rotation.y = HERO_ANGLE[kind];
+    if (turntable.current) turntable.current.rotation.y = angle;
   }, [kind, drop, visit, stage]);
   const invalidate = useThree((state) => state.invalidate);
   const { attack, speed, traction, unique } = upgrades ?? {};
+  // The stand turns to show what has just been bolted on.
+  const before = useRef({ kind, upgrades });
   useLayoutEffect(() => {
-    // Measuring takes a while, so it waits until the vehicle is really shown.
-    stage.current.hull = null;
+    const { kind: was, upgrades: had } = before.current;
+    before.current = { kind, upgrades: latest.current };
+    if (was !== kind || !had || !latest.current) return;
+    const now = latest.current,
+      grown = PATHS.find((path) => now[path] > had[path]);
+    if (grown) stage.current.base = viewOf(kind, grown);
+  }, [kind, attack, speed, traction, unique, stage]);
+  // Measured as it stands there, which is a frame later: booms are parked and ropes hauled in by
+  // the first tick of the clock.
+  const unmeasured = useRef(2);
+  useLayoutEffect(() => {
+    unmeasured.current = 2;
     invalidate();
   }, [kind, attack, speed, traction, unique, stage, invalidate]);
 
   useFrame((_, delta) => {
     if (!turntable.current || !body.current) return;
-    if (!stage.current.hull) {
-      // At rest, whatever the drop is doing to it.
-      body.current.scale.setScalar(1);
-      body.current.position.y = 0;
-      stage.current.hull = measureHull(body.current);
+    if (unmeasured.current) {
+      if (--unmeasured.current) invalidate();
+      else {
+        // At rest, whatever the drop is doing to it.
+        body.current.scale.setScalar(1);
+        body.current.position.y = 0;
+        body.current.visible = true;
+        stage.current.hull = measureHull(body.current);
+      }
     }
+    // Nobody knows yet from where to look at it.
+    body.current.visible = !!stage.current.hull;
     const now = time.current;
     const dt = Math.min(delta, 1 / 30);
     now.sway += dt;

@@ -217,6 +217,18 @@ const matters = /* glsl */ `
       vec3 broad = texture2D(map, groundUv, 3.4).rgb;
       c = mix(c, broad, GROUND_CALM);
       c *= GROUND_LIFT;
+    } else {
+      // From the seat it is a landscape: dry crowns, dark hollows and patches that are still damp.
+      float broad = textureLod(uRelief, vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) / 47.0 + 0.13, 4.6).g;
+      float mid = textureLod(uRelief, p.yx / 17.0 + 0.57, 4.2).g;
+      float crumb = (h.r - 0.45) * 0.09;
+      float dry = smoothstep(0.64, 0.8, broad * 0.62 + mid * 0.38 + crumb);
+      float damp = smoothstep(0.675, 0.625, mid * 0.6 + broad * 0.4 + crumb * 1.4) * earth * (1.0 - straw);
+      vec3 zone = mix(vec3(0.74, 0.62, 0.55), vec3(1.05, 0.93, 0.8), dry);
+      c *= mix(vec3(1.0), zone, earth);
+      c *= mix(vec3(1.0), mix(vec3(0.8, 0.79, 0.83), vec3(1.08, 1.05, 1.0), dry), max(poured, tar * 0.8));
+      c = mix(c, c * vec3(0.62, 0.56, 0.56), damp);
+      groundGloss += damp * 0.42 * (0.4 + 0.6 * h.r);
     }
     diffuseColor.rgb = c;
   }`;
@@ -317,7 +329,7 @@ export function groundMaterial({ map, matter, relief, size, bed, rich, lookup }:
     lift =
       bed === 'land'
         ? 'vec3(1.0)'
-        : 'mix(vec3(1.0), vec3(1.1, 1.09, 1.07), earth) * mix(vec3(1.0), vec3(0.95, 0.94, 0.96), poured)';
+        : 'mix(vec3(1.0), vec3(1.07, 0.98, 0.86), earth) * mix(vec3(1.0), vec3(0.95, 0.94, 0.96), poured)';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, lookup?.uniforms, {
       uRelief: { value: groundRelief() },

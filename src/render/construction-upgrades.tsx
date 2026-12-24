@@ -100,6 +100,8 @@ export function excavatorDip(u: VehicleUpgrades, paint: string) {
 }
 
 /** Around the bucket, whose pin is the origin and whose mouth opens toward +z. */
+/** How far the crusher jaw is open. */
+const JAW = 0.5;
 export function excavatorBucket(u: VehicleUpgrades, paint: string) {
   return (
     <group position={[0, 0.78, 3.25]}>
@@ -191,14 +193,14 @@ export function excavatorBucket(u: VehicleUpgrades, paint: string) {
       )}
       {u.attack >= 4 && (
         <group name="attack-heavy-housing">
-          {/* Ribs around the shell and a second skin on its sides, painted like the arm. */}
+          {/* Ribs of cast iron round the shell. Only what moves wears the paint of the arm. */}
           {[-0.36, 0, 0.36].map((x) => (
             <Plate
               key={x}
               position={[x, 0, 0]}
-              width={0.1}
+              width={0.09}
               bevel={0.012}
-              color={paint}
+              color={gun}
               outline={[
                 [-0.28, 0.2],
                 [-0.46, 0.06],
@@ -222,7 +224,7 @@ export function excavatorBucket(u: VehicleUpgrades, paint: string) {
                 <Plate
                   position={[s * 0.6, 0, 0]}
                   width={0.045}
-                  color={paint}
+                  color={iron}
                   outline={[
                     [-0.3, -0.02],
                     [0.02, -0.04],
@@ -245,53 +247,59 @@ export function excavatorBucket(u: VehicleUpgrades, paint: string) {
       )}
       {u.attack >= 5 && (
         <group name="attack-signature-tool">
-          {/* A crusher jaw closes on the bucket from above. */}
-          {[-0.3, 0, 0.3].map((x) => (
-            <group key={x}>
-              <Plate
-                position={[x, 0, 0]}
-                width={0.09}
-                color={x ? paint : gun}
-                outline={[
-                  [-0.12, 0.1],
-                  [0.06, 0.2],
-                  [0.5, 0.26],
-                  [0.84, 0.1],
-                  [0.98, -0.18],
-                  [0.86, -0.2],
-                  [0.72, -0.02],
-                  [0.46, 0.08],
-                  [0.1, 0.0],
-                  [-0.06, -0.06],
-                ]}
-              />
-              <Plate
-                position={[x, 0, 0]}
-                width={0.13}
-                bevel={0.012}
-                color={bright}
-                outline={[
-                  [0.84, -0.04],
-                  [1.0, -0.12],
-                  [0.96, -0.38],
-                  [0.9, -0.38],
-                  [0.85, -0.2],
-                ]}
-              />
-            </group>
-          ))}
-          <Rod from={[-0.38, 0.13, 0.6]} to={[0.38, 0.13, 0.6]} radius={0.06} color={attack} />
-          <Paint
-            position={[0, 0.01, 0.84]}
-            rotation={[0.6, 0, 0]}
-            size={[0.74, 0.07, 0.14]}
-            color={attack}
-          />
+          {/* A crusher jaw stands wide open over the bucket. */}
+          <group rotation={[-JAW, 0, 0]}>
+            {[-0.3, 0, 0.3].map((x) => (
+              <group key={x}>
+                <Plate
+                  position={[x, 0, 0]}
+                  width={0.12}
+                  color={paint}
+                  outline={[
+                    [-0.12, 0.1],
+                    [0.06, 0.2],
+                    [0.5, 0.26],
+                    [0.84, 0.1],
+                    [0.98, -0.18],
+                    [0.86, -0.2],
+                    [0.72, -0.02],
+                    [0.46, 0.08],
+                    [0.1, 0.0],
+                    [-0.06, -0.06],
+                  ]}
+                />
+                <Plate
+                  position={[x, 0, 0]}
+                  width={0.13}
+                  bevel={0.012}
+                  color={bright}
+                  outline={[
+                    [0.84, -0.04],
+                    [1.0, -0.12],
+                    [0.96, -0.38],
+                    [0.9, -0.38],
+                    [0.85, -0.2],
+                  ]}
+                />
+              </group>
+            ))}
+            <Rod from={[-0.38, 0.13, 0.6]} to={[0.38, 0.13, 0.6]} radius={0.06} color={attack} />
+            <Paint
+              position={[0, 0.01, 0.84]}
+              rotation={[0.6, 0, 0]}
+              size={[0.74, 0.07, 0.14]}
+              color={attack}
+            />
+          </group>
           <Both>
             {(s) => (
               <Ram
                 from={[s * 0.17, 0.62, 0.06]}
-                to={[s * 0.17, 0.24, 0.52]}
+                to={[
+                  s * 0.17,
+                  0.24 * Math.cos(JAW) + 0.52 * Math.sin(JAW),
+                  0.52 * Math.cos(JAW) - 0.24 * Math.sin(JAW),
+                ]}
                 r={0.055}
                 accent={attack}
               />

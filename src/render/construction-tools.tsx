@@ -429,7 +429,8 @@ function Crane(props: VehicleToolProps) {
     const drop = (vehicle ? 3.44 : 1.9) - 0.44 * impulse;
     ropes.current.scale.y = drop;
     head.current.position.y = -drop - 0.6;
-    head.current.rotation.y = -m.z * 0.9 + Math.sin(t * 1.6) * 0.13;
+    // On show the hook turns its curve to whoever is looking.
+    head.current.rotation.y = -m.z * 0.9 + Math.sin(t * 1.6) * 0.13 + (vehicle ? 0 : 1.25);
   });
   return (
     <>
@@ -609,7 +610,11 @@ function Crane(props: VehicleToolProps) {
           </group>
         )}
         <group ref={swing} userData={{ dynamic: true }} position={[0, 5.44, 3.58]}>
-          <group ref={ropes} userData={{ dynamic: true }} scale={[1, 3.44, 1]}>
+          <group
+            ref={ropes}
+            userData={{ dynamic: true }}
+            scale={[1, props.vehicle ? 3.44 : 1.9, 1]}
+          >
             {sides.map((side) => (
               <Rod
                 key={side}
@@ -619,7 +624,11 @@ function Crane(props: VehicleToolProps) {
               />
             ))}
           </group>
-          <group ref={head} userData={{ dynamic: true }} position={[0, -4.04, 0]}>
+          <group
+            ref={head}
+            userData={{ dynamic: true }}
+            position={[0, props.vehicle ? -4.04 : -2.5, 0]}
+          >
             <Hook {...props} />
           </group>
         </group>

@@ -251,16 +251,16 @@ export function Driver({
       <group ref={head} position={[0, 0.34, 0]} userData={{ dynamic: true }} scale={1.08}>
         <Ball at={[0, 0.115, 0.01]} size={[0.18, 0.165, 0.174]} color={DOWN} glow={LIT} />
         <Ball
-          at={[0, 0.076, 0.19]}
-          size={[0.1, 0.027, 0.098]}
-          turn={[-0.16, 0, 0]}
+          at={[0, 0.074, 0.188]}
+          size={[0.09, 0.034, 0.1]}
+          turn={[0.38, 0, 0]}
           color={BILL}
           glow={0.12}
         />
         <Ball
-          at={[0, 0.04, 0.165]}
-          size={[0.078, 0.02, 0.074]}
-          turn={[0.16, 0, 0]}
+          at={[0, 0.032, 0.166]}
+          size={[0.062, 0.018, 0.07]}
+          turn={[0.5, 0, 0]}
           color="#e25c10"
         />
         {sides.map((side) => (
@@ -272,7 +272,7 @@ export function Driver({
               color="#ff9a4a"
               glow={0.3}
             />
-            <Ball at={[side * 0.026, 0.098, 0.264]} size={[0.007, 0.004, 0.01]} color="#b8440a" />
+            <Ball at={[side * 0.024, 0.1, 0.214]} size={[0.007, 0.005, 0.01]} color="#b8440a" />
             <group position={[side * 0.075, 0.142, 0.14]} rotation={[0, side * 0.4, 0]}>
               <Ball size={[0.05, 0.062, 0.031]} color="#fffaf0" glow={LIT} />
               <Ball at={[-side * 0.01, -0.006, 0.019]} size={[0.029, 0.04, 0.018]} color={NIGHT} />
@@ -286,7 +286,7 @@ export function Driver({
                   at={[0, 0.062 - lid * 0.075, 0.004]}
                   size={[0.054, 0.034, 0.036]}
                   turn={[0.1, 0, side * brow * 0.6]}
-                  color={FEATHER}
+                  color={DOWN}
                   glow={LIT}
                 />
               )}

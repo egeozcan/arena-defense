@@ -80,7 +80,7 @@ export const DRIVING: Look = {
   reach: 0.8,
   deep: 1.15,
   shade: '#3d3355',
-  clouds: 0.42,
+  clouds: 0.72,
   blur: 0,
   middle: 0.94,
   contrast: 0.32,

@@ -14,7 +14,7 @@ import {
   silver,
   steel,
 } from './farm-parts';
-import { Hose, Rod, Stripes } from './construction-parts';
+import { Hose, Plate, Rod, Stripes } from './construction-parts';
 import { Arch, Ball, Hull } from './bodywork';
 import { Box, Coat, Enamel, Paint } from './vehicle-parts';
 import { knifeSection } from './vehicle-shapes';
@@ -599,6 +599,20 @@ function RollingChamber({ c }: { c: string }) {
   );
 }
 
+/** The lip of the baler from its side, a strap's thickness larger, as [ahead, up]. */
+const LIP: [number, number][] = [
+  [-0.4, 0.322],
+  [0.14, 0.302],
+  [0.44, 0.202],
+  [0.56, 0.115],
+  [0.582, 0.05],
+  [0.582, -0.05],
+  [0.54, -0.105],
+  [0.44, -0.142],
+  [0.14, -0.2],
+  [-0.4, -0.3],
+];
+
 /** It eats its way along the field: a jaw over the pickup, teeth, and a cheek on either side. */
 function Mouth({ c }: { c: string }) {
   return (
@@ -614,16 +628,45 @@ function Mouth({ c }: { c: string }) {
         ]}
       />
       <Paint position={[0, 0.9, 1.5]} size={[1.3, 0.12, 0.36]} color={ink} />
-      {[-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].map((i) => (
-        <group key={i} position={[i * 0.225, 0.93, 1.72]} rotation={[Math.PI / 2 - 0.12, 0, 0]}>
-          <Hull
-            color={ivory}
-            end={0.02}
-            cuts={[
-              { z: 0, w: 0.17, h: 0.11, r: 0.045 },
-              { z: 0.09, w: 0.15, h: 0.1, r: 0.045 },
-              { z: 0.17, w: 0.08, h: 0.06, r: 0.03 },
+      {/* Two straps hold the lip down, and slots in it let the dust out. */}
+      {sides.map((s) => (
+        <group key={s}>
+          <Plate
+            position={[s * 0.5, 1.02, 1.22]}
+            width={0.09}
+            bevel={0.012}
+            color={ink}
+            outline={LIP}
+          />
+          <Bolts
+            way="z"
+            r={0.024}
+            at={[
+              [s * 0.5, 1.03, 1.798],
+              [s * 0.5, 1.15, 1.752],
             ]}
+          />
+        </group>
+      ))}
+      {[-2, -1, 0, 1, 2].map((i) => (
+        <group key={i} position={[i * 0.15, 1.2, 1.63]} rotation={[0.52, 0, 0]}>
+          <Paint size={[0.085, 0.05, 0.2]} color={ink} />
+        </group>
+      ))}
+      {/* The wind guard: a rail of spring tines that presses the straw down on the pickup. */}
+      <Shaft at={[0, 0.93, 1.7]} axis="x" r={0.034} length={1.3} color={steel} />
+      {Array.from({ length: 11 }, (_, i) => (i - 5) * 0.118).map((x) => (
+        <group key={x} position={[x, 0.93, 1.7]}>
+          <Shaft at={[0, 0, 0]} axis="x" r={0.05} length={0.04} color={ink} />
+          <Hose
+            points={[
+              [0, 0, 0],
+              [0, -0.04, 0.12],
+              [0, -0.13, 0.2],
+              [0, -0.24, 0.2],
+            ]}
+            radius={0.0145}
+            color={silver}
           />
         </group>
       ))}

@@ -57,7 +57,8 @@ function shaft(color: string, strength: number) {
 export function LightShafts({ glow }: { glow: Texture }) {
   const parts = useMemo(
     () => ({
-      lamp: shaft('#ffca8c', 0.1),
+      lamp: shaft('#ffca8c', 0.085),
+      sconce: shaft('#ffca8c', 0.045),
     }),
     [],
   );
@@ -70,8 +71,8 @@ export function LightShafts({ glow }: { glow: Texture }) {
         </mesh>
       ))}
       {WALL_LAMPS.map((x) => (
-        <mesh key={x} position={[x, 3.42, -5.36]} material={parts.lamp}>
-          <cylinderGeometry args={[0.3, 0.95, 1.7, 24, 1, true]} />
+        <mesh key={x} position={[x, 3.42, -5.36]} material={parts.sconce}>
+          <cylinderGeometry args={[0.34, 1.3, 1.7, 24, 1, true]} />
         </mesh>
       ))}
       {[

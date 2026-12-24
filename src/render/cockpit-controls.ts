@@ -1,4 +1,4 @@
-import { Euler, Group, Quaternion, Vector3 } from 'three';
+import { Color, Euler, Group, MathUtils, Quaternion, Vector3 } from 'three';
 import type { VehicleKind } from '../sim/data';
 import {
   CHROME,
@@ -27,9 +27,13 @@ const DOWN = '#f2a200',
   /** Feathers are neither lacquer nor padding, and the roof keeps the sun off them. */
   PLUMAGE: Finish = [0.7, 0, 0.09],
   CLOTH: Finish = [0.92, 0, 0.03],
-  GLOVE = '#f0e2c2',
+  GLOVE = '#efdfba',
+  STRAP = '#c08a4c',
   SEAM = '#a98a5f',
   LEATHER: Finish = [0.74, 0, 0.12];
+
+/** The colour of a machine, dyed into cloth: a shade deeper than the paint. */
+const canvas = (paint: string) => `#${new Color(paint).multiplyScalar(0.5).getHexString()}`;
 
 /** What the driver wears: the cloth, its turned up cuff and a band sewn round it. */
 type Sleeve = [cloth: string, cuff: string, band: string];
@@ -59,10 +63,10 @@ interface Hand {
   elbow: Vec;
   /** Radius of what it holds. */
   grip: number;
-  /** The side the thumb lies on along the grip, or 0 if it has gone round behind it. */
+  /** The side the thumb is on, along the grip. */
   thumb: number;
   sleeve: Sleeve;
-  /** Colour of the guards on the knuckles. */
+  /** Colour of the canvas on its back. */
   guard: string;
 }
 
@@ -90,76 +94,83 @@ function gloved(kit: CockpitKit, { elbow, grip, thumb, sleeve, guard }: Hand) {
 
 type Spot = (down: number, side: number, out: number) => Vec;
 
+/** How far apart two fingers lie on the grip. */
+const FINGER = 0.031;
+
+/** A rigger's glove: canvas on the back in the colour of the machine, everything else leather. */
 function glove(kit: CockpitKit, spot: Spot, grip: number, thumb: number, guard: string) {
   // The back of the hand: broad at the knuckles, narrow at the wrist, thickest under the thumb.
-  const rows = [
-    [-0.036, 0.03, 0.01],
-    [-0.031, 0.043, 0.0185],
-    [-0.015, 0.0475, 0.0235],
-    [0.008, 0.0465, 0.0255],
-    [0.03, 0.041, 0.0255],
-    [0.052, 0.035, 0.0265],
-  ].map(([down, wide, thick]) =>
-    Array.from({ length: 21 }, (_, i) => {
-      const a = (i / 20) * Math.PI * 2,
-        round = (v: number) => Math.sign(v) * Math.abs(v) ** 0.78;
-      return spot(down, round(Math.cos(a)) * wide, round(Math.sin(a)) * thick);
-    }),
-  );
-  kit.skin(rows, GLOVE, LEATHER, true);
+  const shape = [
+    [-0.04, 0.034, 0.009],
+    [-0.034, 0.045, 0.0185],
+    [-0.02, 0.049, 0.0235],
+    [-0.004, 0.0485, 0.0255],
+    [0.012, 0.0465, 0.026],
+    [0.028, 0.0425, 0.0255],
+    [0.042, 0.038, 0.0262],
+    [0.056, 0.0355, 0.0275],
+  ];
+  /** The skin of the hand between two angles, `lift` above the leather. */
+  const shell = (from: number, to: number, lift: number, start: number, end: number) => {
+    const steps = 46;
+    return shape.slice(start, end).map(([down, wide, thick], row, all) =>
+      Array.from({ length: steps + 1 }, (_, i) => {
+        const a = from + (i / steps) * (to - from),
+          round = (v: number) => Math.sign(v) * Math.abs(v) ** 0.78;
+        const side = round(Math.cos(a)) * wide;
+        // Tendons run from the wrist to the fingers, and stand out most at the knuckles.
+        const fan = MathUtils.smoothstep(-down, -0.05, 0.03),
+          tendon = Math.cos((side / (FINGER * (0.72 + 0.28 * fan))) * Math.PI * 2),
+          swell = Math.sin(a) > 0 ? tendon * 0.0021 * fan : 0;
+        // What is sewn on is tucked in all round.
+        const hem =
+          lift && (row === 0 || row === all.length - 1 || !i || i === steps) ? -0.0012 : lift;
+        const out = round(Math.sin(a)) * (thick + hem) + swell;
+        return spot(down, side * (1 + hem / wide), out);
+      }),
+    );
+  };
+  kit.skin(shell(0, Math.PI * 2, 0, 0, 8), GLOVE, LEATHER, true);
+  kit.skin(shell(0.42, Math.PI - 0.42, 0.0032, 2, 8), guard, CLOTH, true);
+  // A broad strap guards the knuckles.
+  kit.skin(shell(0.1, Math.PI - 0.1, 0.0058, 1, 4), STRAP, LEATHER, true);
   // Around the grip, by angle: from behind it over the top and down on the far side.
   const curl = (x: number, degrees: number, off: number): Vec => {
     const a = (degrees * Math.PI) / 180,
       r = grip + off;
     return [x, Math.sin(a) * r, -Math.cos(a) * r];
   };
-  for (const i of [-1, 0, 1]) {
-    const x = i * 0.0305,
-      stretch = i ? 0 : 6;
-    // Leather gathers in a fold at each joint, and fingers get thinner toward their tips.
+  const fold = (t: number, at: number) => Math.exp(-(((t - at) / 0.03) ** 2));
+  for (const i of [-1, 0, 1])
+    // Leather gathers in a fold at each joint, and swells between them.
     kit.limb(
-      [-4, 40, 84, 126, 168 + stretch].map((a) => curl(x, a, 0.0125)),
+      [-8, 30, 76, 120, 160 + (i ? 0 : 8)].map((a) => curl(i * FINGER, a, 0.0135)),
       (t) =>
-        0.0158 -
-        0.0042 * t * t -
-        0.0022 * Math.exp(-(((t - 0.3) / 0.035) ** 2)) -
-        0.002 * Math.exp(-(((t - 0.62) / 0.035) ** 2)),
+        0.0168 -
+        0.0036 * t * t +
+        0.0012 * Math.sin(t * Math.PI * 3) ** 2 -
+        0.003 * (fold(t, 0.34) + fold(t, 0.66)),
       GLOVE,
       LEATHER,
     );
-    // Each knuckle wears a guard, stitched down on both sides.
-    const [, y, z] = curl(x, 26, 0.0245);
-    kit.ball(
-      0.0135,
-      [x, y, z],
-      guard,
-      { rot: [Math.PI * 0.145, 0, 0], finish: SATIN },
-      [0.96, 1.4, 0.5],
-    );
-    kit.pipe(
-      [-0.012, 0.008, 0.026].map((down) => spot(down, i * 0.02, 0.0262)),
-      0.0016,
-      SEAM,
-      LEATHER,
-    );
-  }
   // It is dark where two fingers meet.
-  for (const x of [-0.0153, 0.0153])
+  for (const x of [-FINGER / 2, FINGER / 2])
     kit.pipe(
-      [4, 50, 96, 140].map((a) => curl(x, a, 0.0165)),
-      0.0034,
-      SEAM,
+      [8, 50, 96, 140].map((a) => curl(x, a, 0.0158)),
+      0.0032,
+      '#6b5236',
       LEATHER,
     );
-  if (!thumb) return;
+  // The thumb comes round the near side of the grip and hooks over it.
   kit.limb(
     [
-      [thumb * 0.03, -0.022, -grip - 0.012],
-      [thumb * 0.052, -0.008, -grip - 0.0145],
-      [thumb * 0.072, 0.004, -grip - 0.0115],
-      [thumb * 0.084, 0.009, -grip - 0.006],
+      [thumb * 0.028, -0.032, -grip - 0.006],
+      [thumb * 0.05, -0.02, -grip - 0.0155],
+      [thumb * 0.0635, 0.001, -grip - 0.0165],
+      [thumb * 0.067, 0.019, -grip * 0.72 - 0.0135],
+      [thumb * 0.066, grip + 0.0115, -grip * 0.15 - 0.006],
     ],
-    (t) => 0.0182 - 0.0062 * t - 0.0024 * Math.exp(-(((t - 0.56) / 0.05) ** 2)),
+    (t) => 0.0186 - 0.0036 * t - 0.0028 * fold(t, 0.58),
     GLOVE,
     LEATHER,
   );
@@ -323,7 +334,7 @@ function steeringWheel(kind: VehicleKind, paint: string): Controls {
       grip: 0.0182,
       thumb: s,
       sleeve: SLEEVES[kind],
-      guard: paint,
+      guard: canvas(paint),
     });
   const wheel = new Group(),
     turn = new Group();
@@ -389,9 +400,9 @@ function trackLevers(kind: VehicleKind, paint: string): Controls {
     hold(kit, [0, 0.168, -0.002], s * 1.2, {
       elbow: [s * 0.13, -0.13, -0.17],
       grip: 0.022,
-      thumb: 0,
+      thumb: s,
       sleeve: SLEEVES[kind],
-      guard: paint,
+      guard: canvas(paint),
     });
     lever.position.set(...seen(0.5 - s * 0.128, 1.06, 0.6));
     lever.rotation.order = 'YXZ';

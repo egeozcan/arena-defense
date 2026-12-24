@@ -68,38 +68,35 @@ function Spike({ at, r, long, accent }: { at: Vec; r: number; long: number; acce
 /** Where the fans of the thresher turn, right of the middle. The driver sees between them. */
 export const THRESHER_R = 0.31;
 export const THRESHER: Vec = [1.38, 0.74, -0.2];
-/** The arm of the high cutter, seen from its side as [ahead, up]. */
-const SICKLE = (() => {
-  const [z, y, r] = [0.42, 0.98, 0.84];
-  /** From the pivot low behind, over the top, to the tip out in front. */
-  const at = (t: number, inwards: number): [number, number] => {
-    const a = Math.PI * (1.2 - t * 1.13);
-    return [z + Math.cos(a) * (r - inwards), y + Math.sin(a) * (r - inwards) * 0.94];
-  };
-  const steps = (n: number) => Array.from({ length: n + 1 }, (_, i) => i / n);
-  const thick = (t: number) => 0.2 * (1 - t) ** 0.6 + 0.012;
-  const teeth = 13;
+/** The knife that stands up at each end of the header, seen from its side as [ahead, up]. */
+const TALL_KNIFE = (() => {
+  const FOOT = 0.18,
+    HIGH = 1.62;
+  /** The front of its beam at a height from 0 to 1: upright, then leaning out over the crop. */
+  const front = (t: number): [number, number] => [0.46 + 0.36 * t ** 2.2, FOOT + HIGH * t];
+  const thick = (t: number) => 0.3 - 0.17 * t;
+  const steps = Array.from({ length: 13 }, (_, i) => i / 12);
+  const beam: [number, number][] = [
+    ...steps.map(front),
+    ...[...steps].reverse().map((t): [number, number] => [front(t)[0] - thick(t), front(t)[1]]),
+  ];
+  const lean = (t: number) => Math.atan((0.36 * 2.2 * t ** 1.2) / HIGH);
   return {
-    pivot: at(0, 0.09),
-    back: [
-      ...steps(22).map((t) => at(t, 0)),
-      ...steps(22)
-        .reverse()
-        .map((t) => at(t, thick(t) * 0.62)),
+    beam,
+    /** A rail of the same curve, `from` and `to` behind the front edge. */
+    rail: (from: number, to: number): [number, number][] => [
+      ...steps.map((t): [number, number] => [front(t)[0] - from, front(t)[1]]),
+      ...[...steps].reverse().map((t): [number, number] => [front(t)[0] - to, front(t)[1]]),
     ],
-    // The cutting edge lies in the hollow of the back, notched like a saw.
-    edge: [
-      ...steps(22).map((t) => at(0.12 + t * 0.9, thick(t) * 0.3)),
-      ...steps(teeth * 2)
-        .reverse()
-        .map((t, i) => at(0.12 + t * 0.9, thick(t) * 0.7 + (i % 2 ? 0.13 : 0.03) * (1.15 - t))),
-    ],
-    brace: [
-      ...steps(6).map((t) => at(t * 0.34, -0.018)),
-      ...steps(6)
-        .reverse()
-        .map((t) => at(t * 0.34, 0.05)),
-    ],
+    knives: Array.from({ length: 8 }, (_, i) => {
+      const t = 0.08 + (i / 7) * 0.84;
+      return { at: front(t), lean: lean(t) };
+    }),
+    guards: Array.from({ length: 9 }, (_, i) => {
+      const t = 0.02 + (i / 8) * 0.96;
+      return { at: front(t), lean: lean(t) };
+    }),
+    top: front(1),
   };
 })();
 /** The small fans beside the great one, high enough to clear its duct. */
@@ -423,54 +420,85 @@ export function harvesterTools(u: VehicleUpgrades, paint: string, turning: boole
         <group name="specialist-high-cutter">
           <Both>
             {(s) => (
-              <group position={[s * 2.2, 0, 0]} rotation={[0, 0, -s * 0.12]}>
-                {/* Like the arms of a mantis: a shoulder grows out of each snout and carries a
-                    sickle that arches forward over the header, clear of the driver's view. */}
+              <group position={[s * 2.2, 0, 0]} rotation={[0, 0, -s * 0.07]}>
+                {/* The knife of the table turns the corner and goes on up: whatever leans in from
+                    the side is cut as well. The snout swells into the foot of the beam. */}
                 <Hull
                   color={paint}
-                  position={[0, 0.32, -0.2]}
-                  rotation={[-Math.PI / 2 - 0.12, 0, 0]}
-                  end={0.06}
+                  position={[0, 0.3, 0.3]}
+                  rotation={[-Math.PI / 2 - 0.02, 0, 0]}
+                  end={0.05}
                   cuts={[
-                    { z: -0.3, w: 0.26, h: 0.44, r: 0.12 },
-                    { z: 0.0, w: 0.25, h: 0.36, r: 0.115 },
-                    { z: 0.24, w: 0.27, h: 0.38, r: 0.125 },
+                    { z: -0.2, w: 0.28, h: 0.74, r: 0.13 },
+                    { z: 0.02, w: 0.24, h: 0.5, r: 0.11 },
+                    { z: 0.26, w: 0.19, h: 0.38, r: 0.09 },
                   ]}
                 />
-                <Plate width={0.1} bevel={0.03} color={paint} outline={SICKLE.back} />
-                <Plate width={0.045} bevel={0.014} color={bright} outline={SICKLE.edge} />
-                <Plate width={0.13} bevel={0.02} color={gun} outline={SICKLE.brace} />
+                <Plate width={0.15} bevel={0.045} color={paint} outline={TALL_KNIFE.beam} />
+                <Plate
+                  width={0.17}
+                  bevel={0.012}
+                  color={gun}
+                  outline={TALL_KNIFE.rail(-0.03, 0.05)}
+                />
+                <Plate
+                  width={0.158}
+                  bevel={0.006}
+                  color="#f3e6c8"
+                  outline={TALL_KNIFE.rail(0.085, 0.115)}
+                />
+                {TALL_KNIFE.knives.map(({ at: [z, y], lean }) => (
+                  <group key={y} position={[0, y, z + 0.02]} rotation={[-lean, 0, 0]}>
+                    <group rotation={[0, 0, Math.PI / 2]}>
+                      <mesh geometry={knifeSection(0.19, 0.27, 0.022)} castShadow receiveShadow>
+                        <Coat color="#e3eaee" finish="metal" />
+                      </mesh>
+                    </group>
+                  </group>
+                ))}
+                {TALL_KNIFE.guards.map(({ at: [z, y], lean }) => (
+                  <group key={y} position={[0, y, z]} rotation={[-lean, 0, 0]}>
+                    <Spun
+                      way="z"
+                      color={iron}
+                      outline={[
+                        [0.036, 0],
+                        [0.032, 0.12],
+                        [0.008, 0.36],
+                        [0, 0.37],
+                      ]}
+                    />
+                  </group>
+                ))}
+                {/* The motor that drives it sits on top, under a cap in the colour of the kit. */}
                 <Spun
-                  at={[-0.15, SICKLE.pivot[1], SICKLE.pivot[0]]}
+                  at={[-0.13, TALL_KNIFE.top[1], TALL_KNIFE.top[0] - 0.08]}
                   way="x"
                   color={gun}
                   outline={[
                     [0, 0],
-                    [0.13, 0],
-                    [0.15, 0.03],
-                    [0.15, 0.27],
-                    [0.13, 0.3],
-                    [0, 0.3],
+                    [0.11, 0],
+                    [0.13, 0.03],
+                    [0.13, 0.23],
+                    [0.11, 0.26],
+                    [0, 0.26],
                   ]}
                 />
                 <Band
-                  at={[0, SICKLE.pivot[1], SICKLE.pivot[0]]}
+                  at={[0, TALL_KNIFE.top[1], TALL_KNIFE.top[0] - 0.08]}
                   way="x"
-                  r={0.15}
-                  wide={0.14}
+                  r={0.13}
+                  wide={0.1}
                   color={unique}
                 />
                 <Bolts
                   way={s > 0 ? 'x' : '-x'}
-                  r={0.05}
-                  at={[[s * 0.15, SICKLE.pivot[1], SICKLE.pivot[0]]]}
+                  r={0.045}
+                  at={[[s * 0.13, TALL_KNIFE.top[1], TALL_KNIFE.top[0] - 0.08]]}
                 />
-                <Ram
-                  from={[-s * 0.13, 0.12, 0.2]}
-                  to={[-s * 0.09, 1.0, -0.33]}
-                  r={0.06}
-                  accent={unique}
-                />
+                {/* A ram behind it leans the knife out and holds it there. */}
+                <Paint position={[0, 0.24, -0.24]} size={[0.17, 0.16, 0.2]} color={gun} />
+                <Ram from={[0, 0.3, -0.24]} to={[0, 1.02, 0.3]} r={0.062} accent={unique} />
               </group>
             )}
           </Both>
@@ -541,36 +569,9 @@ export function harvesterTools(u: VehicleUpgrades, paint: string, turning: boole
   );
 }
 
+/** The head that blows fog: how high, how far behind the middle, and to how many sides. */
+const FOG = { y: 2.98, z: -1.12, horns: 8 };
 /** On the tank, whose middle is at y 1.354, z .662. */
-/** The fog crown runs round the roof of the cab, rounded at its corners. */
-const [RAIL_X, RAIL_Z, RAIL_R] = [0.78, 0.74, 0.3];
-const FOG_RAIL: Vec[] = [
-  [RAIL_X, 0, 0],
-  ...[0, 1, 2, 3].flatMap((corner) => {
-    const middle = (corner + 0.5) * (Math.PI / 2);
-    return [0, 1, 2, 3, 4].map((i): Vec => {
-      const a = (corner + i / 4) * (Math.PI / 2);
-      return [
-        Math.sign(Math.cos(middle)) * (RAIL_X - RAIL_R) + Math.cos(a) * RAIL_R,
-        0,
-        Math.sign(Math.sin(middle)) * (RAIL_Z - RAIL_R) + Math.sin(a) * RAIL_R,
-      ];
-    });
-  }),
-  [RAIL_X, 0, 0],
-];
-const FOG_HORNS: { at: Vec; turn: number }[] = [
-  ...[-0.36, 0, 0.36].flatMap((z) =>
-    [1, -1].map((s) => ({ at: [s * RAIL_X, 0, z] as Vec, turn: (s * Math.PI) / 2 + z * -s * 0.7 })),
-  ),
-  ...[-0.24, 0.24].flatMap((x) =>
-    [1, -1].map((s) => ({
-      at: [x, 0, s * RAIL_Z] as Vec,
-      turn: (s > 0 ? 0 : Math.PI) + x * s * 0.9,
-    })),
-  ),
-];
-
 export function sprayerTank(u: VehicleUpgrades, paint: string) {
   return (
     <>
@@ -612,22 +613,35 @@ export function sprayerTank(u: VehicleUpgrades, paint: string) {
           <Both>
             {(s) => (
               <>
-                <Paint position={[s * 0.86, 1.4, 0.55]} size={[0.44, 0.06, 0.44]} color={gun} />
+                {/* They lie low in their cradles, so that the driver sees over them. */}
                 <Canister
-                  at={[s * 0.86, 1.78, 0.55]}
-                  r={0.185}
-                  h={0.7}
+                  at={[s * 0.8, 1.55, 0.5]}
+                  way="z"
+                  r={0.2}
+                  h={0.98}
                   color="#f0b429"
                   accent={unique}
                 />
+                {[0.2, 0.8].map((z) => (
+                  <group key={z} position={[s * 0.8, 0, z]}>
+                    <Paint position={[0, 1.33, 0]} size={[0.34, 0.1, 0.1]} color={gun} />
+                    <Rod from={[0, 1.27, 0]} to={[-s * 0.34, 1.2, 0]} radius={0.045} color={gun} />
+                    <Rod
+                      from={[-s * 0.02, 1.27, 0]}
+                      to={[-s * 0.3, 1.02, 0]}
+                      radius={0.032}
+                      color={iron}
+                    />
+                  </group>
+                ))}
                 <Line
                   points={[
-                    [s * 0.86, 2.18, 0.55],
-                    [s * 0.78, 2.3, 0.6],
-                    [s * 0.6, 2.22, 0.66],
-                    [s * 0.4, 1.85, 0.68],
+                    [s * 0.8, 1.55, 1.06],
+                    [s * 0.78, 1.52, 1.22],
+                    [s * 0.68, 1.36, 1.36],
+                    [s * 0.56, 1.2, 1.5],
                   ]}
-                  r={0.032}
+                  r={0.034}
                   fitting={unique}
                 />
               </>
@@ -636,7 +650,7 @@ export function sprayerTank(u: VehicleUpgrades, paint: string) {
         </group>
       )}
       {u.unique >= 4 && (
-        <group name="specialist-acid-canister" position={[0, 1.93, 0.86]} scale={0.8}>
+        <group name="specialist-acid-canister" position={[0, 1.94, 0.72]} scale={0.66}>
           {/* A glass vessel in a cage, two thirds full. The acid glows from below. */}
           <mesh position={[0, 0.24, 0]}>
             <cylinderGeometry args={[0.145, 0.145, 0.3, 24]} />
@@ -701,68 +715,87 @@ export function sprayerTank(u: VehicleUpgrades, paint: string) {
         </group>
       )}
       {u.unique >= 5 && (
-        <group name="specialist-radial-fog-cannon" position={[0, 2.3, -0.47]}>
-          {/* A crown of horns round the roof: the fog leaves to all sides, and nothing stands
-              between the driver and the field. */}
-          <Hose points={FOG_RAIL} radius={0.075} color={paint} />
-          {FOG_HORNS.map(({ at, turn }) => (
-            <group key={turn} position={at} rotation={[0.12, turn, 0, 'YXZ']}>
-              <Spun
-                way="z"
-                at={[0, 0, 0.03]}
-                color={gun}
-                outline={[
-                  [0.075, 0],
-                  [0.075, 0.07],
-                  [0.055, 0.09],
-                ]}
-              />
-              <Spun
-                way="z"
-                at={[0, 0, 0.1]}
-                color="#f0b429"
-                sides={24}
-                outline={[
-                  [0.055, 0],
-                  [0.06, 0.05],
-                  [0.085, 0.12],
-                  [0.13, 0.17],
-                  [0.142, 0.19],
-                  [0.128, 0.2],
-                  [0.08, 0.14],
-                  [0.045, 0.08],
-                  [0, 0.07],
-                ]}
-              />
-              <Band at={[0, 0, -0.0]} way="x" r={0.075} wide={0.1} color={unique} />
-            </group>
-          ))}
+        <group name="specialist-radial-fog-cannon" position={[0, 0, FOG.z]}>
+          {/* A mast behind the cab carries the fog head over the roof: it blows to all sides, and
+              nothing stands between the driver and the field. */}
           <Both>
             {(s) => (
               <>
-                {[-0.42, 0.34].map((z) => (
-                  <Rod
-                    key={z}
-                    from={[s * 0.5, -0.04, z]}
-                    to={[s * 0.76, 0, z * 1.02]}
-                    radius={0.03}
-                    color={gun}
-                  />
-                ))}
-                {/* A stout pipe climbs from the pump into each front corner. */}
-                <Line
+                <Bar
                   points={[
-                    [s * 0.3, -0.32, 0.86],
-                    [s * 0.46, -0.26, 0.9],
-                    [s * 0.56, -0.14, 0.86],
-                    [s * 0.56, 0, 0.72],
+                    [s * 0.5, 1.2, 0.04],
+                    [s * 0.46, 1.9, 0],
+                    [s * 0.2, 2.5, 0],
+                    [s * 0.12, FOG.y - 0.2, 0],
                   ]}
                   r={0.05}
+                />
+                <Rod from={[s * 0.45, 1.86, 0]} to={[0, 2.16, 0]} radius={0.028} color={iron} />
+                <Line
+                  points={[
+                    [s * 0.36, 1.3, -0.12],
+                    [s * 0.34, 1.86, -0.17],
+                    [s * 0.12, 2.36, -0.18],
+                    [s * 0.07, FOG.y - 0.24, -0.09],
+                  ]}
+                  r={0.045}
                   fitting={unique}
                 />
               </>
             )}
           </Both>
+          <group position={[0, FOG.y, 0]}>
+            <Spun
+              color={paint}
+              sides={32}
+              outline={[
+                [0.12, -0.3],
+                [0.2, -0.27],
+                [0.23, -0.2],
+                [0.34, -0.14],
+                [0.36, -0.09],
+                [0.36, 0.09],
+                [0.34, 0.14],
+                [0.24, 0.24],
+                [0.1, 0.29],
+                [0, 0.3],
+              ]}
+            />
+            <Band at={[0, -0.115, 0]} r={0.35} wide={0.035} color={gun} />
+            <Band at={[0, 0.115, 0]} r={0.35} wide={0.035} color={unique} />
+            <Spun
+              at={[0, 0.28, 0]}
+              color={gun}
+              outline={[
+                [0.1, 0],
+                [0.1, 0.05],
+                [0.05, 0.08],
+                [0, 0.08],
+              ]}
+            />
+            {Array.from({ length: FOG.horns }, (_, i) => (i / FOG.horns) * Math.PI * 2).map((a) => (
+              <group key={a} rotation={[0, a, 0]}>
+                <Band at={[0, 0, 0.36]} way="z" r={0.085} wide={0.06} color={gun} />
+                <Spun
+                  way="z"
+                  at={[0, 0, 0.36]}
+                  color="#f0b429"
+                  sides={24}
+                  outline={[
+                    [0.066, 0],
+                    [0.07, 0.07],
+                    [0.092, 0.16],
+                    [0.14, 0.23],
+                    [0.158, 0.25],
+                    [0.142, 0.262],
+                    [0.086, 0.18],
+                    [0.05, 0.1],
+                    [0, 0.09],
+                  ]}
+                />
+              </group>
+            ))}
+          </group>
         </group>
       )}
     </>

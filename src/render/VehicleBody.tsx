@@ -324,6 +324,23 @@ function Stack({ kind }: { kind: VehicleKind }) {
   return (
     <group position={stackSeat(kind)}>
       {/* Heat has turned the pipe straw and brown; a shield with slots keeps hands off it. */}
+      {/* A cast foot on four bolts, and ribs under it that carry the weight. */}
+      <Paint position={[0, 0.02, 0]} size={[0.3, 0.05, 0.3]} color={ink} />
+      {[-0.11, 0.11].flatMap((x) =>
+        [-0.11, 0.11].map((z) => (
+          <Rod
+            key={`${x}${z}`}
+            from={[x, 0.04, z]}
+            to={[x, 0.066, z]}
+            radius={0.022}
+            color={chrome}
+          />
+        )),
+      )}
+      <Rod from={[0, 0.03, 0]} to={[0, 0.1, 0]} radius={0.115} color={steel} />
+      {[-0.08, 0.08].map((z) => (
+        <Rod key={z} from={[0, 0.01, z]} to={[0.16, -0.26, z]} radius={0.028} color={ink} />
+      ))}
       <Rod from={[0, 0, 0]} to={[0, 0.7, 0]} radius={0.076} color="#8c7a70" />
       <Rod from={[0, 0.7, 0]} to={[0, 0.846, 0]} radius={0.0765} color="#5f6a80" />
       <Rod from={[0, 0.09, 0]} to={[0, 0.58, 0]} radius={0.107} color="#a5afb4" />

@@ -4,13 +4,13 @@ import {
   BackSide,
   BufferGeometry,
   Color,
+  DoubleSide,
+  Float32BufferAttribute,
   type Group,
-  IcosahedronGeometry,
   ShaderMaterial,
   Vector3,
 } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Random } from '../sim/data';
+import { CLOUD_GRID, cloudAtlas } from './cloud-paint';
 import { useCalm } from './motion';
 
 export interface SkyMood {
@@ -39,7 +39,7 @@ export const DAY: SkyMood = {
   halo: 0.62,
   rays: 0,
   cloud: '#ffffff',
-  shade: '#9fc0ea',
+  shade: '#86afe8',
   warmth: 0.2,
 };
 
@@ -58,95 +58,89 @@ export const LATE: SkyMood = {
   clouds: 0.55,
 };
 
-/** Heaped summer clouds with flat bases, merged into one mesh. */
-function cloudGeometry(turn: number) {
-  const rng = new Random(1207 + Math.round(turn * 100)),
-    parts: BufferGeometry[] = [];
-  // Bearing from straight ahead (-z), height, distance and size of each cloud.
-  const sky: [number, number, number, number][] = [
-    [-0.62, 20, 126, 1],
-    [-0.27, 35, 124, 0.5],
-    [0.06, 23, 128, 1.1],
-    [0.36, 38, 122, 0.7],
-    [0.62, 21, 126, 1.1],
-    [1.25, 32, 124, 1.1],
-    [2.0, 25, 124, 1.2],
-    [2.7, 36, 124, 1],
-    [3.5, 26, 124, 1.3],
-    [4.3, 33, 124, 1.1],
-    [5.0, 24, 124, 1.2],
-  ];
-  for (const [from, height, distance, size] of sky) {
-    const bearing = from + turn + (rng.next() - 0.5) * 0.5 * turn;
-    const puffs = 9;
-    // The tallest heap sits off centre, and small puffs tuck in between large ones.
-    const peak = (rng.next() - 0.5) * 0.9;
-    for (let i = 0; i < puffs; i++) {
-      const along = (i / (puffs - 1)) * 2 - 1 + (rng.next() - 0.5) * 0.14;
-      const bulk = Math.max(0.42, 1 - Math.abs(along - peak) * 0.66);
-      const r = 5.6 * size * bulk * (i % 2 ? 0.66 : 1) * (0.88 + rng.next() * 0.24);
-      const puff = new IcosahedronGeometry(r, 3);
-      const p = puff.attributes.position;
-      const lift = r * (i % 2 ? 0.15 : 0.42);
-      for (let k = 0; k < p.count; k++) p.setY(k, Math.max(p.getY(k) + lift, p.getY(k) * 0.12));
-      puff.deleteAttribute('uv');
-      puff.translate(along * 9.6 * size, height, -distance + (i % 2 ? 2.4 : 0) * size);
-      parts.push(puff.rotateY(-bearing));
-    }
-  }
-  // Far behind the mountains stand whole ranges of cloud, one toward each of the long fences.
-  for (const [bearing, height, size] of BANKS) heap(parts, rng, bearing, height, size);
-  const geometry = mergeGeometries(parts)!;
-  for (const part of parts) part.dispose();
-  return geometry;
-}
-
-/** Bearing, height of the flat foot and size of the great heaps, beyond everything on the ground. */
-const BANKS: [number, number, number][] = [
-  [Math.PI - 0.5, 24, 1.25],
-  [Math.PI - 0.12, 20, 0.7],
-  [Math.PI + 0.3, 22, 0.86],
-  [Math.PI + 0.78, 24, 1.15],
-  [-0.42, 24, 1.1],
-  [0.24, 22, 0.8],
-  [1.35, 22, 0.9],
-  [-1.5, 22, 0.95],
+/** One cloud: bearing from straight ahead (-z), height of its foot, distance, width, picture. */
+type Cloud = [number, number, number, number, number];
+/** Great heaps beyond everything on the ground, and lighter company closer by. */
+const SKY: Cloud[] = [
+  // Toward the southern fence, where most drives look.
+  [Math.PI - 0.62, 17, 290, 210, 0],
+  [Math.PI - 0.2, 14, 290, 190, 2],
+  [Math.PI + 0.27, 16, 290, 200, 3],
+  [Math.PI + 0.74, 17, 290, 220, 1],
+  [Math.PI - 0.36, 78, 280, 66, 6],
+  [Math.PI + 0.12, 92, 280, 84, 4],
+  [Math.PI + 0.52, 84, 280, 58, 7],
+  [Math.PI - 0.92, 74, 280, 92, 5],
+  // Behind the barn and the building site.
+  [-0.5, 17, 290, 210, 1],
+  [-0.05, 14, 290, 200, 3],
+  [0.42, 17, 290, 200, 0],
+  [-0.24, 82, 280, 80, 5],
+  [0.2, 96, 280, 64, 6],
+  [0.66, 78, 280, 88, 4],
+  // Along the short sides.
+  [1.02, 14, 290, 200, 2],
+  [1.5, 17, 290, 210, 1],
+  [2.0, 14, 290, 190, 3],
+  [1.24, 80, 280, 76, 7],
+  [1.78, 90, 280, 84, 4],
+  [-1.0, 14, 290, 190, 2],
+  [-1.5, 17, 290, 210, 0],
+  [-2.02, 14, 290, 200, 3],
+  [-1.26, 88, 280, 84, 5],
+  [-1.8, 78, 280, 70, 6],
 ];
-/** A thunderhead in fine weather: towers on a broad foot, each a crowd of smaller domes. */
-function heap(parts: BufferGeometry[], rng: Random, bearing: number, height: number, size: number) {
-  const towers = [
-    [-46, 18, 15],
-    [-22, 34, 20],
-    [4, 52, 25],
-    [30, 30, 19],
-    [52, 15, 13],
-  ];
-  for (const [x, high, r] of towers)
-    for (let i = 0; i < 11; i++) {
-      const up = i / 10,
-        // Narrower toward the top, and lumpier the further out it bulges.
-        wide = r * (1 - up * 0.62),
-        a = i * 2.4 + rng.next(),
-        out = i ? wide * 0.62 : 0;
-      const puff = new IcosahedronGeometry(
-        size * wide * (0.62 + rng.next() * 0.3) * (i ? 0.8 : 1.25),
-        4,
+
+/** Every cloud stands upright and faces the middle of the arena, the far ones first. */
+function cloudGeometry(turn: number) {
+  const at: number[] = [],
+    uv: number[] = [],
+    side: number[] = [],
+    index: number[] = [];
+  const [across, down] = CLOUD_GRID;
+  for (const [n, [from, foot, distance, wide, picture]] of SKY.entries()) {
+    const bearing = from + turn * 0.35,
+      [sin, cos] = [Math.sin(bearing), Math.cos(bearing)],
+      flip = n % 3 === 1 ? -1 : 1,
+      high = wide / 2;
+    // The foot of the picture is a little above its lower edge.
+    const low = foot - high * 0.13;
+    for (const [x, y] of [
+      [-1, 0],
+      [1, 0],
+      [1, 1],
+      [-1, 1],
+    ]) {
+      at.push(
+        sin * distance + (cos * x * wide) / 2,
+        low + y * high,
+        -cos * distance + (sin * x * wide) / 2,
       );
-      puff.deleteAttribute('uv');
-      const [px, py] = [size * (x + Math.cos(a) * out), size * high * up];
-      const p = puff.attributes.position;
-      // The foot of a cloud is level.
-      for (let k = 0; k < p.count; k++) p.setY(k, Math.max(p.getY(k) + py, p.getY(k) * 0.06));
-      puff.translate(px, height, -270 + Math.sin(a) * out * size * 0.6);
-      parts.push(puff.rotateY(-bearing));
+      uv.push(
+        ((picture % across) + 0.5 + x * flip * 0.498) / across,
+        (Math.floor(picture / across) + 0.004 + y * 0.992) / down,
+      );
+      side.push(cos * flip, 0, sin * flip);
     }
+    const k = n * 4;
+    index.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(at, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  g.setAttribute('aSide', new Float32BufferAttribute(side, 3));
+  g.setIndex(index);
+  return g;
 }
 
 const cloudVertex = /* glsl */ `
-  varying vec3 vN;
+  attribute vec3 aSide;
+  varying vec3 vSide;
   varying vec3 vP;
+  varying vec2 vUv;
   void main() {
-    vN = normal;
+    vUv = uv;
+    vSide = mat3(modelMatrix) * aSide;
     vec4 world = modelMatrix * vec4(position, 1.0);
     // The sky goes with the camera, or a drive across the arena runs into its far plane.
     world.xz += cameraPosition.xz;
@@ -154,26 +148,38 @@ const cloudVertex = /* glsl */ `
     gl_Position = projectionMatrix * viewMatrix * world;
   }`;
 const cloudFragment = /* glsl */ `
+  uniform sampler2D relief;
   uniform vec3 lit;
   uniform vec3 shade;
   uniform vec3 horizon;
   uniform vec3 glow;
   uniform vec3 sun;
-  varying vec3 vN;
+  varying vec3 vSide;
   varying vec3 vP;
+  varying vec2 vUv;
   void main() {
-    vec3 n = normalize(vN);
-    vec3 v = normalize(cameraPosition - vP);
-    float light = dot(n, normalize(vec3(sun.x, max(sun.y, 0.45), sun.z * 0.35))) * 0.5 + 0.5;
-    vec3 color = mix(shade, lit, smoothstep(0.34, 0.66, light + n.y * 0.12));
-    // Thin edges let the light through, most of all near the sun.
-    float near = pow(max(dot(-v, sun), 0.0), 6.0);
-    float edge = 1.0 - max(dot(n, v), 0.0);
-    color = mix(color, glow, smoothstep(0.35, 0.95, edge) * (0.25 + 0.2 * near));
-    // In front of the sun the whole of it glows, not only its outline.
-    color = mix(color, glow, near * 0.6);
-    color = mix(horizon, color, smoothstep(0.02, 0.22, normalize(vP - cameraPosition).y) * 0.8 + 0.1);
-    gl_FragColor = vec4(color, 1.0);
+    vec4 cloud = texture2D(relief, vUv);
+    if (cloud.a < 0.01) discard;
+    vec3 v = normalize(vP - cameraPosition);
+    vec2 lean = (cloud.rg * 255.0 - 128.0) / 127.0;
+    vec3 n = vec3(lean, sqrt(max(0.0, 1.0 - dot(lean, lean))));
+    // Even a cloud before the sun is painted with a light and a dark side.
+    float across = dot(sun, normalize(vSide));
+    vec3 to = normalize(vec3(sign(across) * max(abs(across), 0.5), 0.72, 0.34));
+    float light = dot(n, to);
+    vec3 color;
+    float day = light * 0.55 + (cloud.b - 0.5) * 0.95 + 0.22;
+    color = mix(shade, lit, 0.55);
+    color = mix(shade, color, smoothstep(0.0, 0.34, day));
+    color = mix(color, lit, smoothstep(0.38, 0.84, day));
+    // The warm land shines up into its hollows.
+    color = mix(color, horizon, 0.3 * smoothstep(0.35, -0.3, day));
+    // Thin parts let the light through, most of all near the sun.
+    float near = pow(max(dot(v, sun), 0.0), 8.0);
+    color = mix(color, glow, (1.0 - smoothstep(0.1, 0.6, n.z)) * (0.12 + 0.6 * near) + near * 0.35);
+    float height = v.y;
+    color = mix(horizon, color, smoothstep(0.02, 0.2, height) * 0.72 + 0.2);
+    gl_FragColor = vec4(color, cloud.a * smoothstep(0.0, 0.05, height));
     #include <colorspace_fragment>
   }`;
 
@@ -190,7 +196,17 @@ export function SkyDome({ mood = DAY }: { mood?: SkyMood }) {
       cloudShape: cloudGeometry(mood.clouds ?? 0),
       clouds: new ShaderMaterial({
         fog: false,
-        uniforms: { lit: uniform(mood.cloud), shade: uniform(mood.shade), horizon, glow, sun },
+        transparent: true,
+        depthWrite: false,
+        side: DoubleSide,
+        uniforms: {
+          relief: { value: cloudAtlas() },
+          lit: uniform(mood.cloud),
+          shade: uniform(mood.shade),
+          horizon,
+          glow,
+          sun,
+        },
         vertexShader: cloudVertex,
         fragmentShader: cloudFragment,
       }),
@@ -224,7 +240,8 @@ export function SkyDome({ mood = DAY }: { mood?: SkyMood }) {
             vec3 sky = mix(horizon, middle, smoothstep(0.0, warmth, dir.y));
             sky = mix(sky, zenith, smoothstep(warmth * 0.75, 0.7, dir.y));
             float d = max(dot(dir, sun), 0.0);
-            float light = 0.55 * pow(d, 5.0) + 0.6 * pow(d, 42.0) + 0.9 * smoothstep(0.9975, 0.9986, d);
+            // A glare without an edge: white in the middle, and gone before anyone could say where.
+            float light = 0.5 * pow(d, 5.0) + 0.42 * pow(d, 40.0) + 0.55 * pow(d, 420.0) + 0.9 * pow(d, 2600.0);
             if (rays > 0.0) {
               // Beams fan out from the sun behind everything on the set.
               vec3 side = normalize(cross(sun, vec3(0.0, 1.0, 0.0)));
@@ -252,7 +269,13 @@ export function SkyDome({ mood = DAY }: { mood?: SkyMood }) {
         <sphereGeometry args={[140, 32, 20]} />
       </mesh>
       <group ref={clouds}>
-        <mesh geometry={parts.cloudShape} material={parts.clouds} frustumCulled={false} />
+        <mesh
+          geometry={parts.cloudShape}
+          material={parts.clouds}
+          frustumCulled={false}
+          renderOrder={-2}
+          raycast={() => null}
+        />
       </group>
     </>
   );

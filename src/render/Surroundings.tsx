@@ -82,11 +82,11 @@ export function Surroundings({ height = 2.4 }: { height?: number }) {
   return null;
 }
 
-/** For shaders: light from direction `r`, or `other` while there is no picture yet. */
+/** For shaders: light from direction `r`, blurred by `blur` halvings, or `other` for want of a picture. */
 export const SURROUND = /* glsl */ `
   uniform samplerCube uAround;
   uniform float uAroundReady;
-  vec3 around(vec3 r, vec3 other) {
-    return uAroundReady > 0.5 ? textureCube(uAround, r).rgb : other;
+  vec3 around(vec3 r, vec3 other, float blur) {
+    return uAroundReady > 0.5 ? textureLod(uAround, r, blur).rgb : other;
   }`;
 export const surroundUniforms = { uAround: surroundings.map, uAroundReady: surroundings.ready };

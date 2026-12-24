@@ -55,11 +55,103 @@ export function region(name: RegionName): Region {
   ];
 }
 
+/** The part of a picture that is seen through one pane of a window, counted from the top left. */
+export function pane(name: RegionName, column: number, columns: number, row = 0, rows = 1): Region {
+  const [u0, v0, u1, v1] = region(name),
+    [du, dv] = [(u1 - u0) / columns, (v1 - v0) / rows];
+  return [u0 + column * du, v1 - (row + 1) * dv, u0 + (column + 1) * du, v1 - row * dv];
+}
+
 const FONT = "'Lilita One', 'Arial Rounded MT Bold', 'Arial Black', sans-serif";
 const CREAM = '#f3e6c6',
   GOLD = '#f0b533',
   NAVY = '#1d2a4d',
   INK = '#171c30';
+
+/** Blue above, gold below, and clouds that the sun has just reached: [x, foot, size]. */
+function evening(ctx: Draw, w: number, h: number, clouds: [number, number, number][]) {
+  const sky = ctx.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, '#5f97c4');
+  sky.addColorStop(0.42, '#a8c4cc');
+  sky.addColorStop(0.7, '#f1cf94');
+  sky.addColorStop(1, '#f2b264');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+  for (const [x, foot, size] of clouds)
+    for (const [color, dx, dy, grow] of [
+      ['#b99fa6', 0, 0, 1],
+      ['#e7c4a8', -0.03, -0.05, 0.92],
+      ['#fff0cf', -0.07, -0.12, 0.76],
+    ] as const) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (const [u, v, r] of [
+        [-0.62, -0.12, 0.2],
+        [-0.3, -0.34, 0.32],
+        [0.1, -0.46, 0.38],
+        [0.45, -0.26, 0.28],
+        [0.74, -0.1, 0.16],
+      ]) {
+        const [cx, cy, cr] = [
+          x * w + (u + dx) * size * h,
+          foot * h + (v + dy) * size * h,
+          r * grow * size * h,
+        ];
+        ctx.moveTo(cx + cr, cy);
+        ctx.arc(cx, cy, cr, 0, Math.PI * 2);
+      }
+      ctx.fill();
+    }
+}
+
+/** A line of hills across a painted view. */
+function hill(ctx: Draw, w: number, h: number, y: number, high: number, color: string, turn = 0) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, h);
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24;
+    ctx.lineTo(t * w, h * (y - high * (Math.sin(t * 7 + turn) + 0.5 * Math.sin(t * 15 + turn))));
+  }
+  ctx.lineTo(w, h);
+  ctx.fill();
+}
+
+/** A treetop with the sun on one shoulder. */
+function crown(ctx: Draw, x: number, y: number, r: number) {
+  for (const [color, d, grow] of [
+    ['#3c5c3c', 0, 1],
+    ['#5f8743', -0.2, 0.74],
+    ['#a3b45a', -0.38, 0.42],
+  ] as const) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x + d * r, y + d * r, r * grow, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/** What dusty glass adds to a view: a slanting shine, and dirt along the sill. */
+function glare(ctx: Draw, w: number, h: number) {
+  ctx.fillStyle = 'rgba(255,246,224,.2)';
+  for (const [x, wide] of [
+    [0.16, 0.1],
+    [0.3, 0.03],
+    [0.72, 0.08],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(w * x, 0);
+    ctx.lineTo(w * (x + wide), 0);
+    ctx.lineTo(w * (x + wide - 0.12), h);
+    ctx.lineTo(w * (x - 0.12), h);
+    ctx.fill();
+  }
+  const dust = ctx.createLinearGradient(0, h * 0.72, 0, h);
+  dust.addColorStop(0, 'rgba(120,80,50,0)');
+  dust.addColorStop(1, 'rgba(120,80,50,.4)');
+  ctx.fillStyle = dust;
+  ctx.fillRect(0, 0, w, h);
+}
 
 function canvasOf(width: number, height: number) {
   const canvas = document.createElement('canvas');
@@ -319,65 +411,54 @@ const PICTURES: Record<RegionName, (ctx: Draw, w: number, h: number, rng: Random
     wear(ctx, rng, w, h, 60);
   },
   window(ctx, w, h) {
-    // Late sun through dusty panes.
-    const sky = ctx.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, '#ffd488');
-    sky.addColorStop(0.55, '#ffe6ac');
-    sky.addColorStop(1, '#ffc06a');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(214,136,62,.55)';
-    for (let i = 0; i < 7; i++) {
-      ctx.beginPath();
-      ctx.arc(i * 66 - 6, h * 0.98, 38 + ((i * 37) % 24), 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = 'rgba(255,255,255,.35)';
+    // Over the yard to the farm: hills, a barn and its trees against a low sun.
+    evening(ctx, w, h, [
+      [0.13, 0.36, 0.15],
+      [0.62, 0.24, 0.2],
+    ]);
+    hill(ctx, w, h, 0.62, 0.05, '#7f9a86');
+    hill(ctx, w, h, 0.72, 0.045, '#5f8656', 1.9);
+    ctx.fillStyle = '#8e3a2c';
+    ctx.fillRect(w * 0.33, h * 0.56, w * 0.13, h * 0.2);
+    ctx.fillStyle = '#4d5a70';
     ctx.beginPath();
-    ctx.moveTo(w * 0.2, 0);
-    ctx.lineTo(w * 0.42, 0);
-    ctx.lineTo(w * 0.24, h);
-    ctx.lineTo(w * 0.02, h);
+    for (const [x, y] of [
+      [0.315, 0.58],
+      [0.345, 0.47],
+      [0.395, 0.42],
+      [0.445, 0.47],
+      [0.475, 0.58],
+    ])
+      ctx.lineTo(w * x, h * y);
     ctx.fill();
-    const dust = ctx.createLinearGradient(0, h * 0.7, 0, h);
-    dust.addColorStop(0, 'rgba(120,70,30,0)');
-    dust.addColorStop(1, 'rgba(120,70,30,.45)');
-    ctx.fillStyle = dust;
-    ctx.fillRect(0, 0, w, h);
+    for (const [x, y, r] of [
+      [0.05, 0.68, 0.085],
+      [0.11, 0.64, 0.1],
+      [0.56, 0.68, 0.075],
+      [0.61, 0.66, 0.09],
+      [0.86, 0.62, 0.12],
+      [0.94, 0.66, 0.11],
+    ])
+      crown(ctx, w * x, h * y, h * r);
+    ctx.fillStyle = '#54753f';
+    ctx.fillRect(0, h * 0.8, w, h * 0.2);
+    glare(ctx, w, h);
   },
   night(ctx, w, h) {
-    // The same late sun as behind the door, seen higher up.
-    const sky = ctx.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, '#a9c8de');
-    sky.addColorStop(0.4, '#f0d9b4');
-    sky.addColorStop(0.75, '#ffd28a');
-    sky.addColorStop(1, '#ffc268');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, w, h);
-    // Long bars of cloud, lit from below.
-    for (const [x, y, long, thick] of [
-      [90, 96, 130, 13],
-      [250, 132, 160, 15],
-      [130, 176, 120, 10],
-      [330, 64, 90, 9],
-    ]) {
-      for (const [drop, hue] of [
-        [0, 'rgba(206,150,120,.42)'],
-        [thick * 0.5, 'rgba(255,238,200,.6)'],
-      ] as const) {
-        ctx.fillStyle = hue;
-        ctx.beginPath();
-        ctx.ellipse(x, y + drop, long, thick * (drop ? 0.5 : 1), 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.fillStyle = 'rgba(255,255,255,.2)';
-    ctx.beginPath();
-    ctx.moveTo(w * 0.6, 0);
-    ctx.lineTo(w * 0.78, 0);
-    ctx.lineTo(w * 0.56, h);
-    ctx.lineTo(w * 0.38, h);
-    ctx.fill();
+    // The same evening, seen higher up: clouds, and the tips of the poplars.
+    evening(ctx, w, h, [
+      [0.2, 0.62, 0.3],
+      [0.7, 0.42, 0.24],
+      [0.93, 0.74, 0.22],
+    ]);
+    for (const [x, y] of [
+      [0.42, 0.7],
+      [0.47, 0.6],
+      [0.52, 0.76],
+    ])
+      for (let i = 0; i < 9; i++)
+        crown(ctx, w * (x + (i % 2 ? 0.006 : -0.006)), h * (y + i * 0.05), h * (0.03 + i * 0.006));
+    glare(ctx, w, h);
   },
   clock(ctx, w) {
     ctx.fillStyle = '#efe3c8';

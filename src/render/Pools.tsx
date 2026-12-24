@@ -135,14 +135,16 @@ const fragmentShader = /* glsl */ `
     float bend = 1.0 - smoothstep(0.0, RIM, shore);
     vec2 lean = normalize(vShore.yz + 1e-4) * bend * bend * STEEP;
     vec2 w = vec2(puff(p * 1.7 + uWind * 0.25) - 0.5, puff(p.yx * 1.9 - uWind * 0.2 + 9.0) - 0.5);
-    vec3 n = normalize(vec3(lean.x + w.x * RIPPLE, 1.0, lean.y + w.y * RIPPLE));
+    float calm = isOrthographic ? 1.0 : 0.22;
+    vec3 n = normalize(vec3(lean.x * (calm + 0.1) + w.x * RIPPLE * calm, 1.0, lean.y * (calm + 0.1) + w.y * RIPPLE * calm));
     float facing = max(dot(n, v), 0.0);
     float fresnel = pow(1.0 - facing, 4.0);
     vec3 r = reflect(-v, n);
     r.y = abs(r.y);
     vec3 sky = skyAt(r, p);
     // Near the ground the real surroundings lie in it.
-    if (!isOrthographic) sky = around(r, sky);
+    // Read softly: a slick is no looking glass, and sharp pieces of a picture would only be noise.
+    if (!isOrthographic) sky = around(r, sky, SOFT);
     float sun = max(dot(r, uSun), 0.0);
     BODY
     gl_FragColor = vec4(c, a);
@@ -163,7 +165,16 @@ const OIL = /* glsl */ `
       shows = smoothstep(0.45, 1.0, shows) * 0.42
         + 0.8 * smoothstep(0.05, 0.2, shore) * smoothstep(0.62, 0.24, shore);
     c += rainbow * shows * (0.2 + 0.3 * fresnel);
-    c = mix(c, sky, clamp(0.13 + 0.95 * fresnel + bend * 0.16, 0.0, 0.82));
+    if (!isOrthographic) {
+      // From the driver's seat a slick is a dark mirror with one clean band of colours at its rim.
+      vec3 deep = mix(vec3(0.055, 0.05, 0.11), vec3(0.1, 0.1, 0.2), smoothstep(0.35, 0.65, puff(p * 0.5)));
+      float hue = shore * 1.5 + (puff(p * 0.8) - 0.5) * 0.5;
+      vec3 band = 0.5 + 0.5 * cos(6.2832 * (hue + vec3(0.0, 0.33, 0.67)));
+      float where = smoothstep(0.03, 0.16, shore) * smoothstep(0.85, 0.3, shore);
+      c = deep + band * where * 0.4;
+    }
+    c = mix(c, sky, isOrthographic ? clamp(0.13 + 0.95 * fresnel + bend * 0.16, 0.0, 0.82)
+      : clamp(0.1 + 0.62 * fresnel + bend * 0.12, 0.0, 0.6) * smoothstep(0.0, 0.3, shore));
     c += vec3(1.0, 0.93, 0.78) * (pow(sun, 260.0) * 1.6 + pow(sun, 24.0) * 0.26) * (isOrthographic ? 1.0 - bend : 1.0);
     if (isOrthographic) {
       // A pale piece of sky drifts across the middle, so that no slick looks like a hole.
@@ -175,7 +186,7 @@ const OIL = /* glsl */ `
       c += vec3(1.0, 0.94, 0.86) * rim * (0.1 + 0.62 * max(0.0, dot(normalize(vShore.yz + 1e-4), normalize(uSun.xz))));
     }
     // Thin at the very edge, where the ground looks through.
-    float a = mix(0.62, 0.985, smoothstep(0.0, 0.1, shore));`;
+    float a = isOrthographic ? mix(0.62, 0.985, smoothstep(0.0, 0.1, shore)) : smoothstep(0.0, 0.2, shore) * 0.97;`;
 const RAIN = /* glsl */ `
     float deep = smoothstep(0.0, 0.55, shore);
     vec3 c = mix(vec3(0.3, 0.27, 0.25), vec3(0.2, 0.25, 0.29), deep);
@@ -204,8 +215,8 @@ function liquid(kind: 'oil' | 'rain') {
     vertexShader,
     fragmentShader: fragmentShader.replace('BODY', oil ? OIL : RAIN),
     defines: oil
-      ? { RIM: '0.24', STEEP: '1.15', RIPPLE: '0.1' }
-      : { RIM: '0.1', STEEP: '0.4', RIPPLE: '0.055' },
+      ? { RIM: '0.24', STEEP: '1.15', RIPPLE: '0.1', SOFT: '3.4' }
+      : { RIM: '0.1', STEEP: '0.4', RIPPLE: '0.055', SOFT: '1.0' },
     transparent: true,
     depthWrite: false,
     side: DoubleSide,

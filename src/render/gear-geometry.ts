@@ -228,20 +228,34 @@ export function wheelGeometry(radius: number, chains: boolean, style: RimStyle =
     new CylinderGeometry(r * 0.55, r * 0.55, 0.025, 12).translate(0, -0.17, 0),
     '#33434c',
   );
-  const axle = turned(12, [
-    [r * 0.16, 0.23, '#1a262d'],
-    [r * 0.145, 0.261, '#e1e3d6'],
-    [r * 0.125, 0.274, '#f2ebd1'],
-    [r * 0.096, 0.274, '#a5b1ad'],
-    [r * 0.086, 0.271, '#27343d'],
-    [0, 0.271, '#414e55'],
+  // A six-sided nut on a washer, with the end of the axle in it. Anything dark in the middle of
+  // something round and bright would look back at you.
+  const axle = mergeGeometries([
+    turned(20, [
+      [r * 0.17, 0.23, '#3a464d'],
+      [r * 0.165, 0.247, '#8d999d'],
+      [r * 0.14, 0.253, '#a4afb1'],
+      [0, 0.253, '#a4afb1'],
+    ]),
+    turned(6, [
+      [r * 0.125, 0.25, '#6f7b81'],
+      [r * 0.125, 0.284, '#c9d1d0'],
+      [r * 0.108, 0.293, '#eef1ec'],
+      [r * 0.07, 0.293, '#d5dbd8'],
+      [0, 0.293, '#d5dbd8'],
+    ]),
+    turned(12, [
+      [r * 0.058, 0.29, '#7e898d'],
+      [r * 0.055, 0.312, '#c3cbca'],
+      [0, 0.315, '#b1babb'],
+    ]),
   ]);
   const parts = [disk, back, axle, ...rimFace(style, r)];
   if (chains) {
     // Forged grips are strapped over the tread, each clamped to a cable on either side.
-    const strap = tint(gripStrap(r), '#7f8b93');
-    const bar = tint(new BoxGeometry(0.06, 0.17, 0.05), '#b4bfc5');
-    const clamp = tint(new BoxGeometry(0.085, 0.045, 0.125), UPGRADE_COLORS.traction);
+    const strap = tint(gripStrap(r), '#5b666e');
+    const bar = tint(new BoxGeometry(0.075, 0.18, 0.062), '#76828a');
+    const clamp = tint(new BoxGeometry(0.075, 0.04, 0.085), UPGRADE_COLORS.traction);
     const bolt = tint(new CylinderGeometry(0.021, 0.024, 0.03, 6), '#e4e9ea');
     for (const matrix of straps) {
       parts.push(strap.clone().applyMatrix4(matrix));
@@ -270,7 +284,7 @@ export function wheelGeometry(radius: number, chains: boolean, style: RimStyle =
           new TorusGeometry(r * 0.845, 0.015, 6, 48)
             .rotateX(Math.PI / 2)
             .translate(0, side * 0.216, 0),
-          '#aab6ba',
+          '#6d7880',
         ),
       );
   }

@@ -143,7 +143,8 @@ function Kind({
     <instancedMesh
       ref={ref}
       args={[plantShape(kind, rich), leafMaterial(rich), plants.length]}
-      castShadow={shadows}
+      // A field of straws shades itself in its colours; thousands of thin shadows only flicker.
+      castShadow={shadows && kind !== 'wheat'}
       receiveShadow={shadows}
       raycast={() => null}
       dispose={null}

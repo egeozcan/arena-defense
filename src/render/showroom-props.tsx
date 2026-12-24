@@ -1,6 +1,6 @@
 import { Path, Shape } from 'three';
 import { Random } from '../sim/data';
-import { region, type RegionName } from './showroom-atlas';
+import { pane, region, type RegionName } from './showroom-atlas';
 import { Kit, MATTE, RUBBER, STEEL, type Finish } from './showroom-kit';
 import { CEILING_LAMPS, WALL_LAMPS, type Blocker } from './showroom-light';
 import type { Vec } from './vehicle-parts';
@@ -909,8 +909,8 @@ function door(k: Kit) {
       k.at([-1.77 + i * 1.18, 2.58, 0.15], 0, () => {
         k.cut(roundedPanel(1.02, 0.7, 0.14), 0.07, [0, 0, -0.01], C.navy);
         k.cut(roundedPanel(0.84, 0.52, 0.08), 0.03, [0, 0, 0.05], '#ffffff', {
-          tex: region('window'),
-          finish: [0.5, 0, 0.95],
+          tex: pane('window', i, 4),
+          finish: [0.4, 0, 0.62],
           bevel: 0.006,
         });
         k.box([0.045, 0.54, 0.05], [0, 0, 0.08], C.navy, { r: 0.01 });
@@ -1044,10 +1044,10 @@ function wallDressing(k: Kit) {
     k.at([x, 6.5, WALL + 0.04], 0, () => {
       k.box([4.3, 1.72, 0.1], [0, 0, 0], C.navy, { r: 0.04 });
       for (let i = 0; i < 4; i++)
-        for (const y of [-0.39, 0.39])
-          k.box([0.94, 0.7, 0.04], [-1.53 + i * 1.02, y, 0.05], '#cfc6bd', {
-            tex: region('night'),
-            finish: [0.3, 0, 0.62],
+        for (const row of [0, 1])
+          k.box([0.94, 0.7, 0.04], [-1.53 + i * 1.02, 0.39 - row * 0.78, 0.05], '#e6dfd6', {
+            tex: pane('night', i, 4, row, 2),
+            finish: [0.3, 0, 0.5],
             r: 0,
           });
       k.plank([4.6, 0.12, 0.34], [0, -0.92, 0.12], C.darkWood);

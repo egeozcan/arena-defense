@@ -129,24 +129,39 @@ export function farmTexture(mark: Pattern) {
   const cached = textures.get(mark);
   if (cached) return cached;
   const canvas = document.createElement('canvas');
-  canvas.width = mark === 'tank' ? 1024 : 256;
-  canvas.height = 256;
+  canvas.width = mark === 'tank' ? 1024 : mark === 'straw' ? 512 : 256;
+  canvas.height = mark === 'straw' ? 512 : 256;
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = mark === 'dial' ? ivory : ink;
   ctx.fillRect(0, 0, 256, 256);
   if (mark === 'straw') {
     const random = new Random(111);
-    ctx.fillStyle = '#d69939';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 1900; i++) {
-      ctx.strokeStyle = ['#6743258c', '#ffc64cb0', '#fff3b9a1', '#ffe983ca'][i % 4];
-      ctx.lineWidth = 0.8 + random.next() * 2.5;
-      const x = random.next() * 300 - 44,
-        y = random.next() * 256;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + random.next() * 34 + 8, y + random.next() * 14 - 7);
-      ctx.stroke();
+    ctx.fillStyle = '#9a6424';
+    ctx.fillRect(0, 0, 512, 512);
+    // Stalk over stalk, the deep ones in shade: each has a dark side and a lit back.
+    const COUNT = 1500;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < COUNT; i++) {
+      const up = i / COUNT,
+        long = 60 + random.next() * 90,
+        wide = 4 + random.next() * 5,
+        lean = (random.next() - 0.5) * 0.5,
+        bow = (random.next() - 0.5) * 12;
+      const [x, y] = [random.next() * 560 - 80, random.next() * 512];
+      const [ex, ey] = [x + Math.cos(lean) * long, y + Math.sin(lean) * long];
+      const tone = (light: number) => `hsl(${38 + random.next() * 6} ${66 + up * 14}% ${light}%)`;
+      const stalk = (dy: number, width: number, color: string) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(x, y + dy);
+        ctx.quadraticCurveTo((x + ex) / 2, (y + ey) / 2 + bow + dy, ex, ey + dy);
+        ctx.stroke();
+      };
+      const light = 36 + up * 24 + random.next() * 8;
+      stalk(wide * 0.45, wide, `rgba(94,54,14,${0.35 + up * 0.25})`);
+      stalk(0, wide, tone(light));
+      stalk(-wide * 0.2, wide * 0.36, tone(Math.min(86, light + 14)));
     }
   } else if (mark === 'tank') {
     // The seam follows the underside of the drum. The scale and water drop

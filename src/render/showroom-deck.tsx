@@ -51,7 +51,7 @@ export const newDeck = (): Deck => ({
 export function deckMaterial(map: Texture, deck: Deck) {
   const material = new MeshStandardMaterial({
     map,
-    color: '#b9b2b4',
+    color: '#9c98a2',
     // The lamps behind the stand would glare on anything smoother; the mirror does the shining.
     roughness: 0.95,
     metalness: 0,
@@ -87,14 +87,14 @@ export function deckMaterial(map: Texture, deck: Deck) {
         `if (uMirrorOn > 0.0) {
           vec4 place = uMirrorPlace * vec4(vDeckW, 1.0);
           vec2 at = place.xy / place.w;
-          // The treads break the picture up: it runs in short streaks towards the eye.
-          at += (tread - 0.1) * vec2(0.012, 0.03);
+          // The treads break the picture up a little, and it runs towards the eye.
+          at += (tread - 0.12) * vec2(0.006, 0.013);
           vec4 seen = vec4(0.0);
           for (int i = 0; i < 5; i++)
-            seen += textureLod(uMirror, at + vec2(0.0, (float(i) - 2.0) * 0.011), 1.6 + float(i) * 0.4) * 0.2;
+            seen += textureLod(uMirror, at + vec2(0.0, (float(i) - 2.0) * 0.0045), 0.6 + float(i) * 0.25) * 0.2;
           vec3 shown = seen.rgb * seen.rgb;
           float graze = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.0);
-          float shine = (0.24 + 0.6 * graze) * smoothstep(0.0, 0.35, open + 0.12) * uMirrorOn * seen.a;
+          float shine = (0.3 + 0.62 * graze) * (0.7 + 0.3 * open) * uMirrorOn * seen.a;
           outgoingLight = outgoingLight * (1.0 - shine * 0.55) + shown * shine;
         }
         #include <opaque_fragment>`,
@@ -158,7 +158,7 @@ const openness = () =>
           inner = outer;
           outer *= 1.36;
         }
-        gl_FragColor = vec4(vec3(pow(clamp(1.0 - kept, 0.0, 1.0), 1.8)), 1.0);
+        gl_FragColor = vec4(vec3(pow(clamp(1.0 - kept, 0.0, 1.0), 2.5)), 1.0);
       }`,
   });
 

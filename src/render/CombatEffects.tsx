@@ -270,7 +270,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
     };
     /** What flashes above the floor lights it up: `t` runs from 0 to 1 as it dies away. */
     const lightFloor = (x: number, z: number, r: number, hue: string, t: number, much = 1) => {
-      sprite(floor, SHAPE.glow, LAY.floor, x, 0.11, z, r, r, hue, 0.42 * (1 - t) * much, 0, 0.7);
+      sprite(floor, SHAPE.glow, LAY.floor, x, 0.11, z, r, r, hue, 0.3 * (1 - t) * much, 0, 0.7);
       r *= 0.55;
       sprite(
         floor,
@@ -281,8 +281,8 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         z,
         r,
         r,
-        '#fff4d2',
-        0.42 * (1 - t) ** 2 * much,
+        '#ffe9b8',
+        0.28 * (1 - t) ** 2 * much,
         0,
         0.8,
       );
@@ -638,7 +638,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             size * 1.6,
             size * 1.6,
             e.color,
-            0.45 * (1 - t) * share,
+            0.3 * (1 - t) * share,
             0,
             0.8,
           );
@@ -811,7 +811,20 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         const r = 2.35 * (1 + pulse);
         // On the dusky floor of a Rush every vehicle stands in a pool of light.
         const pool = r * (rushing && overview ? 2.3 : 1.7);
-        sprite(floor, SHAPE.glow, LAY.floor, vx, 0.1, vz, pool, pool, hue, 0.62, 0, 0.55);
+        sprite(
+          floor,
+          SHAPE.glow,
+          LAY.floor,
+          vx,
+          0.1,
+          vz,
+          pool,
+          pool,
+          hue,
+          overview ? 0.62 : 0.2,
+          0,
+          0.55,
+        );
         // A Rush is on everywhere, so from above the light on the floor is enough.
         if (!own && !(rushing && overview))
           sprite(
@@ -824,7 +837,8 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             r,
             r,
             rushing ? '#fff0ae' : '#d9fffc',
-            0.95,
+            // From the seat of another machine the shade under the wheels must stay to be seen.
+            overview ? 0.95 : 0.5,
             spin,
           );
       }

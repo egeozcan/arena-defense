@@ -35,8 +35,8 @@ const MOODS: Record<ArenaKind, Mood> = {
  * long shadows run toward the player, and everything ahead has a rim of light.
  */
 export const DRIVEN: Record<ArenaKind, Partial<Mood>> = {
-  barn: { key: '#ffdfa6', sky: '#cfe2ff', bounce: '#d2a062', power: 4.6, sun: [-17, 17, 26] },
-  yard: { key: '#ffd498', sky: '#c4d8ff', bounce: '#c99c68', power: 4.7, sun: [-18, 16, 26] },
+  barn: { key: '#ffd796', sky: '#b9d3ff', bounce: '#b98a56', power: 4.8, sun: [-18, 15.5, 25] },
+  yard: { key: '#ffcf8e', sky: '#b6ccff', bounce: '#b38a60', power: 4.8, sun: [-19, 15, 25] },
 };
 const RUSH = { key: '#ffd593', sky: '#f3dcc4' };
 

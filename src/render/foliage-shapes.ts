@@ -570,7 +570,7 @@ function crop(kind: Exclude<PlantKind, TreeKind | 'pine'>, rich: boolean) {
     ]);
   } else if (kind === 'wheat') {
     // A handful of straws, each bowed by its ear, all of them ripe.
-    const straws = rich ? 9 : 5;
+    const straws = rich ? 6 : 4;
     for (let i = 0; i < straws; i++) {
       const a = i * 2.4,
         r = 0.34 * Math.sqrt((i + 0.4) / straws),
@@ -590,7 +590,7 @@ function crop(kind: Exclude<PlantKind, TreeKind | 'pine'>, rich: boolean) {
       solid(
         h,
         place(
-          new CylinderGeometry(0.012, 0.052, 0.24, 5, 1, true)
+          new CylinderGeometry(0.012, 0.052, 0.24, 4, 1, true)
             .rotateZ(-0.5)
             .translate(0.05, tall + 0.08, 0),
         ),

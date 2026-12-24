@@ -538,7 +538,7 @@ export function gripKit(kind: VehicleKind, tier: number, paint: string) {
                         wide={0.06}
                         from={0.5}
                         to={2.75}
-                        color={traction}
+                        color={gun}
                       />
                       <Bolts
                         way={s > 0 ? 'x' : '-x'}

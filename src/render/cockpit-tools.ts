@@ -370,10 +370,18 @@ function bladeWear(kit: CockpitKit, back: (y: number) => Vec, paint: string) {
       { finish: MATT, rot: [0, 0, rng.next() * 3] },
       [1.2 + rng.next() * 0.7, 0.5 + rng.next() * 0.3, 0.6],
     );
-  for (let i = 0; i < 26; i++) {
-    const x = (rng.next() * 2 - 1) * 1.28;
-    clod(x, 0.648 + rng.next() * 0.008, 0.1 + rng.next() * 0.05, 0.014 + rng.next() ** 2 * 0.026);
-  }
+  // It has dried on in cakes, thick in the middle and crumbling at both ends.
+  for (const [at, long, high] of [
+    [-1.12, 0.17, 0.04],
+    [-0.5, 0.34, 0.062],
+    [0.34, 0.2, 0.046],
+    [0.9, 0.3, 0.066],
+  ])
+    for (let i = 0; i < 15; i++) {
+      const t = (i / 14) * 2 - 1 + (rng.next() - 0.5) * 0.1,
+        r = high * (0.35 + 0.65 * (1 - t * t)) * (0.75 + rng.next() * 0.45);
+      clod(at + t * long, 0.636 + r * 0.25, 0.1 + rng.next() * 0.03, r);
+    }
   for (const x of [-1.05, -0.42, 0.42, 1.05])
     for (let i = 0; i < 6; i++) {
       const h = 0.16 + rng.next() ** 2 * 0.16,
@@ -385,8 +393,9 @@ function bladeWear(kit: CockpitKit, back: (y: number) => Vec, paint: string) {
         0.02 + rng.next() * 0.025,
       );
     }
-  // A length of chain, hooked into the left eye until somebody needs it.
-  for (let i = 0; i < 9; i++)
+  // A length of chain with a hook at its end, hung into the left eye until somebody needs it.
+  const LINKS = 5;
+  for (let i = 0; i < LINKS; i++)
     kit.ring(
       0.027,
       0.0085,
@@ -394,6 +403,16 @@ function bladeWear(kit: CockpitKit, back: (y: number) => Vec, paint: string) {
       SILVER,
       { rot: [0, i % 2 ? Math.PI / 2 : 0, 0], finish: STEEL },
     );
+  const foot = 0.6 - LINKS * 0.036;
+  kit.bar([0.735, foot + 0.012, -0.05], [0.735, foot - 0.022, -0.05], 0.017, GOLD, STEEL);
+  kit.ring(
+    0.032,
+    0.0125,
+    [0.735, foot - 0.052, -0.05],
+    GOLD,
+    { rot: [0, 0, -Math.PI * 0.95], finish: STEEL },
+    Math.PI * 1.45,
+  );
 }
 
 function bulldozer(paint: string, tiers: VehicleUpgrades): CockpitTool {
@@ -414,7 +433,7 @@ function bulldozer(paint: string, tiers: VehicleUpgrades): CockpitTool {
       return [0.62 - Math.cos(a) * r, 0.02 + Math.sin(a) * r * 0.86];
     });
   const face = [...curve(0), ...curve(0.075).reverse()];
-  kit.shade = [-0.5, 0.45, 0.4];
+  kit.shade = [-0.4, 0.56, 0.58];
   kit.plate(
     face.map(([z, y]): [number, number] => [-z, y]),
     2.66,
@@ -1610,6 +1629,12 @@ function excavator(paint: string, tiers: VehicleUpgrades): CockpitTool {
   boomKit.bar([-0.1, 0, 0], [0.1, 0, 0], 0.13, paint, GLOSS);
   // Where the lifting rams take hold, and a plate bolted over the joint of two sheets.
   boss(boomKit, 0.1, 0.055, L1 * 0.44, 0.042);
+  // Collars where the sheets of the box are doubled.
+  for (const [t, w, h, lift] of [
+    [0.34, 0.2, 0.312, 0.052],
+    [0.89, 0.15, 0.226, 0.02],
+  ])
+    boomKit.block([w, h, 0.034], [0, lift, L1 * t], INK, { finish: SATIN }, 0.022);
   for (const s of sides) {
     boomKit.block([0.012, 0.15, 0.13], [s * 0.093, 0.045, L1 * 0.23], paint, {}, 0.005);
     for (const [y, z] of [
