@@ -4,7 +4,14 @@ import { Color, Group, Mesh, MeshBasicMaterial, Vector3, type BufferGeometry } f
 import type { SimVehicle } from '../sim/engine';
 import { driverEye, type DriverInput } from '../sim/vehicle-pilot';
 import type { SimView } from '../ui/sim-client';
-import { buildDash, buildDuck, buildNeedle, LEFT_DIAL, RIGHT_DIAL } from './cockpit-dash';
+import {
+  buildDash,
+  buildDuck,
+  buildMirrors,
+  buildNeedle,
+  LEFT_DIAL,
+  RIGHT_DIAL,
+} from './cockpit-dash';
 import { CockpitKit, REST_PITCH, seen } from './cockpit-kit';
 import { buildTool, type ToolFrame } from './cockpit-tools';
 import type { DriverRig } from './driver-rig';
@@ -28,7 +35,7 @@ function build(vehicle: SimVehicle) {
   chassis.add(seat);
   seat.rotation.order = tool.root.rotation.order = 'YXZ';
   const dash = buildDash(kind, paint, upgrades);
-  seat.add(dash);
+  seat.add(dash, ...buildMirrors(kind, paint));
   const needles = [LEFT_DIAL, RIGHT_DIAL].map((p) => {
     const needle = buildNeedle(kind),
       frame = new Group(),
@@ -41,8 +48,8 @@ function build(vehicle: SimVehicle) {
     return needle;
   });
   const duck = buildDuck(kind, paint);
-  duck.position.set(...seen(0.292, 0.846, 0.8));
-  duck.rotation.set(0.1, Math.PI + 0.5, 0);
+  duck.position.set(...seen(0.395, 0.868, 0.8));
+  duck.rotation.set(0.1, Math.PI + 0.35, 0);
   seat.add(duck);
   const aim = new Group();
   aim.rotation.order = 'YXZ';

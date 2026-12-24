@@ -5,10 +5,12 @@ import {
   Float32BufferAttribute,
   ShaderMaterial,
   UniformsLib,
+  UniformsUtils,
   Vector3,
 } from 'three';
 import { Random } from '../sim/data';
 import { wind } from './Foliage';
+import { SURROUND, surroundUniforms } from './Surroundings';
 
 /** A pool that fills a rectangle of ground: its middle and whole size. */
 export interface PoolPlace {
@@ -97,6 +99,7 @@ const vertexShader = /* glsl */ `
     #include <fog_vertex>
   }`;
 const fragmentShader = /* glsl */ `
+  ${SURROUND}
   uniform float uWind;
   uniform vec3 uSun;
   varying vec3 vShore;
@@ -130,6 +133,8 @@ const fragmentShader = /* glsl */ `
     vec3 r = reflect(-v, n);
     r.y = abs(r.y);
     vec3 sky = skyAt(r, p);
+    // Near the ground the real surroundings lie in it.
+    if (!isOrthographic) sky = around(r, sky);
     float sun = max(dot(r, uSun), 0.0);
     BODY
     gl_FragColor = vec4(c, a);
@@ -162,14 +167,13 @@ const RAIN = /* glsl */ `
 const SUN = new Vector3(-0.49, 0.78, 0.39).normalize();
 function liquid(kind: 'oil' | 'rain') {
   const oil = kind === 'oil';
-  const uniforms = { ...UniformsLib.fog, uWind: wind, uSun: { value: SUN } };
   return new ShaderMaterial({
-    uniforms: Object.fromEntries(
-      Object.entries(uniforms).map(([key, uniform]) => [
-        key,
-        key === 'uWind' ? uniform : { value: uniform.value },
-      ]),
-    ),
+    uniforms: {
+      ...UniformsUtils.clone(UniformsLib.fog),
+      ...surroundUniforms,
+      uWind: wind,
+      uSun: { value: SUN },
+    },
     vertexShader,
     fragmentShader: fragmentShader.replace('BODY', oil ? OIL : RAIN),
     defines: oil

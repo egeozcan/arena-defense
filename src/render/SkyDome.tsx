@@ -26,9 +26,11 @@ export interface SkyMood {
   shade: string;
   /** How far up the warm horizon reaches. */
   warmth: number;
+  /** Which clouds stand in the sky. */
+  clouds?: number;
 }
 
-const DAY: SkyMood = {
+export const DAY: SkyMood = {
   zenith: '#3f9bea',
   middle: '#9bd6f7',
   horizon: '#ffe9b8',
@@ -41,9 +43,24 @@ const DAY: SkyMood = {
   warmth: 0.16,
 };
 
+/** Late afternoon over the building site: deeper blue, gold along the roofs. */
+export const LATE: SkyMood = {
+  zenith: '#2f86d8',
+  middle: '#a5d3ee',
+  horizon: '#ffd99a',
+  glow: '#fff0c4',
+  sun: [-0.6, 0.62, 0.44],
+  halo: 0.5,
+  rays: 0,
+  cloud: '#fff8ea',
+  shade: '#b3bfdb',
+  warmth: 0.22,
+  clouds: 0.55,
+};
+
 /** Heaped summer clouds with flat bases, merged into one mesh. */
-function cloudGeometry() {
-  const rng = new Random(1207),
+function cloudGeometry(turn: number) {
+  const rng = new Random(1207 + Math.round(turn * 100)),
     parts: BufferGeometry[] = [];
   // Bearing from straight ahead (-z), height, distance and size of each cloud.
   const sky: [number, number, number, number][] = [
@@ -59,7 +76,8 @@ function cloudGeometry() {
     [4.3, 33, 124, 1.1],
     [5.0, 24, 124, 1.2],
   ];
-  for (const [bearing, height, distance, size] of sky) {
+  for (const [from, height, distance, size] of sky) {
+    const bearing = from + turn + (rng.next() - 0.5) * 0.5 * turn;
     const puffs = 9;
     // The tallest heap sits off centre, and small puffs tuck in between large ones.
     const peak = (rng.next() - 0.5) * 0.9;
@@ -124,7 +142,7 @@ export function SkyDome({ mood = DAY }: { mood?: SkyMood }) {
     const horizon = uniform(mood.horizon),
       glow = uniform(mood.glow);
     return {
-      cloudShape: cloudGeometry(),
+      cloudShape: cloudGeometry(mood.clouds ?? 0),
       clouds: new ShaderMaterial({
         fog: false,
         uniforms: { lit: uniform(mood.cloud), shade: uniform(mood.shade), horizon, glow, sun },

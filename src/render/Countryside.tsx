@@ -68,22 +68,28 @@ const RIDGES = [
   { from: 132, to: 160, rise: 13, seed: 3.1, haze: 0.42, high: '#7fb565', low: '#4c8a5c' },
   { from: 168, to: 205, rise: 26, seed: 7.4, haze: 0.74, high: '#7ea78c', low: '#5d8c8e' },
 ];
+/** Beyond the town the hills lie lower, dry and hazy. */
+const PLAINS = [
+  { from: 116, to: 134, rise: 3.4, seed: 5.2, haze: 0.34, high: '#a9bf6a', low: '#7d9a5c' },
+  { from: 138, to: 166, rise: 9, seed: 1.7, haze: 0.56, high: '#a3ad7c', low: '#7b927c' },
+  { from: 172, to: 205, rise: 34, seed: 11.3, haze: 0.76, high: '#9fa9a4', low: '#7f93a0' },
+];
 const FIELDS = ['#e9cf63', '#b9d65c', '#7cba4d', '#d8b456', '#a2cc5e'];
 
 /**
  * Rolling country that closes the horizon, only seen from near the ground: a patchwork of
  * fields, a wooded ridge and blue mountains. Distance is painted in, so it costs one draw call.
  */
-export function Hills({ width, depth }: { width: number; depth: number }) {
+export function Hills({ arena: { width, depth, kind } }: { arena: Arena }) {
   const geometry = useMemo(() => {
     const at: number[] = [],
       paint: number[] = [];
-    const haze = new Color('#d7e6dc'),
+    const haze = new Color(kind === 'barn' ? '#d7e6dc' : '#e6e0cc'),
       sun = new Vector3(-0.5, 0.75, 0.4).normalize(),
       color = new Color(),
       tint = new Color();
     const around = 168;
-    RIDGES.forEach((ridge, layer) => {
+    (kind === 'barn' ? RIDGES : PLAINS).forEach((ridge, layer) => {
       const rows = layer ? 6 : 9;
       const point = (i: number, k: number) => {
         const a = ((i % around) / around) * Math.PI * 2,
@@ -172,7 +178,7 @@ export function Hills({ width, depth }: { width: number; depth: number }) {
     g.setAttribute('position', new Float32BufferAttribute(at, 3));
     g.setAttribute('color', new Float32BufferAttribute(paint, 3));
     return g;
-  }, []);
+  }, [kind]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
     <mesh geometry={geometry} position={[width / 2, LOW, depth / 2]} raycast={() => null}>

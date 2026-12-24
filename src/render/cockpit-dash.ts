@@ -1,8 +1,10 @@
+import { Color, Group, Mesh, PlaneGeometry, ShaderMaterial } from 'three';
 import type { VehicleKind } from '../sim/data';
 import {
   CHROME,
   CockpitKit,
   CREAM,
+  type Finish,
   GOLD,
   GREY,
   INK,
@@ -14,6 +16,7 @@ import {
   SILVER,
   STEEL,
 } from './cockpit-kit';
+import { SURROUND, surroundUniforms } from './Surroundings';
 import { UPGRADE_COLORS, type VehicleUpgrades } from './vehicle-appearance';
 import type { Vec } from './vehicle-parts';
 
@@ -59,6 +62,109 @@ function pod(kit: CockpitKit, p: Vec, face: 'dial' | 'gauge', paint: string) {
   });
 }
 
+type Roll = (points: [number, number][], hue: string, grow?: number) => Vec[][];
+/** Two seams of thick thread along the padding. */
+function stitches(kit: CockpitKit, roll: Roll) {
+  for (const [ahead, y, hue] of [
+    [0.798, -0.4655, CREAM],
+    [0.735, -0.478, '#4d6a80'],
+  ] as const) {
+    const seam = roll([[ahead, y + 0.001]], hue).map((row) => row[0]);
+    for (let i = 0; i < seam.length - 1; i++)
+      for (const t of [0.08, 0.42, 0.75]) {
+        const at = (u: number) =>
+          seam[i].map((v, k) => v + (seam[i + 1][k] - v) * u) as unknown as Vec;
+        kit.bar(at(t), at(t + 0.2), 0.0021, hue, SATIN, 0.0021, 6);
+      }
+  }
+}
+/** A round nozzle for cool air, its slats turned to the driver. */
+function vent(kit: CockpitKit, p: Vec) {
+  facing(kit, p, () => {
+    const r = 0.036;
+    kit.turned(
+      [
+        [0, 0.05],
+        [r * 1.2, 0.05],
+        [r * 1.3, 0.004],
+        [r * 1.16, -0.006],
+        [r, 0.002],
+        [r * 0.96, 0.02],
+        [0, 0.022],
+      ],
+      [0, 0, 0],
+      INK,
+      { rot: [Math.PI / 2, 0, 0], finish: SATIN },
+      28,
+    );
+    kit.ring(r * 1.17, 0.0036, [0, 0, -0.005], SILVER, { finish: CHROME });
+    for (let i = -2; i <= 2; i++) {
+      const y = i * r * 0.37,
+        half = Math.sqrt(r * r - y * y) * 0.95;
+      kit.block([half * 2, 0.0032, 0.016], [0, y, 0.004], GREY, {
+        rot: [0.5, 0, 0],
+        finish: SATIN,
+      });
+    }
+    kit.ball(0.006, [0, 0, -0.005], GOLD);
+  });
+}
+/** The panel in the middle: number plate, warning lamps and a row of switches under guards. */
+function console(kit: CockpitKit, paint: string) {
+  // Behind the centre panel of the interface, but there for whoever looks down.
+  facing(kit, seen(0.5, 0.955, 0.64), () => {
+    kit.block([0.45, 0.138, 0.05], [0, 0, 0.036], paint, {}, 0.024);
+    kit.block([0.43, 0.12, 0.05], [0, 0, 0.0325], NIGHT, { finish: SATIN }, 0.02);
+    kit.block([0.158, 0.084, 0.016], [0, 0.004, 0.006], SILVER, { finish: STEEL }, 0.007);
+    kit.decal('badge', 0.146, 0.073, [0, 0.004, -0.0025]);
+    for (const s of [-1, 1]) {
+      ['#f2553c', '#ffc53d', '#57dba0', '#4fc6ff'].forEach((hue, i) => {
+        const x = s * (0.101 + i * 0.029);
+        kit.turned(
+          [
+            [0, 0.006],
+            [0.0105, 0.006],
+            [0.0105, 0],
+            [0.008, -0.004],
+            [0, -0.0055],
+          ],
+          [x, 0.034, 0.0065],
+          (i + (s > 0 ? 1 : 0)) % 3 ? hue : '#46596a',
+          { rot: [Math.PI / 2, 0, 0], finish: (i + (s > 0 ? 1 : 0)) % 3 ? LAMP : SATIN },
+          16,
+        );
+        kit.ring(0.0112, 0.0022, [x, 0.034, 0.004], SILVER, { finish: CHROME });
+        // Bat switches, some up and some down.
+        const tilt = (i * 2 + (s > 0 ? 1 : 0)) % 3 ? 0.5 : -0.5;
+        kit.block([0.021, 0.034, 0.008], [x, -0.016, 0.006], GREY, { finish: STEEL }, 0.003);
+        kit.bar(
+          [x, -0.016, 0.004],
+          [x, -0.016 + Math.sin(tilt) * 0.022, -0.017],
+          0.0028,
+          SILVER,
+          CHROME,
+          0.0046,
+          10,
+        );
+      });
+    }
+    for (const x of [-0.206, 0.206])
+      for (const y of [-0.048, 0.048])
+        kit.turned(
+          [
+            [0, 0.004],
+            [0.0058, 0.004],
+            [0.005, -0.002],
+            [0, -0.003],
+          ],
+          [x, y, 0.006],
+          SILVER,
+          { rot: [Math.PI / 2, 0, 0], finish: CHROME },
+          6,
+        );
+  });
+}
+
 /** Dash, gauges, posts and mirrors. Built in the view frame; the eye is the origin. */
 export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrades) {
   const kit = new CockpitKit(kind);
@@ -75,7 +181,7 @@ export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrad
     [0.47, -0.7],
     [0.43, -0.84],
   ];
-  const roll = (points: [number, number][], hue: string, grow = 0) => {
+  const roll: Roll = (points, _hue, grow = 0) => {
     const rows: Vec[][] = [];
     for (let i = 0; i <= 32; i++) {
       const u = (i / 32) * 2 - 1;
@@ -126,11 +232,17 @@ export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrad
       );
     });
   });
-  // Behind the centre panel of the interface, but there for whoever looks down.
-  facing(kit, seen(0.5, 0.955, 0.64), () => {
-    kit.block([0.42, 0.13, 0.05], [0, 0, 0.035], NIGHT, { finish: SATIN }, 0.02);
-    kit.decal('badge', 0.15, 0.075, [0, 0.006, 0.0085]);
-    for (const s of [-1, 1]) kit.decal('buttons', 0.12, 0.06, [s * 0.142, 0.006, 0.0085]);
+  stitches(kit, roll);
+  console(kit, paint);
+  for (const s of [-1, 1]) vent(kit, seen(0.5 + s * 0.146, 0.885, 0.7));
+  // Plates riveted beside the dials.
+  facing(kit, seen(0.075, 0.955, 0.66), () => {
+    kit.block([0.128, 0.068, 0.012], [0, 0, 0.004], SILVER, { finish: STEEL }, 0.005);
+    kit.decal('caution', 0.116, 0.056, [0, 0, -0.0035]);
+  });
+  facing(kit, seen(0.925, 0.955, 0.66), () => {
+    kit.block([0.15, 0.046, 0.012], [0, 0, 0.004], SILVER, { finish: STEEL }, 0.005);
+    kit.decal('label', 0.138, 0.034, [0, 0, -0.0035]);
   });
   // Shoulders of the bodywork left and right, each with a lamp that points down the road.
   kit.shade = [-1.1, -0.45, 0.35];
@@ -203,7 +315,7 @@ export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrad
       GOLD,
     );
     if (kind === 'mixer' && s > 0) continue;
-    const mirror = seen(0.5 + s * 0.448, 0.7, 0.93);
+    const mirror = mirrorSpot(s);
     kit.pipe(
       [
         [foot[0], mirror[1] + 0.02, 0.98],
@@ -217,27 +329,100 @@ export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrad
       kit.at([0, 0, 0], [0, 0, s * 0.03], () => {
         kit.block([0.15, 0.21, 0.055], [0, 0, 0.03], paint, {}, 0.026);
         kit.block([0.132, 0.192, 0.02], [0, 0, 0.004], INK, { finish: SATIN }, 0.009);
-        kit.decal('mirror', 0.114, 0.173, [0, 0, -0.0065], { finish: [0.18, 0.05, 0.25] });
+        // The glass itself comes from `buildMirrors`.
+        kit.ring(0.02, 0.004, [0, -0.099, 0.03], SILVER, { finish: CHROME });
       });
     });
   }
-  // A parked wiper.
-  const w0 = seen(0.905, 0.818, 0.9),
-    w1 = seen(0.795, 0.776, 0.93),
-    w2 = seen(0.665, 0.792, 0.935);
-  kit.bar(w0, w1, 0.0085, NIGHT, SATIN, 0.006);
-  kit.bar(seen(0.86, 0.79, 0.932), w2, 0.0055, NIGHT, RUBBER);
-  kit.ball(0.017, w0, GREY, { finish: STEEL });
   return kit.build();
+}
+
+const mirrorSpot = (s: number) => seen(0.5 + s * 0.448, 0.7, 0.93);
+const mirrorVertex = /* glsl */ `
+  varying vec2 vUv2;
+  varying vec3 vAt;
+  varying vec3 vOut;
+  varying vec3 vRight;
+  varying vec3 vUp;
+  void main() {
+    vUv2 = uv;
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vAt = world.xyz;
+    vOut = normalize(mat3(modelMatrix) * vec3(0.0, 0.0, 1.0));
+    vRight = normalize(mat3(modelMatrix) * vec3(1.0, 0.0, 0.0));
+    vUp = normalize(mat3(modelMatrix) * vec3(0.0, 1.0, 0.0));
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }`;
+const mirrorFragment = /* glsl */ `
+  ${SURROUND}
+  uniform vec3 uPaint;
+  uniform float uSide;
+  varying vec2 vUv2;
+  varying vec3 vAt;
+  varying vec3 vOut;
+  varying vec3 vRight;
+  varying vec3 vUp;
+  void main() {
+    vec2 p = vUv2 - 0.5;
+    // Slightly domed glass, turned out from the vehicle to show the road behind it.
+    vec3 n = normalize(vOut + vRight * (p.x * 0.42 + uSide * 0.1) + vUp * (p.y * 0.42 - 0.075));
+    vec3 r = reflect(normalize(vAt - cameraPosition), n);
+    vec3 plain = mix(vec3(0.72, 0.62, 0.44), vec3(0.62, 0.82, 0.95), smoothstep(-0.02, 0.06, r.y));
+    vec3 c = around(r, plain);
+    // The vehicle's own flank along the inner edge, a dark wheel arch at its foot.
+    float inward = uSide > 0.0 ? vUv2.x : 1.0 - vUv2.x;
+    float edge = 0.1 + 0.2 * (1.0 - vUv2.y) + 0.012 * sin(vUv2.y * 40.0) * step(vUv2.y, 0.5);
+    vec3 flank = uPaint * mix(0.42, 1.12, smoothstep(0.0, 0.8, vUv2.y)) + 0.25 * smoothstep(0.02, 0.0, abs(vUv2.y - 0.52 + inward * 0.4));
+    flank = mix(flank, vec3(0.05, 0.07, 0.1), smoothstep(0.17, 0.15, length((vec2(inward, vUv2.y) - vec2(0.12, 0.14)) * vec2(0.75, 1.0))));
+    c = mix(c, flank, smoothstep(edge + 0.012, edge - 0.012, inward) * step(vUv2.y, 0.74));
+    // Glass: a cool cast, a streak of sun and shade under the frame.
+    c = c * vec3(0.93, 0.97, 1.0) + 0.16 * smoothstep(0.07, 0.0, abs(p.x * 0.8 + p.y * 0.5 - 0.2)) * (0.4 + vUv2.y);
+    vec2 rim = min(vUv2, 1.0 - vUv2);
+    c *= mix(0.5, 1.0, smoothstep(0.0, 0.07, min(rim.x, rim.y * 1.5)));
+    gl_FragColor = vec4(c, 1.0);
+  }`;
+/** The glass of both mirrors. They show the world that the driver has left behind. */
+export function buildMirrors(kind: VehicleKind, paint: string) {
+  const sides = kind === 'mixer' ? [-1] : [-1, 1];
+  return sides.map((s) => {
+    const glass = new Mesh(
+      new PlaneGeometry(0.114, 0.173),
+      new ShaderMaterial({
+        vertexShader: mirrorVertex,
+        fragmentShader: mirrorFragment,
+        uniforms: {
+          ...surroundUniforms,
+          uPaint: { value: new Color(paint).convertLinearToSRGB() },
+          uSide: { value: s },
+        },
+        toneMapped: false,
+      }),
+    );
+    const p = mirrorSpot(s),
+      far = Math.hypot(...p),
+      turn = new Group(),
+      nod = new Group();
+    turn.position.set(...p);
+    turn.rotation.y = Math.atan2(p[0], p[2]);
+    nod.rotation.set(-Math.asin(p[1] / far), 0, s * 0.03);
+    glass.position.z = -0.0075;
+    glass.rotation.y = Math.PI;
+    glass.raycast = () => {};
+    glass.frustumCulled = false;
+    nod.add(glass);
+    turn.add(nod);
+    return turn;
+  });
 }
 
 /** The crew mascot on the dash. It nods with the vehicle. */
 export function buildDuck(kind: VehicleKind, paint: string) {
   const kit = new CockpitKit(kind);
-  const yellow = '#ffd21f';
-  kit.ball(0.036, [0, 0.03, 0], yellow, {}, [1, 0.86, 1.2]);
-  kit.ball(0.012, [0, 0.047, -0.045], yellow, { rot: [-0.5, 0, 0] }, [0.8, 0.7, 1.5]);
-  kit.ball(0.026, [0, 0.077, 0.014], yellow);
+  const yellow = '#ffd21f',
+    finish: Finish = [0.34, 0, 0.16];
+  kit.ball(0.036, [0, 0.03, 0], yellow, { finish }, [1, 0.86, 1.2]);
+  kit.ball(0.012, [0, 0.047, -0.045], yellow, { rot: [-0.5, 0, 0], finish }, [0.8, 0.7, 1.5]);
+  kit.ball(0.026, [0, 0.077, 0.014], yellow, { finish });
   for (const s of [-1, 1]) {
     kit.ball(0.02, [s * 0.031, 0.034, -0.004], '#ffbf12', { rot: [0.3, 0, 0] }, [0.45, 0.75, 1.3]);
     kit.ball(0.0055, [s * 0.0135, 0.083, 0.036], NIGHT);

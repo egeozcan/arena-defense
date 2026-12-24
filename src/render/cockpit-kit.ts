@@ -25,6 +25,7 @@ import {
 import { RoundedBoxGeometry } from 'three-stdlib';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Random, VEHICLES, type VehicleKind } from '../sim/data';
+import { detailTexture } from './surface-paint';
 import { vehicleReflections } from './vehicle-finishes';
 import type { Vec } from './vehicle-parts';
 
@@ -421,16 +422,43 @@ export function cockpitMaterial(kind: VehicleKind) {
   });
   m.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aSurf; varying vec3 vSurf;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf;');
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute vec3 aSurf; varying vec3 vSurf; varying vec3 vPart;',
+      )
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvSurf = aSurf; vPart = position;',
+      );
+    shader.uniforms.uDetail = { value: detailTexture() };
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vSurf;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vSurf; varying vec3 vPart; uniform sampler2D uDetail; float grain = 0.0;',
+      )
       // The low sun and the tone curve bleach paint this close to the eye, so it starts richer.
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
         float grey = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
-        diffuseColor.rgb = max(vec3(0.0), mix(vec3(grey), diffuseColor.rgb, 1.16)) * 0.95;`,
+        diffuseColor.rgb = max(vec3(0.0), mix(vec3(grey), diffuseColor.rgb, 1.16)) * 0.95;
+        // Padding, rubber and moulded covers have a pebbled skin; paint is only a little scuffed.
+        vec2 skin = abs(normalize(vNormal).y) > 0.5 ? vPart.xz : vPart.xy;
+        float soft = smoothstep(0.42, 0.52, vSurf.x) * step(vSurf.z, 0.1) * (1.0 - vSurf.y);
+        grain = texture2D(uDetail, skin * 6.3).b * 0.45 + texture2D(uDetail, skin * 14.0 + 0.3).b * 0.55;
+        diffuseColor.rgb *= mix(1.0, 0.8 + 0.44 * grain, soft * 0.8);
+        grain *= soft;`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        {
+          vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition);
+          vec2 lean = vec2(dFdx(grain), dFdy(grain)) * 0.0011;
+          vec3 across = cross(-py, normal), down = cross(normal, -px);
+          float det = dot(-px, across);
+          normal = normalize(abs(det) * normal - sign(det) * (lean.x * across + lean.y * down));
+        }`,
       )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurf.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')

@@ -12,12 +12,13 @@ import { Box, Hay, VehicleModel } from './models';
 import { OverviewVehicle } from './OverviewVehicle';
 import { markOf } from './crowd';
 import { Countryside, Hills } from './Countryside';
-import { SkyDome } from './SkyDome';
+import { DAY, LATE, SkyDome } from './SkyDome';
 import { cornerAt } from './corner';
 import { HeldVehicle } from './HeldVehicle';
 import { CinematicStage, type Cinematic } from './finale-stage';
 import { ArenaTerrain } from './ArenaTerrain';
 import { SurfacePatches } from './SurfacePatches';
+import { Surroundings } from './Surroundings';
 import { CombatEffects } from './CombatEffects';
 import { Projectiles } from './Projectiles';
 import { ImpactWords } from './ImpactWords';
@@ -512,8 +513,19 @@ function Scene(props: Props) {
     <>
       <Picture look={look} />
       <color attach="background" args={['#b9d08d']} />
-      {props.driverId !== null && <SkyDome />}
-      <fog attach="fog" args={['#c6d98f', 72, 170]} />
+      {!overview && (
+        <group userData={{ still: true }}>
+          <SkyDome mood={a.kind === 'barn' ? DAY : LATE} />
+        </group>
+      )}
+      {!overview && <Surroundings key={a.kind} />}
+      <fog
+        key={`${overview}${a.kind}`}
+        attach="fog"
+        args={
+          overview ? ['#c6d98f', 72, 170] : [a.kind === 'barn' ? '#d5e6dd' : '#e9dcc2', 34, 235]
+        }
+      />
       <Lighting sim={sim} kind={a.kind} width={a.width} depth={a.depth} />
       <CameraRig
         rotation={props.rotation}
@@ -538,11 +550,13 @@ function Scene(props: Props) {
         />
       )}
       <group position={[-a.width / 2, 0, -a.depth / 2]}>
-        <Countryside arena={a} close={!overview} />
-        {!overview && <Hills width={a.width} depth={a.depth} />}
-        {!overview && <CockpitScenery arena={a} />}
         {overview && <Spotlight width={a.width} depth={a.depth} />}
-        <ArenaTerrain arena={a} grid={grid && phase === 'setup'} />
+        <group userData={{ still: true }}>
+          <Countryside arena={a} close={!overview} />
+          {!overview && <Hills arena={a} />}
+          {!overview && <CockpitScenery arena={a} />}
+          <ArenaTerrain arena={a} grid={grid && phase === 'setup'} />
+        </group>
         <ContactShadows
           sim={live ? sim : null}
           fleet={run.fleet}
