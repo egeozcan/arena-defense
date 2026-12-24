@@ -35,10 +35,10 @@ function rubberMap() {
   g.translate(256, 256);
   const compound = g.createRadialGradient(0, 0, 0, 0, 0, 256);
   compound.addColorStop(0.48, '#ffffff');
-  compound.addColorStop(0.5, '#14191f');
-  compound.addColorStop(0.64, '#30383f');
-  compound.addColorStop(0.8, '#262f36');
-  compound.addColorStop(0.91, '#141e26');
+  compound.addColorStop(0.5, '#171412');
+  compound.addColorStop(0.64, '#3a3532');
+  compound.addColorStop(0.8, '#2e2a27');
+  compound.addColorStop(0.91, '#1d1916');
   g.fillStyle = compound;
   g.fillRect(-256, -256, 512, 512);
 
@@ -49,13 +49,13 @@ function rubberMap() {
     g.lineWidth = width;
     g.stroke();
   }
-  rib(151, 3, '#4d5354');
-  rib(160, 4, '#192127');
-  rib(163, 2, '#4c5556');
-  rib(207, 3, '#131c23');
-  rib(210, 2, '#515956');
+  rib(151, 3, '#56504a');
+  rib(160, 4, '#1b1816');
+  rib(163, 2, '#575049');
+  rib(207, 3, '#171412');
+  rib(210, 2, '#5b544c');
   g.setLineDash([3, 10.5]);
-  rib(215, 8, '#3c4448');
+  rib(215, 8, '#443f3a');
   g.setLineDash([]);
   for (const word of ['TERRA', 'GRIP']) {
     g.font = '900 30px sans-serif';
@@ -73,7 +73,7 @@ function rubberMap() {
       g.save();
       g.rotate(Math.PI / 2 + i * 0.12);
       g.transform(1, 0, -0.37, 1, -69, 0);
-      g.fillStyle = i === 4 ? '#db903a' : '#465056';
+      g.fillStyle = i === 4 ? '#db903a' : '#4c4640';
       g.fillRect(-5, -196, 10, 21);
       g.restore();
     }

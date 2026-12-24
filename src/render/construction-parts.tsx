@@ -3,6 +3,8 @@ import { Coat, Enamel, type Vec } from './vehicle-parts';
 import { forged, plate, roundness, tubeAlong, turned } from './vehicle-shapes';
 import { finish } from './construction-finish';
 
+/** Rubber is black with a little brown in it, where painted frames are navy. */
+export const rubber = '#302b28';
 export const ink = '#253844',
   steel = '#617582',
   chrome = '#deebe9',
@@ -99,7 +101,7 @@ export function Hose({
 }) {
   return (
     <mesh geometry={tubeAlong(points, radius)} castShadow receiveShadow>
-      <Coat color={color} finish={color === ink ? 'trim' : undefined} />
+      <Coat color={color === ink ? rubber : color} finish={color === ink ? 'trim' : undefined} />
     </mesh>
   );
 }

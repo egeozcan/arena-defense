@@ -15,7 +15,7 @@ export const gun = '#2f3d4a',
   iron = '#8a98a2',
   bright = '#d3dce0',
   brass = '#d8a03c',
-  rubber = '#253844';
+  rubber = '#302b28';
 
 export type Way = 'x' | '-x' | 'y' | '-y' | 'z' | '-z';
 /** Turns a part that stands along y. */
@@ -384,7 +384,7 @@ export function TurbineWheel({
           castShadow
           receiveShadow
         >
-          <Coat color="#e6edef" side={DoubleSide} finish="enamel" />
+          <Coat color="#aeb9bf" side={DoubleSide} finish="metal" />
         </mesh>
       ))}
       <Spun
@@ -769,7 +769,7 @@ export function Turbo({ at, r, accent }: { at: Vec; r: number; accent: string })
             geometry={fanBlade(r * 0.1, r * 0.56, r * 0.3)}
             rotation={[0, 0, (i * Math.PI) / 4]}
           >
-            <Coat color="#efe6d2" side={DoubleSide} />
+            <Coat color="#b4bdc1" side={DoubleSide} finish="metal" />
           </mesh>
         ))}
         <Spun

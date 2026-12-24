@@ -144,7 +144,8 @@ const fragmentShader = /* glsl */ `
     vec3 sky = skyAt(r, p);
     // Near the ground the real surroundings lie in it.
     // Read softly: a slick is no looking glass, and sharp pieces of a picture would only be noise.
-    if (!isOrthographic) sky = around(r, sky, SOFT);
+    // Its ripples tip the picture up: more sky than fence.
+    if (!isOrthographic) sky = around(normalize(r + vec3(0.0, 0.16, 0.0)), sky, SOFT);
     float sun = max(dot(r, uSun), 0.0);
     BODY
     gl_FragColor = vec4(c, a);
@@ -159,30 +160,29 @@ const OIL = /* glsl */ `
     vec3 rainbow = 0.5 + 0.5 * cos(6.2832 * (film * 1.35 + vec3(0.02, 0.36, 0.66)));
     rainbow = mix(vec3(dot(rainbow, vec3(0.333))), rainbow, 1.25);
     float shows = smoothstep(0.42, 0.75, puff(q * 0.8 + 21.0)) * 0.75 + (1.0 - smoothstep(0.02, 0.5, shore)) * 0.6;
-    vec3 c = mix(vec3(0.05, 0.045, 0.075), vec3(0.1, 0.085, 0.13), puff(q));
+    vec3 c = mix(vec3(0.1, 0.065, 0.1), vec3(0.17, 0.11, 0.2), puff(q));
     // From overhead only the thin places show it, or a puddle would outshine every balloon.
     if (isOrthographic)
-      shows = smoothstep(0.45, 1.0, shows) * 0.42
+      shows = smoothstep(0.35, 1.0, shows) * 0.62
         + 0.75 * smoothstep(0.05, 0.16, shore) * smoothstep(0.52, 0.2, shore)
           * smoothstep(0.36, 0.62, puff(p * 0.9 + 4.0));
     c += rainbow * shows * (0.2 + 0.3 * fresnel);
     if (!isOrthographic) {
-      // From the driver's seat a slick is a black mirror. Colours show only here and there: where
-      // it runs out thin toward the shore, and as a few pale veils that drift over the middle.
-      float hue = shore * 1.1 + film * 0.45;
+      // From the driver's seat it is a thick skin that carries the sky: brown and violet where one
+      // looks into it, with broad bands of colour that follow the shore, and paler the flatter
+      // the eye meets it.
+      float hue = shore * 0.62 + film * 0.5;
       vec3 band = 0.5 + 0.5 * cos(6.2832 * (hue + vec3(0.0, 0.33, 0.67)));
-      float thin = smoothstep(0.03, 0.1, shore) * smoothstep(0.3, 0.12, shore)
-        * (0.2 + 0.8 * smoothstep(0.36, 0.6, puff(p * 0.75 + 17.0)));
-      c = vec3(0.014, 0.012, 0.018) + band * thin * 0.34;
-      // What it throws back is darker than the world and drained of blue, or it would pass for water.
-      sky = mix(vec3(dot(sky, vec3(0.3, 0.55, 0.15))), sky, 0.45) * vec3(0.74, 0.68, 0.7);
+      float veil = smoothstep(0.03, 0.12, shore) * (0.3 + 0.7 * smoothstep(0.3, 0.62, puff(p * 0.6 + 17.0)));
+      c = mix(vec3(0.085, 0.05, 0.07), vec3(0.1, 0.06, 0.13), puff(q)) + band * veil * 0.17;
+      sky = mix(sky, sky * (0.55 + 0.75 * band), 0.45 * veil) * vec3(0.98, 0.92, 0.98);
     }
     c = mix(c, sky, isOrthographic ? clamp(0.13 + 0.95 * fresnel + bend * 0.16, 0.0, 0.82)
-      : clamp(0.1 + 0.9 * fresnel + bend * 0.12, 0.0, 0.66) * smoothstep(0.0, 0.12, shore));
+      : clamp(0.12 + 1.05 * fresnel + bend * 0.2, 0.0, 0.74) * smoothstep(0.0, 0.12, shore));
     // The swollen edge gleams on the side of the sun.
     if (!isOrthographic)
       c += vec3(1.0, 0.92, 0.76) * smoothstep(0.17, 0.09, shore) * smoothstep(0.02, 0.07, shore)
-        * (0.06 + 0.4 * max(0.0, dot(normalize(vShore.yz + 1e-4), normalize(uSun.xz))));
+        * (0.12 + 0.6 * max(0.0, dot(normalize(vShore.yz + 1e-4), normalize(uSun.xz))));
     c += vec3(1.0, 0.93, 0.78) * (pow(sun, 260.0) * 1.6 + pow(sun, 24.0) * 0.26) * (isOrthographic ? 1.0 - bend : 1.0);
     if (isOrthographic) {
       // A pale piece of sky drifts across the middle, so that no slick looks like a hole.

@@ -132,11 +132,11 @@ export function Lighting({
   const reach = Math.hypot(width, depth) / 2 + 3;
   return (
     <>
-      <ambientLight intensity={0.3} color="#cdd6ff" />
+      <ambientLight intensity={driven ? 0.3 : 0.55} color={driven ? '#cdd6ff' : '#c9c6ff'} />
       <hemisphereLight
         key={`${kind}${driven}`}
         ref={fill}
-        args={[mood.sky, mood.bounce, driven ? 1.05 : 0.85]}
+        args={[mood.sky, mood.bounce, driven ? 1.05 : 1]}
       />
       <directionalLight
         key={`${kind}${reach}${driven}`}

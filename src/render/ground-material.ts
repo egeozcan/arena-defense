@@ -261,7 +261,7 @@ const lay = /* glsl */ `
       // From above it is a drawing of a floor, and heavy lines would only be in the way.
       // And far away it is broad shapes again: whatever is thin there only flickers.
       float yonder = isOrthographic ? 0.0 : smoothstep(5.0, 17.0, length(cameraPosition - vPlaceW));
-      float heavy = isOrthographic ? 0.42 : 1.0 - 0.72 * yonder;
+      float heavy = isOrthographic ? 0.32 : 1.0 - 0.72 * yonder;
       c = mix(c, cavity < 0.0 ? mix(c, c * vec3(0.5, 0.47, 0.48), -cavity) : mix(c, c * vec3(1.26, 1.24, 1.18), cavity), heavy);
       #ifdef RICH_GROUND
         // Rims throw a shade of their own, away from the sun.
@@ -333,7 +333,7 @@ export function groundMaterial({ map, matter, relief, size, bed, rich, lookup }:
          tar = texture2D(uLay, groundUv).b;
          ${bed === 'earth' ? 'earth' : 'poured'} = (1.0 - boards) * (1.0 - tar);`;
   // The land has a painting of its own for what is near, and calms that one itself.
-  const calm = lookup ? '0.0' : '0.5 * (earth + poured) * (1.0 - straw) + 0.55 * straw',
+  const calm = lookup ? '0.0' : '0.68 * (earth + poured) * (1.0 - straw) + 0.6 * straw',
     lift =
       bed === 'land'
         ? 'vec3(1.0)'

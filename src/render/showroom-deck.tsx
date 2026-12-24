@@ -115,7 +115,7 @@ export function deckMaterial(map: Texture, deck: Deck) {
           // It covers what is under it, dark parts as well as bright ones: a mirror that only adds
           // light would show loose scraps of whatever happens to gleam.
           float shine = (0.1 + 0.5 * graze) * (1.0 - 0.62 * away) * uMirrorOn * seen.a;
-          outgoingLight = mix(outgoingLight, min(shown, vec3(0.55)) + outgoingLight * 0.12, shine);
+          outgoingLight = mix(outgoingLight, min(shown, vec3(0.26, 0.25, 0.3)) + outgoingLight * 0.12, shine);
         }
         #include <opaque_fragment>`,
       );

@@ -11,7 +11,7 @@ import { Box, Paint, type Vec } from './vehicle-parts';
 import { fleetBadge, grilleTexture } from './vehicle-finishes';
 import { Bolts } from './equipment';
 import { Ladder, Panel, Slots } from './panels';
-import { Rod, Stripes, sides, ink, chrome, steel } from './construction-parts';
+import { Rod, rubber, Stripes, sides, ink, chrome, steel } from './construction-parts';
 
 function Lamp({
   position,
@@ -156,7 +156,7 @@ function Fender({
         ))}
         {/* A rubber flare runs along the outer edge. */}
         <group position={[side * 0.235, 0, 0]}>
-          <Arch r={front + 0.045} thick={0.12} wide={0.075} from={0.56} to={2.8} color={ink} />
+          <Arch r={front + 0.045} thick={0.12} wide={0.075} from={0.56} to={2.8} color={rubber} />
         </group>
         <FenderTrim kind={kind} side={side} r={front + 0.09} />
         {/* Struts carry it from the frame. */}
@@ -214,7 +214,7 @@ function Fender({
           />
         </group>
         <group position={[side * 0.225, 0, 0]}>
-          <Arch r={rear + 0.06} thick={0.11} wide={0.07} from={0.34} to={2.83} color={ink} />
+          <Arch r={rear + 0.06} thick={0.11} wide={0.07} from={0.34} to={2.83} color={rubber} />
         </group>
       </group>
     </>

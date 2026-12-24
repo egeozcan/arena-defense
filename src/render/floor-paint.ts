@@ -374,7 +374,7 @@ function barnFloor(arena: Arena, scale: number, marks: number) {
   }
 
   // Slippery straw covers the whole bay near the road, up to a sill in the floor.
-  boards(p, [0, d - 6, w, 6], ['#77543a', '#83603f', '#6b4a33', '#8f6a45', '#7c5a44'], {
+  boards(p, [0, d - 6, w, 6], ['#a27b52', '#ab845b', '#99734c', '#b28c62', '#a47e58'], {
     board: 1,
     length: 9,
   });
@@ -861,7 +861,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
   for (let i = 0; i < 6; i++) {
     const x = w / 2 - 24 + i * 8 + 4;
     if (Math.abs(x - 33) < 4.4 || x < 8 || x > w - 8) continue;
-    p.rect(x - 3.4, 2.4, 6.8, 5.4, i % 2 ? '#15818f' : '#e2712f', 0.92);
+    p.rect(x - 3.4, 2.4, 6.8, 5.4, i % 2 ? '#2f8791' : '#d57c4a', 0.82);
     scuffs(p, x, 5.1, 6.4, 5, '#8f98a1', 9);
     p.line(
       [

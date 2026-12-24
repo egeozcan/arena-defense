@@ -259,7 +259,7 @@ function Harvester({ c, tiers, appearance, tool, reel, cockpit, onShow }: Vehicl
           {Array.from({ length: 13 }, (_, i) => (
             <group key={i} position={[(i - 6) * 0.216, -0.122, 0.62]}>
               <mesh geometry={knifeSection(0.21, 0.34, 0.022)} castShadow receiveShadow>
-                <Coat color="#e3eaee" finish="metal" />
+                <Coat color="#b9c3c8" finish="metal" />
               </mesh>
               {sides.map((s) => (
                 <Shaft

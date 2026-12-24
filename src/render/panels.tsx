@@ -7,7 +7,7 @@ import { Box, Paint, type Vec } from './vehicle-parts';
  * hinges it hangs by, the latch, and the rungs to get up to it. Everything looks along +z.
  */
 const gap = '#131b23',
-  rubber = '#253844';
+  rubber = '#302b28';
 const sides = [-1, 1];
 
 /** A door or a hatch, a finger's width proud of the body, in its gap. */

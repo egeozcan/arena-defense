@@ -61,19 +61,20 @@ export interface Look {
 export const OVERVIEW: Look = {
   reach: 1.9,
   deep: 1.3,
-  shade: '#372f58',
-  clouds: 0.75,
+  shade: '#4a4276',
+  clouds: 0.45,
   bloom: 0.5,
   from: 0.86,
-  blur: 0.0026,
-  focus: [-2, -1, 16, 48],
-  middle: 0.84,
-  contrast: 0.5,
-  vibrance: 0.16,
-  low: [-0.01, -0.004, 0.026],
+  blur: 0.0032,
+  focus: [-2, -1, 3, 30],
+  middle: 0.86,
+  contrast: 0.3,
+  vibrance: 0.2,
+  // The same warm sun and violet shade as from the driver's seat.
+  low: [0.004, 0.0, 0.034],
   high: [0.026, 0.012, -0.02],
-  rim: 0.06,
-  air: 0.5,
+  rim: 0,
+  air: 0.85,
 };
 export const DRIVING: Look = {
   ...OVERVIEW,
@@ -88,6 +89,7 @@ export const DRIVING: Look = {
   low: [-0.006, -0.002, 0.022],
   high: [0.022, 0.008, -0.022],
   rim: 0.34,
+  air: 0,
 };
 export const GARAGE: Look = {
   reach: 0.55,

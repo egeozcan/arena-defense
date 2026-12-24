@@ -145,7 +145,7 @@ const sheen = /* glsl */ `
   }`;
 const mirrors: Partial<Record<Finish, string>> = {
   enamel: sheen,
-  metal: mirror('0.5'),
+  metal: mirror('0.72'),
   chrome: mirror('0.9'),
 };
 

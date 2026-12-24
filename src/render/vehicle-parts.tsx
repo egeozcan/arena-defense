@@ -61,7 +61,7 @@ export function finishOf(color: string): Finish {
   const digits = color.length < 7 ? color.replace(/[^#]/g, '$&$&') : color;
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(digits.slice(i, i + 2), 16) / 255);
   const [top, foot] = [Math.max(r, g, b), Math.min(r, g, b)];
-  if (top < 0.36) finish = 'satin';
+  if (top < 0.36) finish = r > b && top < 0.25 ? 'trim' : 'satin';
   else if (top - foot < 0.16 && !(r > b && top > 0.85)) finish = foot > 0.78 ? 'chrome' : 'metal';
   else finish = 'enamel';
   finishes.set(color, finish);

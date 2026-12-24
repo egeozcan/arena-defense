@@ -344,7 +344,9 @@ const fragmentShader = /* glsl */ `
     // The shade is lit by the sky from above and by the warm floor from below.
     vec3 around = mix(vec3(0.86, 0.72, 0.66), vec3(0.72, 0.8, 1.02), n.y * 0.5 + 0.5);
     vec3 deep = pow(base, vec3(1.32)) * around * 0.86;
-    vec3 color = mix(deep, base * vec3(1.13, 1.09, 1.0) + 0.02, lit);
+    vec3 color = mix(deep, base * vec3(1.16, 1.11, 1.01) + 0.015, lit);
+    // Of all that stands here it has the strongest colour.
+    color = max(vec3(0.0), mix(vec3(dot(color, vec3(0.3, 0.59, 0.11))), color, 1.12));
     // Weight: what is near the floor sinks into its own shade.
     color *= mix(vec3(0.6, 0.57, 0.7), vec3(1.0), smoothstep(-0.1, 1.15, vHeight));
     // Clear coat: a broad sheen and a small hot spot from the sun, the sky on what faces up.
@@ -356,7 +358,7 @@ const fragmentShader = /* glsl */ `
     color = mix(color, color * vec3(0.95, 0.99, 1.05) + vec3(0.02, 0.035, 0.05), max(0.0, n.y) * 0.4 * coat);
     // A rim of sky light all along the upper outline lifts the vehicle off the floor.
     float graze = pow(1.0 - clamp(v.z, 0.0, 1.0), 2.4);
-    color += (vec3(0.96, 0.98, 1.0) - color) * graze * smoothstep(-0.15, 0.6, v.y) * 0.62;
+    color += (vec3(0.96, 0.98, 1.0) - color) * graze * smoothstep(-0.15, 0.6, v.y) * 0.78;
     color = min(color, vec3(1.0));
     gl_FragColor = vec4(color, 1.0);
   }`;

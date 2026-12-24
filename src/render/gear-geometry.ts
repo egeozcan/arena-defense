@@ -34,7 +34,7 @@ function lug(radius: number, side: number) {
   const part = new BoxGeometry(radius * 0.13, 0.236, radius * 0.17, 2, 5);
   const position = part.getAttribute('position');
   const uv = part.getAttribute('uv');
-  tint(part, '#475057');
+  tint(part, '#5a5048');
   const color = part.getAttribute('color');
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i);
