@@ -155,6 +155,7 @@ async function start() {
         kind={kind}
         upgrades={digits(get('ups', ''))}
         working={ask.has('working')}
+        quality={get('quality', 'high') as 'high' | 'low'}
         free={{ left: 40, right: 40, top: 40, bottom: 40 }}
         still
       />,

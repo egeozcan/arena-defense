@@ -9,6 +9,7 @@ import { GARAGE, Picture, type Look } from './Picture';
 import { DustPuff, LightShafts, Motes, Puffs, Vignette } from './showroom-air';
 import { glowTexture } from './showroom-atlas';
 import { CameraRig, measureHull, SWAY, type FreeArea, type Stage } from './showroom-camera';
+import { type Deck, Grounding, newDeck } from './showroom-deck';
 import { FLOOR, Plate, type Room } from './showroom-room';
 import type { VehicleUpgrades } from './vehicle-appearance';
 
@@ -49,9 +50,11 @@ function VehicleStand({
   stage,
   room,
   glow,
+  deck,
 }: Omit<SceneProps, 'free' | 'shift' | 'rehearsal'> & {
   stage: RefObject<Stage>;
   glow: ReturnType<typeof glowTexture>;
+  deck: Deck;
 }) {
   const turntable = useRef<Group>(null),
     body = useRef<Group>(null);
@@ -98,11 +101,12 @@ function VehicleStand({
   return (
     <>
       <group ref={turntable}>
-        <Plate texture={room.plate} />
+        <Plate texture={room.plate} deck={deck} />
         <group ref={body}>
           <VehicleModel key={kind} kind={kind} upgrades={upgrades} working={working} grounded />
         </group>
       </group>
+      <Grounding deck={deck} vehicle={body} hull={() => stage.current.hull} />
       <DustPuff glow={glow} age={landed} />
     </>
   );
@@ -124,7 +128,7 @@ function Lights({ stage }: { stage: RefObject<Stage> }) {
       top = Math.max(top, hull[i + 1]);
       side = Math.max(side, Math.hypot(hull[i], hull[i + 2]));
     }
-    const radius = Math.hypot(side, top / 2) * 1.3;
+    const radius = Math.hypot(side, top / 2) * 1.22;
     for (const light of lights.current.children as SpotLight[]) {
       light.target.position.set(0, top / 2, 0);
       light.target.updateMatrixWorld();
@@ -137,9 +141,9 @@ function Lights({ stage }: { stage: RefObject<Stage> }) {
       <group ref={lights}>
         <spotLight
           position={[8.2, 21, 17]}
-          penumbra={0.7}
+          penumbra={1}
           decay={0}
-          intensity={5.2}
+          intensity={6}
           color="#fff0d6"
           castShadow
           shadow-mapSize={[2048, 2048]}
@@ -207,6 +211,7 @@ export function ShowroomScene({
   useLayoutEffect(() => {
     stage.current.pitch = PITCH;
   }, [visit]);
+  const deck = useMemo(newDeck, []);
   const glow = useMemo(glowTexture, []);
   useEffect(() => () => glow.dispose(), [glow]);
   // The vehicle and the stand are sharp, the far wall a little less.
@@ -240,12 +245,12 @@ export function ShowroomScene({
       </group>
       {rehearsal ? (
         <>
-          <Plate texture={room.plate} />
+          <Plate texture={room.plate} deck={deck} />
           <Puffs glow={glow} />
           {rehearsal}
         </>
       ) : (
-        <VehicleStand {...vehicle} stage={stage} glow={glow} />
+        <VehicleStand {...vehicle} stage={stage} glow={glow} deck={deck} />
       )}
       <Vignette free={area} />
       <Picture look={develop} />

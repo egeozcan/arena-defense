@@ -19,6 +19,12 @@ const fragmentHead = /* glsl */ `
   varying float vHeight;
   vec4 around(vec3 p, vec3 w) {
     return texture2D(uDetail, p.zy) * w.x + texture2D(uDetail, p.xz) * w.y + texture2D(uDetail, p.xy) * w.z;
+  }
+  /** The same relief drawn out into lines: down the walls, and from front to back on what lies flat. */
+  vec4 brushed(vec3 p, vec3 w, float across, float along, float shift) {
+    return texture2D(uDetail, p.zy * vec2(across, along) + shift) * w.x
+      + texture2D(uDetail, p.xz * vec2(across, along) + shift) * w.y
+      + texture2D(uDetail, p.xy * vec2(across, along) + shift) * w.z;
   }`;
 /**
  * Wear without pictures laid over the parts: the relief is projected from three sides, and where a
@@ -41,19 +47,26 @@ const wear: Record<Finish, string> = {
     metal = mix(metal, 0.75, chip * 0.8);
     dull = max(chip, dusty);`,
   satin: /* glsl */ `
-    base *= mix(0.82, 1.14, near4.b);
-    base = mix(base, base * 1.55 + 0.035, rim * 0.5);
-    float dusty = low * smoothstep(0.2, 0.65, wide4.b * 0.6 + near4.b * 0.4);
-    dusty = max(dusty, up * smoothstep(0.42, 0.75, wide4.b) * 0.22);
-    base = mix(base, vec3(0.3, 0.225, 0.145), dusty * 0.6);
-    rough += (near4.b - 0.5) * 0.22 + dusty * 0.25;`,
+    // Sand castings: an even fine grain, corners rubbed bright, and dust that lies on top.
+    vec4 grain = around(vBody * 3.3 + 0.7, w);
+    base *= mix(0.86, 1.16, smoothstep(0.25, 0.75, grain.b)) * mix(0.95, 1.04, wide4.b);
+    base = mix(base, base * 1.7 + 0.055, rim * 0.6);
+    // Dust thickens evenly towards the ground. In clouds it would look like stained cloth.
+    float dusty = low * low * mix(0.55, 1.0, smoothstep(0.3, 0.7, grain.b)) * (1.0 - rim * 0.8);
+    base = mix(base, vec3(0.3, 0.225, 0.145), dusty * 0.5);
+    rough += (grain.b - 0.5) * 0.3 - rim * 0.16 + dusty * 0.25;
+    metal = mix(metal, 0.6, rim * 0.5);`,
   metal: /* glsl */ `
-    base *= mix(0.72, 1.12, smoothstep(0.2, 0.75, near4.a * 0.7 + near4.b * 0.3));
-    base = mix(base, min(base * 1.45 + 0.05, vec3(1.0)), rim * 0.55);
-    float stain = smoothstep(0.56, 0.74, wide4.b * 0.7 + near4.b * 0.36) * (0.35 + low * 0.65);
-    base = mix(base, vec3(0.2, 0.125, 0.075), stain * 0.5);
-    rough += (near4.a - 0.5) * 0.4 + stain * 0.32;
-    metal *= 1.0 - stain * 0.6;`,
+    // Brushed lengthways, with single scratches that go the same way. Broad stains would look
+    // like cloth: grime stays low down, and edges are polished by use.
+    float brush = brushed(vBody, w, 4.2, 0.16, 0.3).b * 0.6 + brushed(vBody, w, 9.0, 0.4, 0.8).b * 0.4;
+    float line = smoothstep(0.6, 0.78, brushed(vBody, w, 13.0, 0.34, 0.1).b);
+    base *= mix(0.74, 1.16, smoothstep(0.26, 0.72, brush));
+    base = mix(base, min(base * 1.5 + 0.06, vec3(1.0)), line * 0.4 + rim * 0.7);
+    float grime = low * low * mix(0.4, 1.0, smoothstep(0.35, 0.7, near4.b)) * (1.0 - rim);
+    base = mix(base, vec3(0.2, 0.13, 0.085), grime * 0.55);
+    rough += (0.5 - brush) * 0.3 - rim * 0.1 + grime * 0.35;
+    metal *= 1.0 - grime * 0.7;`,
   trim: /* glsl */ `
     base *= mix(0.86, 1.1, near4.b);
     base = mix(base, base * 1.35 + 0.02, rim * 0.35);

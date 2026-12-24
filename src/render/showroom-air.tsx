@@ -166,13 +166,18 @@ function Glow({
 export function Motes({ glow, still }: { glow: Texture; still: boolean }) {
   const geometry = useMemo(() => {
     const rng = new Random(64);
-    const count = 70;
+    // Only where a lamp shines through the air can dust be seen.
+    const count = 26;
     const position = new Float32Array(count * 3),
       seed = new Float32Array(count);
     for (let i = 0; i < count; i++) {
-      position[i * 3] = -7 + rng.next() * 14;
-      position[i * 3 + 1] = 0.4 + rng.next() * 4.4;
-      position[i * 3 + 2] = -5 + rng.next() * 6.5;
+      const lamp = CEILING_LAMPS[i % CEILING_LAMPS.length],
+        down = rng.next(),
+        around = rng.next() * 6.28,
+        out = Math.sqrt(rng.next()) * (0.4 + down * 1.3);
+      position[i * 3] = lamp + Math.cos(around) * out;
+      position[i * 3 + 1] = 5.2 - down * 3.4;
+      position[i * 3 + 2] = -1.6 + Math.sin(around) * out;
       seed[i] = rng.next() * 40;
     }
     const g = new BufferGeometry();
@@ -196,14 +201,14 @@ export function Motes({ glow, still }: { glow: Texture; still: boolean }) {
             vLight = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(t * 3.0 + seed * 5.0), 2.0);
             vec4 view = modelViewMatrix * vec4(p, 1.0);
             gl_Position = projectionMatrix * view;
-            gl_PointSize = height * (0.045 + 0.05 * fract(seed)) / -view.z;
+            gl_PointSize = height * (0.07 + 0.09 * fract(seed)) / -view.z;
           }`,
         fragmentShader: `
           uniform sampler2D map;
           varying float vLight;
           void main() {
             float a = texture2D(map, gl_PointCoord).a;
-            gl_FragColor = vec4(vec3(1.0, 0.78, 0.48) * a * vLight * 0.4, 1.0);
+            gl_FragColor = vec4(vec3(1.0, 0.78, 0.48) * a * vLight * 0.2, 1.0);
             #include <colorspace_fragment>
           }`,
         transparent: true,

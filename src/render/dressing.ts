@@ -77,7 +77,7 @@ export function bale(
     });
     for (const s of [-0.27, 0.27])
       for (const e of [-0.018, 0.018])
-        k.box(s * long + e, h / 2, 0, 0.03, h + 0.016, deep + 0.022, {
+        k.box(s * long + e, h / 2, 0, 0.03, h + 0.032, deep + 0.044, {
           color: '#c9502f',
           made: 'plain',
           bevel: 0.05,

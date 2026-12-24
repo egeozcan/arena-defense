@@ -250,6 +250,7 @@ export const VehicleModel = memo(function VehicleModel({
         )}
         <group ref={chassis} userData={{ dynamic: true }}>
           <Frame
+            kind={kind}
             vehicle={vehicle}
             sim={sim}
             farm={farm}

@@ -51,7 +51,7 @@ export const REHEARSAL: readonly ReactNode[] = [
   <Track paint={PAINT} kind="crane" x={0} />,
   <Ground />,
   ...[
-    <Frame farm paint={PAINT} tireScale={1} />,
+    <Frame kind="harvester" farm paint={PAINT} tireScale={1} />,
     <VehicleCab kind="harvester" paint={PAINT} />,
     <Tool kind="sprayer" />,
     <Tool kind="blower" />,

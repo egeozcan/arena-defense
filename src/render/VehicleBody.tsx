@@ -74,13 +74,88 @@ function HeadLamp({ at, r, color }: { at: Vec; r: number; color: string }) {
   );
 }
 
+/** Where a part sits on a mudguard: `a` runs from the front edge over the top to the back. */
+const over = (r: number, a: number, x = 0): Vec => [x, Math.sin(a) * r, Math.cos(a) * r];
+
+/** The edge of a mudguard, rolled round a wire so that it neither cuts nor flutters. */
+function Hem({ r, a, wide, paint }: { r: number; a: number; wide: number; paint: string }) {
+  return (
+    <group position={over(r, a)}>
+      <Rod from={[-wide / 2, 0, 0]} to={[wide / 2, 0, 0]} radius={0.05} color={paint} />
+      {[-1, 1].map((s) => (
+        <Rod
+          key={s}
+          from={[s * (wide / 2 - 0.05), 0, 0]}
+          to={[s * (wide / 2 + 0.012), 0, 0]}
+          radius={0.03}
+          color={chrome}
+        />
+      ))}
+    </group>
+  );
+}
+
+/** What each workshop has added to the same pressed mudguard. */
+function FenderTrim({ kind, side, r }: { kind: VehicleKind; side: number; r: number }) {
+  if (kind === 'harvester')
+    return (
+      <group position={[side * 0.13, 0, 0]}>
+        <Arch r={r + 0.062} thick={0.05} wide={0.06} from={0.98} to={2.3} color="#fff1d2" />
+      </group>
+    );
+  if (kind === 'blower' || kind === 'sprayer')
+    // Gills let the hot air out: three short ones, or a row right over the top.
+    return (kind === 'blower' ? [1.18, 1.36, 1.54, 1.72] : [1.3, 1.5, 1.7, 1.9, 2.1]).map((a) => (
+      <group key={a} position={over(r + 0.085, a, side * 0.02)} rotation={[Math.PI / 2 - a, 0, 0]}>
+        <Paint size={[0.3, 0.03, 0.07]} color={ink} />
+        <Paint
+          position={[0, 0.018, 0.022]}
+          rotation={[0.5, 0, 0]}
+          size={[0.26, 0.016, 0.06]}
+          color={kind === 'blower' ? chrome : steel}
+        />
+      </group>
+    ));
+  if (kind === 'mixer')
+    // A tread to climb up to the drum, with a grab rail.
+    return (
+      <>
+        {[1.42, 1.62, 1.82].map((a) => (
+          <group
+            key={a}
+            position={over(r + 0.082, a, side * 0.03)}
+            rotation={[Math.PI / 2 - a, 0, 0]}
+          >
+            <Paint size={[0.34, 0.03, 0.1]} color={steel} />
+            {[-0.11, 0, 0.11].map((x) => (
+              <Box key={x} position={[x, 0.02, 0]} size={[0.05, 0.014, 0.07]} color={chrome} />
+            ))}
+          </group>
+        ))}
+      </>
+    );
+  // The baler's guards are riveted together from two halves.
+  return (
+    <>
+      <Arch r={r + 0.05} thick={0.05} wide={0.09} from={0.9} to={2.5} color={ink} />
+      {[1.05, 1.3, 1.55, 1.8, 2.05, 2.3].map((a) => (
+        <group key={a} position={over(r + 0.105, a)} rotation={[Math.PI / 2 - a, 0, 0]}>
+          <Rod from={[0, 0, 0]} to={[0, 0.02, 0]} radius={0.022} color={chrome} />
+        </group>
+      ))}
+    </>
+  );
+}
+
 function Fender({
+  kind,
   side,
   paint,
   tireScale,
   vehicle,
   sim,
 }: {
+  kind: VehicleKind;
   side: number;
   paint: string;
   tireScale: number;
@@ -91,14 +166,15 @@ function Fender({
   return (
     <>
       <group position={[side * 0.9, front, 0.75]}>
-        <Arch r={front + 0.09} wide={0.5} from={0.5} to={2.82} crown={0.035} color={paint} />
-        {/* A rubber flare along the outer edge, a cream line on the crown. */}
+        <Arch r={front + 0.09} wide={0.5} from={0.66} to={2.7} crown={0.035} color={paint} />
+        {[0.64, 2.72].map((a) => (
+          <Hem key={a} r={front + 0.125} a={a} wide={0.5} paint={paint} />
+        ))}
+        {/* A rubber flare runs along the outer edge. */}
         <group position={[side * 0.235, 0, 0]}>
-          <Arch r={front + 0.045} thick={0.12} wide={0.075} from={0.42} to={2.9} color={ink} />
+          <Arch r={front + 0.045} thick={0.12} wide={0.075} from={0.56} to={2.8} color={ink} />
         </group>
-        <group position={[side * 0.13, 0, 0]}>
-          <Arch r={front + 0.152} thick={0.05} wide={0.06} from={0.86} to={2.3} color="#fff1d2" />
-        </group>
+        <FenderTrim kind={kind} side={side} r={front + 0.09} />
         {/* Struts carry it from the frame. */}
         {[1.15, 2.05].map((a) => (
           <Rod
@@ -133,7 +209,23 @@ function Fender({
         </group>
       </group>
       <group position={[side * 0.88, rear, -0.72]}>
-        <Arch r={rear + 0.1} wide={0.48} from={0.42} to={2.75} crown={0.03} color={paint} />
+        <Arch r={rear + 0.1} wide={0.48} from={0.5} to={2.62} crown={0.03} color={paint} />
+        <Hem r={rear + 0.135} a={2.64} wide={0.48} paint={paint} />
+        {/* A rubber flap keeps the mud off whoever follows. */}
+        <group position={over(rear + 0.135, 2.64)}>
+          <Paint
+            position={[0, -0.13, -0.03]}
+            rotation={[0.16, 0, 0]}
+            size={[0.44, 0.27, 0.03]}
+            color="#1d232b"
+          />
+          <Paint
+            position={[0, -0.215, -0.062]}
+            rotation={[0.16, 0, 0]}
+            size={[0.3, 0.05, 0.012]}
+            color={chrome}
+          />
+        </group>
         <group position={[side * 0.225, 0, 0]}>
           <Arch r={rear + 0.06} thick={0.11} wide={0.07} from={0.34} to={2.83} color={ink} />
         </group>
@@ -143,12 +235,14 @@ function Fender({
 }
 
 export function Frame({
+  kind,
   farm,
   paint,
   tireScale,
   vehicle,
   sim,
 }: {
+  kind: VehicleKind;
   farm: boolean;
   paint: string;
   tireScale: number;
@@ -181,7 +275,14 @@ export function Frame({
       {farm &&
         sides.map((side) => (
           <group key={side}>
-            <Fender vehicle={vehicle} sim={sim} side={side} paint={paint} tireScale={tireScale} />
+            <Fender
+              kind={kind}
+              vehicle={vehicle}
+              sim={sim}
+              side={side}
+              paint={paint}
+              tireScale={tireScale}
+            />
             <Box position={[side * 0.702, 0.687, 0]} size={[0.117, 0.236, 0.633]} color={ink} />
             <Paint
               position={[side * 0.781, 0.672, -0.06]}
@@ -213,8 +314,15 @@ function stackSeat(kind: VehicleKind): Vec {
 function Stack({ kind }: { kind: VehicleKind }) {
   return (
     <group position={stackSeat(kind)}>
-      <Rod from={[0, 0, 0]} to={[0, 0.846, 0]} radius={0.076} />
-      <Rod from={[0, 0.09, 0]} to={[0, 0.58, 0]} radius={0.107} color={steel} />
+      {/* Heat has turned the pipe straw and brown; a shield with slots keeps hands off it. */}
+      <Rod from={[0, 0, 0]} to={[0, 0.7, 0]} radius={0.076} color="#8c7a70" />
+      <Rod from={[0, 0.7, 0]} to={[0, 0.846, 0]} radius={0.0765} color="#5f6a80" />
+      <Rod from={[0, 0.09, 0]} to={[0, 0.58, 0]} radius={0.107} color="#a5afb4" />
+      {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+        <group key={i} rotation={[0, (i * Math.PI) / 4, 0]}>
+          <Box position={[0, 0.335, 0.106]} size={[0.026, 0.24, 0.008]} color="#141a21" />
+        </group>
+      ))}
       {[0.118, 0.535, 0.819].map((y) => (
         <Rod
           key={y}

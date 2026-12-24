@@ -1108,14 +1108,18 @@ function paintPlate(ctx: Draw) {
       ctx.stroke();
     }
   ctx.setLineDash([]);
-  for (let i = 0; i < 130; i++) {
+  // Rubbed spots where the paint of the treads has gone, and old oil in the corners.
+  for (let i = 0; i < 46; i++) {
     const a = rng.next() * TAU,
-      r = rng.next() * 440;
-    ctx.lineWidth = 1 + rng.next() * 1.6;
-    ctx.strokeStyle = `rgba(${rng.next() < 0.6 ? '255,255,255' : '30,30,46'},.3)`;
-    ctx.beginPath();
-    ctx.arc(512, 512, r, a, a + 0.05 + rng.next() * 0.3);
-    ctx.stroke();
+      r = Math.sqrt(rng.next()) * 430,
+      wide = 16 + rng.next() * 46;
+    const [x, y] = [512 + Math.cos(a) * r, 512 + Math.sin(a) * r];
+    const spot = ctx.createRadialGradient(x, y, 0, x, y, wide);
+    const tone = i % 3 ? '22,22,36' : '168,166,176';
+    spot.addColorStop(0, `rgba(${tone},.2)`);
+    spot.addColorStop(1, `rgba(${tone},0)`);
+    ctx.fillStyle = spot;
+    ctx.fillRect(x - wide, y - wide, wide * 2, wide * 2);
   }
   const shade = ctx.createRadialGradient(512, 512, 120, 512, 512, 512);
   shade.addColorStop(0, 'rgba(20,22,40,.1)');

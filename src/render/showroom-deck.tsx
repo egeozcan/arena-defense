@@ -1,0 +1,352 @@
+import { useEffect, useMemo, type RefObject } from 'react';
+import { useFrame } from '@react-three/fiber';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  type Camera,
+  DoubleSide,
+  HalfFloatType,
+  type Light,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  type Object3D,
+  OrthographicCamera,
+  PerspectiveCamera,
+  Scene,
+  ShaderMaterial,
+  SRGBColorSpace,
+  type Texture,
+  Vector2,
+  Vector3,
+  type WebGLRenderer,
+  WebGLRenderTarget,
+} from 'three';
+import { useQuality } from './motion';
+
+/** Half the side of the square of deck that is looked at from below. */
+const SPAN = 3.6;
+/** What the mirror in the deck shows: the vehicle and the lights that fall on it. */
+const MIRRORED = 3;
+
+/** What the vehicle does to the deck under it, shared by everything that draws it. */
+export interface Deck {
+  uUnder: { value: Texture | null };
+  uGrounded: { value: number };
+  uMirror: { value: Texture | null };
+  uMirrorPlace: { value: Matrix4 };
+  uMirrorOn: { value: number };
+}
+export const newDeck = (): Deck => ({
+  uUnder: { value: null },
+  uGrounded: { value: 0 },
+  uMirror: { value: null },
+  uMirrorPlace: { value: new Matrix4() },
+  uMirrorOn: { value: 0 },
+});
+
+/** Dark polished tread plate: it takes the shade of the vehicle and holds a dull picture of it. */
+export function deckMaterial(map: Texture, deck: Deck) {
+  const material = new MeshStandardMaterial({
+    map,
+    color: '#b9b2b4',
+    // The lamps behind the stand would glare on anything smoother; the mirror does the shining.
+    roughness: 0.95,
+    metalness: 0,
+  });
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, deck);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vDeck; varying vec3 vDeckW;')
+      .replace(
+        '#include <project_vertex>',
+        `vDeck = vec2(position.x, -position.y);
+        vDeckW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        #include <project_vertex>`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec2 vDeck; varying vec3 vDeckW;
+        uniform sampler2D uUnder; uniform float uGrounded;
+        uniform sampler2D uMirror; uniform mat4 uMirrorPlace; uniform float uMirrorOn;`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        float tread = diffuseColor.g;
+        float open = mix(1.0, texture2D(uUnder, vDeck / ${(SPAN * 2).toFixed(1)} + 0.5).r, uGrounded);
+        // Shade is never plain black: it leans to violet, and light creeps in from its edge.
+        diffuseColor.rgb *= mix(vec3(0.075, 0.07, 0.13), vec3(1.0), open);`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `if (uMirrorOn > 0.0) {
+          vec4 place = uMirrorPlace * vec4(vDeckW, 1.0);
+          vec2 at = place.xy / place.w;
+          // The treads break the picture up: it runs in short streaks towards the eye.
+          at += (tread - 0.1) * vec2(0.012, 0.03);
+          vec4 seen = vec4(0.0);
+          for (int i = 0; i < 5; i++)
+            seen += textureLod(uMirror, at + vec2(0.0, (float(i) - 2.0) * 0.011), 1.6 + float(i) * 0.4) * 0.2;
+          vec3 shown = seen.rgb * seen.rgb;
+          float graze = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.0);
+          float shine = (0.24 + 0.6 * graze) * smoothstep(0.0, 0.35, open + 0.12) * uMirrorOn * seen.a;
+          outgoingLight = outgoingLight * (1.0 - shine * 0.55) + shown * shine;
+        }
+        #include <opaque_fragment>`,
+      );
+  };
+  material.customProgramCacheKey = () => 'deck';
+  return material;
+}
+
+/** Writes how high above the deck each part hangs. */
+const height = () =>
+  new ShaderMaterial({
+    side: DoubleSide,
+    vertexShader: /* glsl */ `
+      uniform float uFoot;
+      varying float vHigh;
+      void main() {
+        vec4 p = vec4(position, 1.0);
+        #ifdef USE_INSTANCING
+          p = instanceMatrix * p;
+        #endif
+        p = modelMatrix * p;
+        vHigh = p.y - uFoot;
+        gl_Position = projectionMatrix * viewMatrix * p;
+      }`,
+    fragmentShader: /* glsl */ `
+      varying float vHigh;
+      void main() { gl_FragColor = vec4(max(vHigh, 0.0), 0.0, 0.0, 1.0); }`,
+    uniforms: { uFoot: { value: 0 } },
+  });
+
+/**
+ * How much of the sky each spot of the deck sees past the vehicle: rings of samples, each weighed
+ * by the light that the part hanging there keeps away.
+ */
+const RINGS = 13,
+  SPOKES = 11;
+const openness = () =>
+  new ShaderMaterial({
+    depthTest: false,
+    depthWrite: false,
+    uniforms: { uLow: { value: null as Texture | null } },
+    vertexShader:
+      'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uLow;
+      varying vec2 vUv;
+      void main() {
+        float kept = 0.0, inner = 0.0, outer = 0.05;
+        float turn = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) * 6.2832;
+        for (int ring = 0; ring < ${RINGS}; ring++) {
+          float d = (inner + outer) * 0.5;
+          float area = 3.14159 * (outer * outer - inner * inner) / ${SPOKES}.0;
+          for (int i = 0; i < ${SPOKES}; i++) {
+            float a = turn + float(ring) * 0.9 + float(i) * ${((Math.PI * 2) / SPOKES).toFixed(5)};
+            vec4 part = texture2D(uLow, vUv + vec2(cos(a), sin(a)) * d / ${(SPAN * 2).toFixed(1)});
+            float h = max(part.r, 0.06), r2 = h * h + d * d;
+            // Shade a little deeper than true: high parts still count for something.
+            kept += part.a * min(area * h * h / (3.14159 * r2 * r2), 0.12) * 1.25;
+          }
+          inner = outer;
+          outer *= 1.36;
+        }
+        gl_FragColor = vec4(vec3(pow(clamp(1.0 - kept, 0.0, 1.0), 1.35)), 1.0);
+      }`,
+  });
+
+/** Looks at the vehicle from under the deck, once for every change to it. */
+class Underside {
+  private readonly low = new WebGLRenderTarget(256, 256, {
+    type: HalfFloatType,
+    minFilter: LinearFilter,
+    magFilter: LinearFilter,
+  });
+  readonly open = new WebGLRenderTarget(256, 256, {
+    depthBuffer: false,
+    generateMipmaps: true,
+    minFilter: LinearMipmapLinearFilter,
+    magFilter: LinearFilter,
+  });
+  private readonly height = height();
+  private readonly weigh = openness();
+  private readonly camera = new OrthographicCamera(-SPAN, SPAN, SPAN, -SPAN, 0, 8);
+  private readonly scene = new Scene();
+  private readonly flat = new Scene();
+  private readonly quad: Mesh;
+
+  constructor() {
+    this.scene.overrideMaterial = this.height;
+    this.scene.matrixWorldAutoUpdate = false;
+    const cover = new BufferGeometry();
+    cover.setAttribute(
+      'position',
+      new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3),
+    );
+    cover.setAttribute('uv', new BufferAttribute(new Float32Array([0, 0, 2, 0, 0, 2]), 2));
+    this.weigh.uniforms.uLow.value = this.low.texture;
+    this.quad = new Mesh(cover, this.weigh);
+    this.quad.frustumCulled = false;
+    this.flat.add(this.quad);
+  }
+
+  take(gl: WebGLRenderer, vehicle: Object3D) {
+    const { camera, scene } = this;
+    // It looks up from below, its picture laid out like the deck: x to the right, z upwards.
+    const turn = vehicle.parent!.matrixWorld;
+    camera.matrixAutoUpdate = camera.matrixWorldAutoUpdate = false;
+    camera.matrixWorld.makeBasis(new Vector3(1, 0, 0), new Vector3(0, 0, 1), new Vector3(0, -1, 0));
+    camera.matrixWorld.setPosition(0, -0.5, 0);
+    camera.matrixWorld.premultiply(turn);
+    camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+    this.height.uniforms.uFoot.value = turn.elements[13];
+    // Borrowed, not moved: the vehicle keeps its place in the real scene.
+    scene.children = [vehicle];
+    const before = gl.getRenderTarget(),
+      shadows = gl.shadowMap.autoUpdate,
+      alpha = gl.getClearAlpha();
+    gl.shadowMap.autoUpdate = false;
+    gl.setClearAlpha(0);
+    gl.setRenderTarget(this.low);
+    gl.clear();
+    gl.render(scene, camera);
+    gl.setRenderTarget(this.open);
+    gl.render(this.flat, camera);
+    gl.setRenderTarget(before);
+    gl.setClearAlpha(alpha);
+    gl.shadowMap.autoUpdate = shadows;
+    scene.children = [];
+  }
+
+  dispose() {
+    for (const thing of [this.low, this.open, this.height, this.weigh, this.quad.geometry])
+      thing.dispose();
+  }
+}
+
+const eye = new Vector3(),
+  ahead = new Vector3(),
+  size = new Vector2();
+/** Films the vehicle as it hangs head down in the deck. */
+class Mirror {
+  readonly picture = new WebGLRenderTarget(1, 1, {
+    generateMipmaps: true,
+    minFilter: LinearMipmapLinearFilter,
+    magFilter: LinearFilter,
+  });
+  private readonly camera = new PerspectiveCamera();
+  private lit = false;
+
+  constructor() {
+    // As in `Picture`: finished colours, so that no shader has to be made twice.
+    (this.picture as { isXRRenderTarget?: boolean }).isXRRenderTarget = true;
+    this.picture.texture.colorSpace = SRGBColorSpace;
+    this.picture.texture.internalFormat = 'RGBA8';
+    this.camera.layers.set(MIRRORED);
+  }
+
+  film(gl: WebGLRenderer, scene: Scene, own: Camera, place: Matrix4) {
+    if (!this.lit) {
+      this.lit = true;
+      scene.traverse((o) => {
+        if ((o as Light).isLight) o.layers.enable(MIRRORED);
+      });
+    }
+    gl.getDrawingBufferSize(size);
+    const [w, h] = [Math.ceil(size.x / 2), Math.ceil(size.y / 2)];
+    if (this.picture.width !== w || this.picture.height !== h) this.picture.setSize(w, h);
+    const { camera } = this;
+    own.updateMatrixWorld();
+    eye.setFromMatrixPosition(own.matrixWorld);
+    own.getWorldDirection(ahead);
+    camera.position.set(eye.x, -eye.y, eye.z);
+    const { elements } = own.matrixWorld;
+    camera.up.set(elements[4], -elements[5], elements[6]);
+    camera.lookAt(eye.x + ahead.x, -eye.y - ahead.y, eye.z + ahead.z);
+    camera.updateMatrixWorld();
+    // Seen in a mirror left is right, also in a picture that is shifted to one side.
+    camera.projectionMatrix.copy(own.projectionMatrix);
+    camera.projectionMatrix.elements[8] *= -1;
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    place
+      .set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
+      .multiply(camera.projectionMatrix)
+      .multiply(camera.matrixWorldInverse);
+    const before = gl.getRenderTarget(),
+      shadows = gl.shadowMap.autoUpdate,
+      alpha = gl.getClearAlpha(),
+      { background } = scene;
+    scene.background = null;
+    gl.shadowMap.autoUpdate = false;
+    gl.setClearAlpha(0);
+    gl.setRenderTarget(this.picture);
+    gl.clear();
+    gl.render(scene, camera);
+    gl.setRenderTarget(before);
+    gl.setClearAlpha(alpha);
+    gl.shadowMap.autoUpdate = shadows;
+    scene.background = background;
+  }
+
+  dispose() {
+    this.picture.dispose();
+  }
+}
+
+/**
+ * Sets a vehicle down on the deck: the shade under it, and on high quality its reflection.
+ * `hull` is a new object whenever the vehicle has changed, `lift` its height in a fall.
+ */
+export function Grounding({
+  deck,
+  vehicle,
+  hull,
+}: {
+  deck: Deck;
+  vehicle: RefObject<Object3D | null>;
+  hull: () => unknown;
+}) {
+  const rich = useQuality() === 'high';
+  const under = useMemo(() => new Underside(), []),
+    mirror = useMemo(() => new Mirror(), []);
+  const seen = useMemo<{ hull: unknown }>(() => ({ hull: null }), [vehicle]);
+  useEffect(
+    () => () => {
+      deck.uUnder.value = deck.uMirror.value = null;
+      deck.uGrounded.value = deck.uMirrorOn.value = 0;
+      under.dispose();
+      mirror.dispose();
+    },
+    [deck, under, mirror],
+  );
+  useFrame(({ gl, scene, camera }) => {
+    const body = vehicle.current,
+      shape = hull();
+    if (!body || !shape) return;
+    if (seen.hull !== shape) {
+      seen.hull = shape;
+      const { y } = body.position;
+      // At rest, as it was measured.
+      body.position.y = 0;
+      body.updateWorldMatrix(true, true);
+      under.take(gl, body);
+      body.position.y = y;
+      body.updateWorldMatrix(true, true);
+      body.traverse((o) => o.layers.enable(MIRRORED));
+      deck.uUnder.value = under.open.texture;
+    }
+    deck.uGrounded.value = Math.exp(-body.position.y * 2.6);
+    deck.uMirrorOn.value = rich ? 1 : 0;
+    if (!rich) return;
+    mirror.film(gl, scene, camera, deck.uMirrorPlace.value);
+    deck.uMirror.value = mirror.picture.texture;
+  });
+  return null;
+}

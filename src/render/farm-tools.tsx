@@ -161,6 +161,16 @@ function Harvester({ c, tiers, appearance, tool, reel, cockpit }: VehicleToolPro
         <Shaft at={[0, 0.27, -0.02]} axis="x" r={0.06} length={3.2} color={c} />
         <Box position={[0, 0.1, 0.092]} size={[3.02, 0.05, 0.02]} color={ivory} />
         <Paint position={[0, -0.146, 0.26]} size={[3.25, 0.105, 0.68]} color={ink} />
+        {/* The floor the crop slides over: straw keeps it bright, pressed ribs keep it stiff. */}
+        <mesh position={[0, -0.09, 0.33]} receiveShadow>
+          <boxGeometry args={[2.86, 0.018, 0.54]} />
+          <Coat color="#aeb8be" finish="metal" />
+        </mesh>
+        {Array.from({ length: 12 }, (_, i) => (
+          <group key={i} position={[(i - 5.5) * 0.216, -0.081, 0.33]}>
+            <Shaft at={[0, 0, 0]} axis="z" r={0.018} length={0.48} color="#cdd5d9" facets={10} />
+          </group>
+        ))}
         <group ref={reel} userData={moving} position={[0, 0.341, 0.36]}>
           <Pickup />
         </group>
