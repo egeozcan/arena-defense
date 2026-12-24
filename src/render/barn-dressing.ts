@@ -21,7 +21,7 @@ const RED = '#a8452f',
   WOOD = '#8f6540',
   DARK = '#5c3d26',
   IRON = '#4a4f55',
-  ROOF = '#8d9a9b',
+  ROOF = '#a5a198',
   STONE = '#a59c8b';
 const FLAGS = ['#e6d3a3', '#bf5a41', '#6d99a0', '#d9a94e'];
 

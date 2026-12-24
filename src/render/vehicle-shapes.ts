@@ -3,6 +3,7 @@ import {
   BufferGeometry,
   CatmullRomCurve3,
   ExtrudeGeometry,
+  Float32BufferAttribute,
   Shape,
   SphereGeometry,
   TubeGeometry,
@@ -244,32 +245,53 @@ export function spun(outline: [number, number][], sides: number) {
 /** A fan blade along y: broad, twisted from root to tip, thin at both edges. */
 export function fanBlade(root: number, tip: number, chord: number) {
   return keep(`blade${root},${tip},${chord}`, () => {
-    const at: number[] = [],
-      normal: number[] = [],
-      uv: number[] = [];
-    const rungs = 6;
-    const ring = (k: number) => {
+    // Cambered like a scoop, with a fat leading edge and a thin one behind, and round at the tip.
+    const section = [
+      [-0.5, 0.0],
+      [-0.42, 0.055],
+      [-0.15, 0.1],
+      [0.2, 0.075],
+      [0.5, 0.0],
+      [0.2, 0.035],
+      [-0.15, 0.04],
+      [-0.42, -0.02],
+    ];
+    const rungs = 12,
+      at: number[] = [],
+      index: number[] = [],
+      n = section.length;
+    for (let k = 0; k <= rungs; k++) {
       const t = k / rungs,
+        end = Math.max(0, (t - 0.82) / 0.18),
         r = root + (tip - root) * t,
         twist = 0.95 - t * 0.5,
-        wide = chord * (0.55 + 0.45 * Math.sin(Math.PI * (0.2 + t * 0.6)));
+        wide =
+          chord *
+          (0.5 + 0.55 * Math.sin(Math.PI * (0.16 + t * 0.56))) *
+          Math.sqrt(1 - end * end * 0.72);
       const [c, s] = [Math.cos(twist), Math.sin(twist)];
-      const spot = (x: number, z: number) => new Vector3(x * c - z * s, r, x * s + z * c);
-      return [spot(-wide / 2, 0), spot(0, chord * 0.07), spot(wide / 2, 0), spot(0, -chord * 0.03)];
-    };
-    for (let k = 0; k < rungs; k++) {
-      const [a, b] = [ring(k), ring(k + 1)];
-      for (let i = 0; i < 4; i++) {
-        const j = (i + 1) % 4;
-        const n = b[i].clone().sub(a[i]).cross(a[j].clone().sub(a[i])).normalize();
-        for (const p of [a[i], b[i], b[j], a[i], b[j], a[j]]) {
-          at.push(p.x, p.y, p.z);
-          normal.push(n.x, n.y, n.z);
-          uv.push(0, 0);
-        }
+      for (const [u, v] of section) {
+        const [x, z] = [u * wide + chord * 0.16 * t * t, v * chord * 1.5];
+        at.push(x * c - z * s, r, x * s + z * c);
+      }
+      if (k === rungs) break;
+      for (let i = 0; i < n; i++) {
+        const [a, b] = [k * n + i, k * n + ((i + 1) % n)];
+        index.push(a, a + n, b + n, a, b + n, b);
       }
     }
-    return build(at, normal, uv);
+    for (let i = 1; i < n - 1; i++) index.push(rungs * n, rungs * n + i + 1, rungs * n + i);
+    const sheet = new BufferGeometry();
+    sheet.setAttribute('position', new Float32BufferAttribute(at, 3));
+    sheet.setIndex(index);
+    sheet.computeVertexNormals();
+    const blade = sheet.toNonIndexed();
+    sheet.dispose();
+    blade.setAttribute(
+      'uv',
+      new Float32BufferAttribute(new Float32Array(blade.attributes.position.count * 2), 2),
+    );
+    return blade;
   });
 }
 

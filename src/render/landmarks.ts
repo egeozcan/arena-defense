@@ -160,7 +160,7 @@ export function crookedMill(k: PropKit, s: number) {
             });
             if (!torn)
               k.box(0.78 * s, y, 0.02 * s, 1.24 * s, 0.7 * s, 0.05 * s, {
-                color: r % 2 ? '#fff4dc' : i % 2 ? '#e0523c' : '#2f8f9a',
+                color: r % 2 ? '#fff4dc' : i % 2 ? '#e0523c' : '#3fb0b4',
                 made: 'plain',
                 bevel: 0.02 * s,
               });

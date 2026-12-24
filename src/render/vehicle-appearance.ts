@@ -10,22 +10,15 @@ export const UPGRADE_COLORS = {
   unique: '#56cadd',
 };
 
-/** How much each path deepens red, green and blue with every tier. */
-const DEEPER: Record<PathName, [number, number, number]> = {
-  attack: [2, 4, 3],
-  speed: [3, 2, 4],
-  traction: [4, 3, 2],
-  unique: [4, 2, 3],
-};
+/** By how much each path deepens the paint with every tier: in 255ths of its brightest colour. */
+const DEEPER: Record<PathName, number> = { attack: 3, speed: 2.9, traction: 2.8, unique: 3.1 };
 // The livery stays the vehicle's own: every purchase only makes it a little deeper, in whatever
-// order they come. Dedicated colored hardware tells the paths apart.
+// order they come, and never changes its hue. Dedicated colored hardware tells the paths apart.
 export function vehicleAppearance(kind: VehicleKind, upgrades = STOCK_UPGRADES) {
-  const paint = [1, 3, 5].map((i) => parseInt(VEHICLES[kind].color.slice(i, i + 2), 16));
-  for (const path of PATHS)
-    DEEPER[path].forEach((step, i) => {
-      // Away from the end of the scale, so that no step is lost.
-      paint[i] += (paint[i] < 48 ? 1 : -1) * step * upgrades[path];
-    });
+  const deeper = PATHS.reduce((sum, path) => sum + DEEPER[path] * upgrades[path], 0);
+  const paint = [1, 3, 5].map((i) =>
+    Math.round(parseInt(VEHICLES[kind].color.slice(i, i + 2), 16) * (1 - deeper / 255)),
+  );
   return {
     paint: `#${paint.map((c) => c.toString(16).padStart(2, '0')).join('')}`,
     toolWidth: 1 + upgrades.attack * 0.055,

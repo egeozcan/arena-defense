@@ -384,7 +384,7 @@ export function TurbineWheel({
           castShadow
           receiveShadow
         >
-          <Coat color="#aeb9bf" side={DoubleSide} finish="metal" />
+          <Coat color="#7f929e" side={DoubleSide} finish="metal" />
         </mesh>
       ))}
       <Spun
@@ -769,7 +769,7 @@ export function Turbo({ at, r, accent }: { at: Vec; r: number; accent: string })
             geometry={fanBlade(r * 0.1, r * 0.56, r * 0.3)}
             rotation={[0, 0, (i * Math.PI) / 4]}
           >
-            <Coat color="#b4bdc1" side={DoubleSide} finish="metal" />
+            <Coat color="#7f929e" side={DoubleSide} finish="metal" />
           </mesh>
         ))}
         <Spun

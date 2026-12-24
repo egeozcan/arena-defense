@@ -702,7 +702,12 @@ function Moldboard() {
   useEffect(() => () => shape.dispose(), [shape]);
   return (
     <mesh geometry={shape} castShadow receiveShadow>
-      <meshStandardMaterial map={finish('blade')} metalness={0.43} roughness={0.4} />
+      <meshStandardMaterial
+        map={finish('blade')}
+        color="#8ea4b4"
+        metalness={0.5}
+        roughness={0.36}
+      />
     </mesh>
   );
 }

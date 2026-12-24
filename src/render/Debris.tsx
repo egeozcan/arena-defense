@@ -32,6 +32,9 @@ interface Kind {
   size: [number, number];
   /** How far a piece may lean over. */
   tumble: number;
+  /** Pieces in one heap, and how far these spread along the way of the wheels and across it. */
+  heap: number;
+  spread: [number, number];
 }
 
 /** A stalk that has been driven over: bent once in the middle, open at both ends. */
@@ -47,8 +50,8 @@ function stalk() {
   return g;
 }
 /** A lump of soil or a stone, flat below, with no two corners alike. */
-function lump() {
-  const ball = new IcosahedronGeometry(1, 1);
+function lump(fine: number) {
+  const ball = new IcosahedronGeometry(1, fine);
   ball.deleteAttribute('uv');
   ball.deleteAttribute('normal');
   const g = mergeVertices(ball);
@@ -69,26 +72,50 @@ const LYING: Record<ArenaKind, Kind[]> = {
   barn: [
     {
       shape: stalk,
-      count: 760,
-      hues: ['#ecca76', '#dcb15a', '#f7dd9a', '#a97c3a'],
-      size: [0.16, 0.46],
-      tumble: 0.16,
+      count: 1500,
+      hues: ['#ecca76', '#dcb15a', '#f7dd9a', '#c0913f'],
+      size: [0.14, 0.42],
+      tumble: 0.2,
+      heap: 34,
+      spread: [0.62, 0.3],
     },
     {
-      shape: lump,
-      count: 380,
-      hues: ['#9a7048', '#7f5836', '#b48a5c', '#a89a86'],
-      size: [0.022, 0.12],
+      shape: () => lump(1),
+      count: 210,
+      hues: ['#9a7048', '#86603c', '#b48a5c', '#a89a86'],
+      size: [0.035, 0.115],
       tumble: 0.5,
+      heap: 6,
+      spread: [0.42, 0.16],
+    },
+    {
+      shape: () => lump(0),
+      count: 900,
+      hues: ['#a57a4e', '#8d6540', '#bb9164'],
+      size: [0.012, 0.04],
+      tumble: 0.8,
+      heap: 26,
+      spread: [0.75, 0.24],
     },
   ],
   yard: [
     {
-      shape: lump,
-      count: 620,
-      hues: ['#a7a197', '#83807c', '#c4b99f', '#6f6d6c', '#b89a72'],
-      size: [0.018, 0.095],
+      shape: () => lump(1),
+      count: 170,
+      hues: ['#a7a197', '#83807c', '#c4b99f', '#6f6d6c'],
+      size: [0.03, 0.09],
       tumble: 0.6,
+      heap: 5,
+      spread: [0.5, 0.2],
+    },
+    {
+      shape: () => lump(0),
+      count: 1100,
+      hues: ['#a7a197', '#83807c', '#c4b99f', '#6f6d6c', '#b89a72'],
+      size: [0.012, 0.036],
+      tumble: 0.8,
+      heap: 30,
+      spread: [0.85, 0.22],
     },
     {
       shape: stalk,
@@ -96,6 +123,8 @@ const LYING: Record<ArenaKind, Kind[]> = {
       hues: ['#8c7a5c', '#c2a878', '#5d5a56'],
       size: [0.12, 0.34],
       tumble: 0.2,
+      heap: 5,
+      spread: [0.4, 0.3],
     },
   ],
 };
@@ -135,13 +164,29 @@ function strew(kind: Kind, seed: number, eye: Vector2, floor: Vector2) {
     geometry = kind.shape(),
     mesh = new InstancedMesh(geometry, material(eye, floor), kind.count);
   const [matrix, turn, color] = [new Matrix4(), new Quaternion(), new Color()];
-  let [x, z] = [0, 0];
+  const bell = () => rng.next() + rng.next() + rng.next() - 1.5;
+  // Wheels and brooms have swept it together: heaps that thin out at both ends, floor between them,
+  // and hardly a piece that lies alone.
+  let [x, z, way, left, big] = [0, 0, 0, 0, 1];
   for (let i = 0; i < kind.count; i++) {
-    // Most of it lies in handfuls, as the wheels have left it.
-    if (i % 7 === 0 || rng.next() < 0.3) [x, z] = [rng.next() * SQUARE, rng.next() * SQUARE];
-    spots.set([x + (rng.next() - 0.5) * 1.1, z + (rng.next() - 0.5) * 1.1], i * 2);
+    if (left-- <= 0) {
+      [x, z] = [rng.next() * SQUARE, rng.next() * SQUARE];
+      way = 0.35 + bell() * 0.5;
+      big = 0.55 + rng.next() * 0.9;
+      left = rng.next() < 0.25 ? 1 : kind.heap * big * big;
+    }
+    const [along, across] = [bell() * 2 * big * kind.spread[0], bell() * 2 * big * kind.spread[1]];
+    spots.set(
+      [
+        x + Math.cos(way) * along - Math.sin(way) * across,
+        z + Math.sin(way) * along + Math.cos(way) * across,
+      ],
+      i * 2,
+    );
+    // The largest lie in the middle.
     const [least, most] = kind.size,
-      size = least + (most - least) * rng.next() ** 2.4;
+      middle = Math.max(0, 1 - Math.hypot(along / kind.spread[0], across / kind.spread[1]) / 1.6),
+      size = least + (most - least) * rng.next() ** 1.6 * (0.35 + 0.65 * middle);
     turn.setFromEuler(
       new Euler(
         (rng.next() - 0.5) * kind.tumble,
