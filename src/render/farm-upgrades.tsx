@@ -99,9 +99,11 @@ const TALL_KNIFE = (() => {
           return [z + Math.cos(a) * out, y - Math.sin(a) * out];
         };
         return [
-          tooth(low, 0.03),
-          tooth(low + 0.3 / TEETH, 0.24),
-          tooth(high - 0.3 / TEETH, 0.24),
+          // Hooked upwards, like the teeth of a saw that cuts on the pull.
+          tooth(low, 0.025),
+          tooth(low + 0.36 / TEETH, 0.15),
+          tooth(high - 0.12 / TEETH, 0.3),
+          tooth(high - 0.02 / TEETH, 0.29),
           tooth(high, 0.03),
         ];
       }).flat(),
@@ -465,7 +467,7 @@ export function harvesterTools(u: VehicleUpgrades, paint: string, turning: boole
                   color={gun}
                   outline={TALL_KNIFE.rail(-0.012, 0.045)}
                 />
-                <Plate width={0.05} bevel={0.016} color="#e8eef0" outline={TALL_KNIFE.saw} />
+                <Plate width={0.036} bevel={0.014} color="#e8eef0" outline={TALL_KNIFE.saw} />
                 {TALL_KNIFE.windows.map((outline, i) => (
                   <Plate key={i} width={0.156} bevel={0.004} color={gun} outline={outline} />
                 ))}

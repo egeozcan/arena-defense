@@ -1,5 +1,5 @@
 import type { Arena } from '../sim/data';
-import { gateSpan } from './floor-paint';
+import { gateSpan, GRATES } from './floor-paint';
 import type { PropKit } from './prop-kit';
 
 // What nobody has swept up: straw and earth against the foot of things, stones, tufts of straw and
@@ -102,6 +102,20 @@ function windrows(k: PropKit, arena: Arena) {
     );
 }
 
+/** Cast iron in a frame, a finger above the ground: bars, with the dark between them painted. */
+function grating(k: PropKit, x: number, z: number, w: number, d: number) {
+  const iron = { color: '#7f8a90', made: 'metal' as const, vary: 0.1 },
+    rim = 0.09;
+  for (const s of [-1, 1]) {
+    k.box(x, 0.02, z + s * (d / 2 + rim / 2), w + rim * 2, 0.07, rim, { ...iron, bevel: 0.015 });
+    k.box(x + s * (w / 2 + rim / 2), 0.02, z, rim, 0.07, d, { ...iron, bevel: 0.015 });
+  }
+  const bars = Math.round(w / 0.17);
+  for (let i = 0; i < bars; i++)
+    k.box(x - w / 2 + ((i + 0.5) * w) / bars, 0.018, z, 0.07, 0.05, d, { ...iron, bevel: 0.012 });
+  k.box(x, 0.012, z, w, 0.04, 0.06, iron);
+}
+
 export function litter(k: PropKit, arena: Arena, rich: boolean) {
   const { width: w, depth: d, kind } = arena,
     barn = kind === 'barn';
@@ -134,6 +148,7 @@ export function litter(k: PropKit, arena: Arena, rich: boolean) {
       color: barn ? STRAW : GRIT,
       made: barn ? 'straw' : 'stone',
     });
+  for (const at of GRATES[kind]) grating(k, ...at);
   if (!rich) return;
   windrows(k, arena);
   stones(k, arena, barn ? 84 : 150);

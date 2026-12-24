@@ -402,17 +402,20 @@ function trackLevers(kind: VehicleKind, paint: string): Controls {
       [0, 0, 0],
       paint,
     );
+    // The rod goes on through it and ends in a ball, so that it shows what is being held.
+    kit.bar([0, 0.24, 0], [0, 0.3, 0], 0.0105, SILVER, CHROME);
     kit.turned(
       [
-        [0.0125, 0.244],
-        [0.0125, 0.2535],
-        [0.009, 0.257],
-        [0, 0.2575],
+        [0.0135, 0.286],
+        [0.0165, 0.289],
+        [0.0165, 0.296],
+        [0.0135, 0.3],
       ],
       [0, 0, 0],
-      s < 0 ? RED : '#57dba0',
-      { finish: LAMP },
+      SILVER,
+      { finish: CHROME },
     );
+    kit.ball(0.0315, [0, 0.326, 0], s < 0 ? RED : '#27a572');
     // The grip stands up, so the hand lies on its side around it.
     hold(kit, [0, 0.168, -0.002], s * 1.2, {
       elbow: [s * 0.13, -0.13, -0.17],

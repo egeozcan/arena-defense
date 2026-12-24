@@ -741,21 +741,6 @@ export class CockpitKit {
     this.add(lump, this.place(position, [0, rng.next() * 6, rng.next() - 0.5]), hue, MATT);
   }
 
-  /** Caked soil over rows of points: every face of it catches the light by itself. */
-  crust(rows: Vec[][], hue: string) {
-    const at: number[] = [];
-    for (let i = 0; i < rows.length - 1; i++)
-      for (let j = 0; j < rows[i].length - 1; j++) {
-        const [a, b, c, d] = [rows[i][j], rows[i][j + 1], rows[i + 1][j], rows[i + 1][j + 1]];
-        at.push(...a, ...c, ...b, ...b, ...c, ...d);
-      }
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
-    g.setAttribute('uv', new BufferAttribute(new Float32Array((at.length / 3) * 2), 2));
-    g.computeVertexNormals();
-    this.add(g, new Matrix4(), hue, MATT);
-  }
-
   /** A ring facing z, or part of one. */
   ring(
     r: number,

@@ -150,7 +150,7 @@ const head = /* glsl */ `
   float groundRise(vec2 p) {
     vec4 h = reliefAt(p);
     float chip = texture2D(uRelief, p / 0.92 + 0.17).b;
-    float rise = h.r * 0.026 * groundKind.x + h.g * 0.01 * groundKind.y + chip * 0.005 * groundCover.y;
+    float rise = h.r * 0.026 * groundKind.x + h.g * 0.01 * groundKind.y + chip * 0.0032 * groundCover.y;
     rise = mix(rise, h.b * 0.055, groundKind.z);
     rise = mix(rise, h.a * 0.05, groundKind.w);
     float stalk = texture2D(uStraw, p * 0.44).g * 0.7 + texture2D(uStraw, p.yx * 0.19 + 0.4).g * 0.3;
@@ -163,13 +163,16 @@ const DEEP = 0.26;
 const parallax = /* glsl */ `
     if (!isOrthographic) {
       vec3 eye = cameraPosition - vPlaceW;
-      float deep = ${DEEP.toFixed(2)} * (1.0 - smoothstep(15.0, 30.0, length(eye)));
+      // At a flat angle the march would step right over a narrow rut and break it into dashes, so
+      // the depth runs out before that, and the light alone goes on drawing it.
+      float flatly = length(eye.xz) / max(eye.y, 0.1);
+      float deep = ${DEEP.toFixed(2)} * (1.0 - smoothstep(2.6, 5.6, flatly));
       if (deep > 0.002 && eye.y > 0.1) {
         vec2 run = -eye.xz / max(eye.y, length(eye.xz) * 0.16) * deep;
         vec2 uvRun = vec2(run.x, -run.y) / uSize;
-        float level = 0.8, high = 0.0, before = 0.0, step1 = 0.05;
-        for (int i = 0; i < 13; i++) {
-          high = textureGrad(uLay, vMapUv + uvRun * (0.5 - level), groundDx, groundDy).r;
+        float level = 0.8, high = 0.0, before = 0.0, step1 = 0.028;
+        for (int i = 0; i < 24; i++) {
+          high = textureGrad(uLay, vMapUv + uvRun * (0.5 - level), groundDx * 1.6, groundDy * 1.6).r;
           if (high >= level) break;
           before = level - high;
           level -= step1;
@@ -199,9 +202,9 @@ const matters = /* glsl */ `
     c = mix(c, base * mix(vec3(0.6, 0.7, 0.62), vec3(1.3, 1.26, 0.98), smoothstep(0.08, 0.6, h.a)), lawn * (isOrthographic ? 0.55 : 1.0));
     // Tarmac is a bed of small stones, worn flat and dark in between.
     vec4 chips = texture2D(uRelief, p / 0.92 + 0.17);
-    c = mix(c, base * mix(vec3(0.88, 0.89, 0.93), vec3(1.22, 1.22, 1.24), smoothstep(0.1, 0.86, chips.b)), tar);
+    c = mix(c, base * mix(vec3(0.94, 0.94, 0.96), vec3(1.14, 1.14, 1.15), smoothstep(0.1, 0.86, chips.b)), tar);
     // A low sun would turn it brown.
-    if (!isOrthographic) c *= mix(vec3(1.0), vec3(0.78, 0.92, 1.2), tar);
+    if (!isOrthographic) c *= mix(vec3(1.0), vec3(0.9, 0.95, 1.04), tar);
     groundKind = vec4(earth, poured, stony, lawn);
     groundCover = vec2(straw, tar);
     if (straw > 0.02) {
@@ -219,6 +222,9 @@ const matters = /* glsl */ `
       c *= GROUND_LIFT;
     } else {
       // From the seat it is a landscape: dry crowns, dark hollows and patches that are still damp.
+      float faraway = smoothstep(4.0, 15.0, length(cameraPosition - vPlaceW));
+      vec3 wide = textureGrad(map, groundUv, groundDx * 5.0, groundDy * 5.0 + vec2(0.004)).rgb;
+      c = mix(c, wide * (c / max(base, vec3(0.03))), faraway * 0.62 * (1.0 - boards));
       float broad = textureLod(uRelief, vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) / 47.0 + 0.13, 4.6).g;
       float mid = textureLod(uRelief, p.yx / 17.0 + 0.57, 4.2).g;
       float crumb = (h.r - 0.45) * 0.09;
@@ -253,7 +259,9 @@ const lay = /* glsl */ `
       float around = texture2D(uLay, groundUv, 3.5).r;
       float cavity = clamp((here.r - around) * 3.6, -1.0, 1.0);
       // From above it is a drawing of a floor, and heavy lines would only be in the way.
-      float heavy = isOrthographic ? 0.42 : 1.0;
+      // And far away it is broad shapes again: whatever is thin there only flickers.
+      float yonder = isOrthographic ? 0.0 : smoothstep(5.0, 17.0, length(cameraPosition - vPlaceW));
+      float heavy = isOrthographic ? 0.42 : 1.0 - 0.72 * yonder;
       c = mix(c, cavity < 0.0 ? mix(c, c * vec3(0.5, 0.47, 0.48), -cavity) : mix(c, c * vec3(1.26, 1.24, 1.18), cavity), heavy);
       #ifdef RICH_GROUND
         // Rims throw a shade of their own, away from the sun.

@@ -124,7 +124,7 @@ const powders = new Map<string, string>();
 function powder(hue: string) {
   let pale = powders.get(hue);
   if (!pale)
-    powders.set(hue, (pale = `#${new Color(hue).lerp(new Color('#fff3dd'), 0.24).getHexString()}`));
+    powders.set(hue, (pale = `#${new Color(hue).lerp(new Color('#fff3dd'), 0.12).getHexString()}`));
   return pale;
 }
 /** A lumpy little cloud rather than a ball. */
@@ -658,9 +658,9 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
           ring,
           ring,
           e.color,
-          (calm ? 0.5 : lead ? 0.9 : 0.55) * Math.min(1, (1 - t) * 2) * Math.sqrt(share),
+          (calm ? 0.5 : lead ? 1 : 0.65) * Math.min(1, (1 - t) * 2) * Math.sqrt(share),
           t,
-          0.35,
+          0.08,
         );
         if (e.y < 2.4 && !calm && lead)
           sprite(
@@ -712,7 +712,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             e.y + Math.sin(i * 2.1 + e.id) * r * 0.45 + t * 0.6,
             e.z + Math.sin(angle) * r,
             size * (0.17 + scatter(e.id + i) * 0.24) * (0.55 + open * 0.65),
-            i % 3 === 1 ? '#fff1dc' : powder(e.color),
+            i % 4 === 1 ? '#ffe9cf' : powder(e.color),
             t ** 1.6,
           );
         }

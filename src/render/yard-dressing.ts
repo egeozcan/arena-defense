@@ -470,9 +470,9 @@ function kerbs(k: PropKit, w: number, road: number, oily: (x: number, z: number)
       // A stone has gone here and there, and another has sunk.
       const luck = k.random();
       if (oily(x + 0.64, road + side * 3.06)) continue;
-      k.box(x + 0.64, luck < 0.16 ? 0.012 : 0.03, road + side * 3.06, 1.262, 0.1, 0.3, {
+      k.box(x + 0.64, luck < 0.16 ? 0.03 : 0.055, road + side * 3.08, 1.25, 0.15, 0.36, {
         color: luck > 0.7 ? '#c3b7a2' : '#b3a792',
-        bevel: 0.026,
+        bevel: 0.035,
         vary: 0.16,
         made: 'stone',
       });

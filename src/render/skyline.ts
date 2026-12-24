@@ -122,6 +122,8 @@ const TOWERS = [stepped, warehouse, wedge, round, twins, warehouse, stepped];
 /** A great wheel: the landmark of the fairground south of the town. */
 export function greatWheel(k: PropKit, r: number) {
   const steel = { color: '#fff3dc', ...flat },
+    // Whatever stands against bright clouds has to be darker than they are.
+    spoke = { color: '#2c6fa3', ...flat },
     red = { color: '#e5432f', ...flat },
     hub = r + 4.6;
   for (const s of [-1, 1]) {
@@ -137,9 +139,9 @@ export function greatWheel(k: PropKit, r: number) {
         const a = (n / turns) * Math.PI * 2;
         return [Math.cos(a) * out, hub + Math.sin(a) * out, s * 1.35];
       };
-      k.beam(at(i, r), at(i + 1.04, r), 0.95, i % 4 < 2 ? red : steel);
+      k.beam(at(i, r), at(i + 1.04, r), 1.15, i % 4 < 2 ? red : { color: '#ffc53d', ...flat });
       if (i % 2) continue;
-      k.beam(at(i, r * 0.6), at(i + 2.05, r * 0.6), 0.55, steel);
+      k.beam(at(i, r * 0.6), at(i + 2.05, r * 0.6), 0.62, spoke);
     }
   }
   k.tube(0, hub, 0, 2.3, 2.3, 4, { color: '#ffc53d', rx: Math.PI / 2, sides: 18, ...flat });
@@ -148,8 +150,8 @@ export function greatWheel(k: PropKit, r: number) {
   for (let i = 0; i < cabins; i++) {
     const a = ((i + 0.25) / cabins) * Math.PI * 2,
       at: [number, number] = [Math.cos(a) * r, hub + Math.sin(a) * r];
-    for (const s of [-1.35, 1.35]) k.beam([0, hub, s], [at[0], at[1], s], 0.34, steel);
-    k.box(at[0], at[1], 0, 0.4, 0.4, 3.2, steel);
+    for (const s of [-1.35, 1.35]) k.beam([0, hub, s], [at[0], at[1], s], 0.42, spoke);
+    k.box(at[0], at[1], 0, 0.4, 0.4, 3.2, spoke);
     // A tub with a waist, glass all round, and a striped hat.
     const color = ['#e5432f', '#ffc53d', '#2fb4c6', '#6cbf4b'][i % 4];
     k.tube(at[0], at[1] - 3.1, 0, 1.75, 1.35, 1.5, { color, sides: 14, ...flat });
@@ -183,7 +185,7 @@ export function daylight(
     hue.lerpColors(shade, lit, Math.min(1, sun * 1.5 + up * 0.35));
     // Air lies thickest over the ground.
     const far = Math.hypot(p.getX(i) - middle[0], p.getZ(i) - middle[1]);
-    const veil = 0.03 + 0.26 * Math.min(1, Math.max(0, (far - from) / (to - from)));
+    const veil = 0.02 + 0.2 * Math.min(1, Math.max(0, (far - from) / (to - from)));
     hue.lerp(air, Math.min(0.88, veil + 0.2 * Math.exp(-Math.max(0, p.getY(i)) / 9)));
     color.setXYZ(i, hue.r, hue.g, hue.b);
   }

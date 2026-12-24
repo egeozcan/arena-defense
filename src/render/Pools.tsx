@@ -171,15 +171,14 @@ const OIL = /* glsl */ `
       // it runs out thin toward the shore, and as a few pale veils that drift over the middle.
       float hue = shore * 1.1 + film * 0.45;
       vec3 band = 0.5 + 0.5 * cos(6.2832 * (hue + vec3(0.0, 0.33, 0.67)));
-      float thin = smoothstep(0.05, 0.14, shore) * smoothstep(0.46, 0.16, shore)
-        * (0.25 + 0.75 * smoothstep(0.34, 0.6, puff(p * 0.75 + 17.0)));
-      float veil = smoothstep(0.55, 0.8, puff(q * 0.9 + 21.0)) * smoothstep(0.3, 0.9, shore);
-      c = vec3(0.02, 0.016, 0.034) + band * (thin * 0.5 + veil * 0.12);
-      // What it throws back is as dark as itself, or it would pass for water.
-      sky = sky * vec3(0.52, 0.44, 0.6) + band * 0.07;
+      float thin = smoothstep(0.03, 0.1, shore) * smoothstep(0.3, 0.12, shore)
+        * (0.2 + 0.8 * smoothstep(0.36, 0.6, puff(p * 0.75 + 17.0)));
+      c = vec3(0.014, 0.012, 0.018) + band * thin * 0.34;
+      // What it throws back is darker than the world and drained of blue, or it would pass for water.
+      sky = mix(vec3(dot(sky, vec3(0.3, 0.55, 0.15))), sky, 0.45) * vec3(0.74, 0.68, 0.7);
     }
     c = mix(c, sky, isOrthographic ? clamp(0.13 + 0.95 * fresnel + bend * 0.16, 0.0, 0.82)
-      : clamp(0.12 + 0.95 * fresnel + bend * 0.1, 0.0, 0.62) * smoothstep(0.0, 0.12, shore));
+      : clamp(0.1 + 0.9 * fresnel + bend * 0.12, 0.0, 0.66) * smoothstep(0.0, 0.12, shore));
     // The swollen edge gleams on the side of the sun.
     if (!isOrthographic)
       c += vec3(1.0, 0.92, 0.76) * smoothstep(0.17, 0.09, shore) * smoothstep(0.02, 0.07, shore)
@@ -224,7 +223,7 @@ function liquid(kind: 'oil' | 'rain') {
     vertexShader,
     fragmentShader: fragmentShader.replace('BODY', oil ? OIL : RAIN),
     defines: oil
-      ? { RIM: '0.24', STEEP: '1.15', RIPPLE: '0.07', SOFT: '1.6' }
+      ? { RIM: '0.24', STEEP: '1.15', RIPPLE: '0.05', SOFT: '0.7' }
       : { RIM: '0.1', STEEP: '0.4', RIPPLE: '0.055', SOFT: '1.0' },
     transparent: true,
     depthWrite: false,

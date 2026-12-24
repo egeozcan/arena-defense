@@ -441,7 +441,7 @@ export function wires(k: PropKit, points: V3[], h = 7, wood = '#7a5a40') {
         z + dz * t + (dx / long) * s,
       ];
       for (let j = 0; j < 7; j++)
-        k.beam(at(j / 7), at((j + 1) / 7), 0.035, { color: INK, made: 'plain' });
+        k.beam(at(j / 7), at((j + 1) / 7), 0.028, { color: '#7d8ba6', made: 'plain' });
     }
   });
 }

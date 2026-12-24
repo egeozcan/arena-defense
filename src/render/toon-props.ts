@@ -59,6 +59,9 @@ const fragmentShader = /* glsl */ `
     float worn = vDim * 0.97;
     float thick = smoothstep(worn - 0.04, worn + 0.05 + vDim * 0.12, v.z) * (1.0 - vDim * vDim * 0.35);
     color = mix(color, pow(vColor, vec3(1.25)) * uShade, uSoft * 0.85 * (1.0 - smoothstep(0.3, 0.6, sun)));
+    // Drawn like a cloud in a comic: a deep edge runs round every lobe.
+    float edge = smoothstep(worn + 0.5, worn + 0.2, v.z);
+    color = mix(color, pow(vColor, vec3(1.7)) * uShade * 0.8, uSoft * 0.62 * edge);
     gl_FragColor = vec4(color, mix(1.0, thick, uSoft));
   }`;
 

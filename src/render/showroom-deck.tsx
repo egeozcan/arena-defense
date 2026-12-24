@@ -4,6 +4,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   type Camera,
+  Color,
   DoubleSide,
   HalfFloatType,
   type Light,
@@ -62,7 +63,8 @@ const keyed = ShaderChunk.lights_fragment_begin.replace(
 export function deckMaterial(map: Texture, deck: Deck) {
   const material = new MeshStandardMaterial({
     map,
-    color: '#c6c1ce',
+    // Paler than its paint: dark tyres and their shade have to stand out against it.
+    color: new Color(1.75, 1.68, 1.72),
     // The lamps behind the stand would glare on anything smoother; the mirror does the shining.
     roughness: 0.95,
     metalness: 0,
@@ -105,13 +107,15 @@ export function deckMaterial(map: Texture, deck: Deck) {
           float away = smoothstep(0.45, 1.0, open);
           vec4 seen = vec4(0.0);
           for (int i = 0; i < 9; i++) {
-            float a = float(i) * 2.39996, d = sqrt(float(i) / 9.0) * (0.0025 + 0.006 * away);
-            seen += textureLod(uMirror, at + vec2(cos(a), sin(a) * 1.8) * d, 0.8 + 1.3 * away) / 9.0;
+            float a = float(i) * 2.39996, d = sqrt(float(i) / 9.0) * (0.007 + 0.013 * away);
+            seen += textureLod(uMirror, at + vec2(cos(a), sin(a) * 1.8) * d, 2.4 + 1.2 * away) / 9.0;
           }
           vec3 shown = seen.rgb * seen.rgb;
           float graze = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.0);
-          float shine = (0.3 + 0.62 * graze) * (1.0 - 0.45 * away) * uMirrorOn * seen.a;
-          outgoingLight = outgoingLight * (1.0 - shine * 0.55) + shown * shine;
+          // It covers what is under it, dark parts as well as bright ones: a mirror that only adds
+          // light would show loose scraps of whatever happens to gleam.
+          float shine = (0.1 + 0.5 * graze) * (1.0 - 0.62 * away) * uMirrorOn * seen.a;
+          outgoingLight = mix(outgoingLight, min(shown, vec3(0.55)) + outgoingLight * 0.12, shine);
         }
         #include <opaque_fragment>`,
       );

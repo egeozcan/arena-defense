@@ -117,6 +117,9 @@ function peaks({ from, to, stride, seed }: Range) {
   return all;
 }
 
+/** Sharp crests with round hollows between them: spurs that water has left standing. */
+const crest = (x: number, z: number) => 1 - Math.abs(soft(x, z) * 2 - 1);
+
 /** How high a range stands at a place, from 0 to about 1. */
 function height({ stride, from, to }: Range, near: Peak[], x: number, z: number) {
   // The edges between two faces wander a little, or it would be cut glass.
@@ -133,6 +136,13 @@ function height({ stride, from, to }: Range, near: Peak[], x: number, z: number)
     // Steep at the summit, and easing off toward the ground.
     top = Math.max(top, high * (1 - out) * (1 - 0.3 * Math.min(1, out)));
   }
+  // The summit stays whole; below it every face is cut up by gullies, large ones and then small.
+  const cut = Math.max(0, top) * (1 - top * 0.45),
+    size = stride / 56;
+  top +=
+    cut *
+    ((crest(x / (17 * size) + 3, z / (17 * size)) - 0.72) * 0.62 +
+      (crest(x / (6.5 * size), z / (6.5 * size) + 5) - 0.72) * 0.2);
   const t = MathUtils.clamp((Math.hypot(x, z) - from) / (to - from), 0, 1);
   return Math.max(top, 0.05) * Math.sin(Math.min(1, t * 2.4) * Math.PI * 0.5);
 }
@@ -183,6 +193,9 @@ export function mountains(kind: ArenaKind, at: number[], paint: number[]) {
         const day = MathUtils.smoothstep(light + (rough - 0.5) * 0.06, 0.06, 0.5);
         color.copy(shade).lerp(lit, day);
         color.multiplyScalar(0.95 + rough * 0.1);
+        // Bands of darker stone lie across it, tilted like the rest of the land.
+        const band = noise(x / 40 + 7, (y + x * 0.12 - z * 0.08) / 3.4);
+        color.multiplyScalar(1 - 0.17 * MathUtils.smoothstep(band, 0.52, 0.7));
         // Woods climb as far as it is neither high nor steep.
         const wooded = MathUtils.smoothstep(n.y * 0.5 - high + rough * 0.22, 0.02, 0.2);
         tint.copy(green).multiplyScalar(0.62 + day * 0.5);

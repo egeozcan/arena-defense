@@ -361,7 +361,7 @@ function bladeWear(kit: CockpitKit, back: (y: number) => Vec, paint: string) {
       for (const h of [-0.085, 0.085]) kit.ball(0.014, [x, h, -0.012], SILVER, { finish: STEEL });
   });
   // Earth that never quite falls off: along the edge, in the corners and at the foot of the ribs.
-  const mud = ['#6b4528', '#7d5433', '#573820'];
+  const mud = ['#a06a3c', '#b57c48', '#8a5a33'];
   const clod = (x: number, h: number, ahead: number, r: number) =>
     kit.clod(r, [x, h, ahead], mud[Math.floor(rng.next() * 3)], rng);
   // It has dried on in cakes, thick in the middle and crumbling at both ends.
@@ -372,26 +372,12 @@ function bladeWear(kit: CockpitKit, back: (y: number) => Vec, paint: string) {
     [0.9, 0.3, 0.066],
   ]) {
     const heap = (t: number) => high * 1.25 * (1 - t * t) ** 0.6 * (0.7 + rng.next() * 0.5);
-    kit.crust(
-      Array.from({ length: 17 }, (_, i) => {
-        const t = (i / 16) * 2 - 1,
-          top = heap(t);
-        // From the near edge up over the crest and down on the far side.
-        return [
-          [-0.05, 0],
-          [-0.052, 0.45],
-          [-0.02, 0.92],
-          [0.02, 1],
-          [0.07, 0.6],
-          [0.1, 0],
-        ].map(([z, h]): Vec => [
-          at + t * long + (rng.next() - 0.5) * 0.012,
-          0.615 + h * top + (h ? (rng.next() - 0.5) * 0.014 : 0),
-          0.1 + z * (0.8 + rng.next() * 0.3),
-        ]);
-      }),
-      mud[0],
-    );
+    // Lump beside lump, large ones first and crumbs on top.
+    for (let i = 0; i < 26; i++) {
+      const t = ((i + 0.5) / 26) * 2 - 1,
+        r = (0.014 + 0.022 * (1 - t * t)) * (0.75 + rng.next() * 0.5);
+      clod(at + t * long, 0.628 + heap(t) * 0.34, 0.07 + (rng.next() - 0.5) * 0.05, r);
+    }
     for (let i = 0; i < 11; i++) {
       const t = rng.next() * 2 - 1;
       clod(

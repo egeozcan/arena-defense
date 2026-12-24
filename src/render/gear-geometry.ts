@@ -228,7 +228,7 @@ export function wheelGeometry(radius: number, chains: boolean, style: RimStyle =
   const r = radius;
   const { chains: straps } = wheelDetailMatrices(r, 1);
   const disk = turned(32, [
-    [r * 0.57, -0.17, '#2b393e'],
+    [r * 0.57, -0.17, '#12191d'],
     [r * 0.57, 0.201, '#585e61'],
     [r * 0.55, 0.219, '#fcf2da'],
     [r * 0.48, 0.219, '#eee8d7'],
@@ -239,7 +239,8 @@ export function wheelGeometry(radius: number, chains: boolean, style: RimStyle =
   ]);
   const back = tint(
     new CylinderGeometry(r * 0.55, r * 0.55, 0.025, 12).translate(0, -0.17, 0),
-    '#33434c',
+    // The lamps behind reach it through the body, where in truth it is dark.
+    '#080c10',
   );
   // A six-sided nut on a washer, with the end of the axle in it. Anything dark in the middle of
   // something round and bright would look back at you.

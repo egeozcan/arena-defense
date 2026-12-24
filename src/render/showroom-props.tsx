@@ -986,9 +986,11 @@ function sign(k: Kit) {
     k.cut(roundedPanel(w + 0.14, h + 0.14, 0.2), 0.16, [0, 0, -0.1], C.darkWood, {
       tex: region('wood'),
     });
-    k.cut(roundedPanel(w, h, 0.16), 0.12, [0, 0, 0.02], '#a39d99', {
+    // Lit from within, brightest where the letters are.
+    k.cut(roundedPanel(w, h, 0.16), 0.12, [0, 0, 0.02], '#fff3dd', {
       tex: region('garage'),
       bevel: 0.02,
+      finish: [0.55, 0, 0.62],
     });
     // Marquee bulbs around the rim.
     const bulbs: [number, number][] = [];

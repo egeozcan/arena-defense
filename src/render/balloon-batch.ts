@@ -240,7 +240,7 @@ const fragmentShader = /* glsl */ `
     float grey = dot(color, vec3(0.3, 0.55, 0.15));
     color = mix(color, mix(vec3(grey), vec3(0.74, 0.68, 0.58), 0.5), vState.y * 0.68);
     // Balloons deeper in the pile fall into its shade, so the layers separate.
-    color = mix(color, (color * 0.84 + grey * 0.1) * vec3(0.82, 0.8, 0.96), vCrowd.y);
+    color = mix(color, (color * 0.86 + grey * 0.06) * vec3(0.7, 0.68, 0.92), vCrowd.y);
     color = mix(color, vec3(1.0, 0.99, 0.94), vState.x);
     #ifdef GLASS
       // A clean rim, the window highlight and a breath of colour in between.
