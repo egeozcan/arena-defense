@@ -36,6 +36,7 @@ const vertexShader = /* glsl */ `
 const fragmentShader = /* glsl */ `
   uniform float uShine;
   uniform vec3 uShade;
+  uniform float uSoft;
   varying vec3 vColor;
   varying vec3 vNormalW;
   varying vec3 vNormalV;
@@ -52,8 +53,10 @@ const fragmentShader = /* glsl */ `
     color += uShine * smoothstep(0.9, 0.98, spec) * vec3(0.7);
     color += pow(1.0 - clamp(v.z, 0.0, 1.0), 3.0) * vec3(0.16, 0.2, 0.24);
     float grey = dot(color, vec3(0.3, 0.55, 0.15));
-    color = mix(color, mix(vec3(grey), vec3(0.72, 0.67, 0.58), 0.55), vDim * 0.6);
-    gl_FragColor = vec4(color, 1.0);
+    color = mix(color, mix(vec3(grey), vec3(0.72, 0.67, 0.58), 0.55), vDim * 0.6 * (1.0 - uSoft));
+    // Dust has no edge: it is thick in the middle and nothing at the rim, and thins out with time.
+    float thick = smoothstep(0.12, 0.85, v.z) * (1.0 - vDim);
+    gl_FragColor = vec4(color, mix(1.0, thick, uSoft));
   }`;
 
 /** Bakes one display-space colour into a geometry and drops what the shader does not read. */
@@ -83,7 +86,7 @@ export class PropBatch {
   constructor(
     geometry: BufferGeometry,
     private readonly limit: number,
-    { shine = 0, twoSided = false, shade = [0.66, 0.7, 0.86] } = {},
+    { shine = 0, twoSided = false, soft = false, shade = [0.66, 0.7, 0.86] } = {},
   ) {
     this.tint = new InstancedBufferAttribute(new Float32Array(limit * 4), 4);
     this.tint.setUsage(DynamicDrawUsage);
@@ -93,7 +96,13 @@ export class PropBatch {
       new ShaderMaterial({
         vertexShader,
         fragmentShader,
-        uniforms: { uShine: { value: shine }, uShade: { value: new Vector3(...shade) } },
+        uniforms: {
+          uShine: { value: shine },
+          uSoft: { value: soft ? 1 : 0 },
+          uShade: { value: new Vector3(...shade) },
+        },
+        transparent: soft,
+        depthWrite: !soft,
         side: twoSided ? DoubleSide : FrontSide,
         toneMapped: false,
       }),

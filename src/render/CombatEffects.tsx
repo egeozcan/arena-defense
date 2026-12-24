@@ -145,7 +145,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
       flecks: new PropBatch(paint(new BoxGeometry(), '#ffffff'), 1200),
       shreds: new PropBatch(shredGeometry(), 1000, { twoSided: true, shine: 0.8 }),
       settled: new PropBatch(shredGeometry(), 300, { twoSided: true, shine: 0.3 }),
-      puffs: new PropBatch(puffGeometry(), 320, { shade: [0.84, 0.77, 0.74] }),
+      puffs: new PropBatch(puffGeometry(), 320, { shade: [0.84, 0.77, 0.74], soft: true }),
       coins: new PropBatch(coinGeometry(), 90, { shine: 1 }),
     }),
     [],
@@ -238,13 +238,13 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         angle,
       );
 
-    const puff = (x: number, y: number, z: number, size: number, hue: string) => {
+    const puff = (x: number, y: number, z: number, size: number, hue: string, faint = 0.15) => {
       size *= clear(x, y, z) * (overview ? 1 : 0.5);
       if (size <= 0.02) return;
       obj.position.set(x, Math.max(size * 0.5, y), z);
       obj.rotation.set(0, x * 3 + z, 0);
       obj.scale.set(size, size * 0.86, size);
-      puffs.add(obj, hue);
+      puffs.add(obj, hue, faint);
     };
     /** What flashes above the floor lights it up: `t` runs from 0 to 1 as it dies away. */
     const lightFloor = (x: number, z: number, r: number, hue: string, t: number, much = 1) => {
@@ -561,6 +561,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
               Math.sin((0.25 + (age / 0.48) * 0.75) * Math.PI) *
               power,
             hit.kind === 'mixer' ? '#e3e5dc' : '#f0dcb4',
+            0.1 + (age / 0.48) * 0.6,
           );
         }
         const wave = (0.6 + age * 6) * power;
@@ -677,17 +678,20 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             t * 0.9,
           );
         }
-      if (!calm && age < 0.42 && lead)
+      // Flash, then rubber, and last the powder from inside, which opens out and thins away.
+      if (!calm && age > 0.07 && age < 0.72 && lead)
         for (let i = 0; i < some(5); i++) {
           const angle = e.id + i * 1.26,
-            t = age / 0.42,
-            r = size * (0.2 + (1 - (1 - t) ** 2) * 0.85);
+            t = (age - 0.07) / 0.65,
+            open = 1 - (1 - t) ** 3,
+            r = size * (0.16 + open * 0.62);
           puff(
             e.x + Math.cos(angle) * r,
-            e.y + Math.sin(i * 2.1 + e.id) * r * 0.45 + t * 0.35,
+            e.y + Math.sin(i * 2.1 + e.id) * r * 0.45 + t * 0.6,
             e.z + Math.sin(angle) * r,
-            size * (0.17 + scatter(e.id + i) * 0.16) * Math.sin((0.35 + t * 0.65) * Math.PI),
-            '#f6ecd9',
+            size * (0.2 + scatter(e.id + i) * 0.17) * (0.55 + open * 0.85),
+            i % 2 ? '#fff4e2' : '#f3e4cf',
+            0.12 + 0.88 * t ** 1.3,
           );
         }
       if (!calm && age < 0.3 && spend.sparks) {
@@ -920,6 +924,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             Math.sin(Math.min(1, t * 1.15 + 0.08) * Math.PI) *
             power,
           soil ? '#f3dfb6' : '#efebdc',
+          0.25 + t * 0.7,
         );
       }
     }

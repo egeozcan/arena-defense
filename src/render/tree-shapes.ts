@@ -86,6 +86,8 @@ export const bushCrown = () =>
       0.8,
     ),
   );
+/** One lump of a hedge far away: two dozen triangles, and hundreds of them stand in a view. */
+export const hedgeLump = () => once('hedge', () => crown([[0, 0.25, 0, 0.8]], 0, 0.9, -0.3, 0.95));
 /** Three soft skirts, each with a rolled hem. */
 export const pineCrown = () =>
   once('pine', () => {

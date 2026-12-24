@@ -23,7 +23,7 @@ import { APRON, groundTextures, LAND } from './ground-paint';
 import { useCalm, useQuality } from './motion';
 import { PropKit } from './prop-kit';
 import { propPaint } from './surface-paint';
-import { bushCrown, leafyCrown } from './tree-shapes';
+import { bushCrown, hedgeLump, leafyCrown, type LeafShape } from './tree-shapes';
 
 const shadeGeometry = new CircleGeometry(1, 20).rotateX(-Math.PI / 2);
 
@@ -65,14 +65,14 @@ function Land({ kind, width, depth }: { kind: ArenaKind; width: number; depth: n
 /** The bands of land behind the arena: distance, height, and how far the haze has taken it. */
 const RIDGES = [
   { from: 90, to: 128, rise: 7.6, seed: 0, haze: 0.06, high: '#8fc65a', low: '#5d9c50' },
-  { from: 132, to: 160, rise: 23, seed: 3.1, haze: 0.36, high: '#7fb565', low: '#4c8a5c' },
-  { from: 168, to: 205, rise: 46, seed: 7.4, haze: 0.66, high: '#7ea78c', low: '#5d8c8e' },
+  { from: 132, to: 160, rise: 23, seed: 3.1, haze: 0.2, high: '#86c060', low: '#3f7f55' },
+  { from: 168, to: 205, rise: 46, seed: 7.4, haze: 0.5, high: '#8fb894', low: '#43768a' },
 ];
 /** Beyond the town the hills lie lower, dry and hazy. */
 const PLAINS = [
   { from: 116, to: 134, rise: 3.4, seed: 5.2, haze: 0.34, high: '#a9bf6a', low: '#7d9a5c' },
-  { from: 138, to: 166, rise: 9, seed: 1.7, haze: 0.56, high: '#a3ad7c', low: '#7b927c' },
-  { from: 172, to: 205, rise: 34, seed: 11.3, haze: 0.76, high: '#9fa9a4', low: '#7f93a0' },
+  { from: 138, to: 166, rise: 9, seed: 1.7, haze: 0.4, high: '#aeb978', low: '#6b8a72' },
+  { from: 172, to: 205, rise: 34, seed: 11.3, haze: 0.62, high: '#b1b7a8', low: '#6a869c' },
 ];
 const FIELDS = ['#e9cf63', '#b9d65c', '#7cba4d', '#d8b456', '#a2cc5e'];
 
@@ -88,9 +88,9 @@ export function Hills({ arena: { width, depth, kind } }: { arena: Arena }) {
       sun = new Vector3(-0.5, 0.75, 0.4).normalize(),
       color = new Color(),
       tint = new Color();
-    const around = 168;
     (kind === 'barn' ? RIDGES : PLAINS).forEach((ridge, layer) => {
-      const rows = layer ? 6 : 9;
+      const [around, rows] = [336, [14, 18, 16][layer]];
+      const fine = around / 168;
       const point = (i: number, k: number) => {
         const a = ((i % around) / around) * Math.PI * 2,
           t = k / rows,
@@ -101,12 +101,21 @@ export function Hills({ arena: { width, depth, kind } }: { arena: Arena }) {
           0.17 * Math.sin(a * 7 + 2.4 + s * 2) +
           (0.07 + layer * 0.035) * Math.sin(a * 17 + s * 5) +
           layer * 0.03 * Math.sin(a * 41 + s);
+        // Water has cut the mountains into spurs and gullies, deepest half way up.
+        const spur =
+          layer === 2
+            ? (Math.abs(Math.sin(a * 23 + t * 1.6 + s)) - 0.6) * 0.3 +
+              (Math.abs(Math.sin(a * 51 - t * 2.4)) - 0.6) * 0.14
+            : 0;
         const body = Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.5) - Math.max(0, t - 0.8) * 1.2;
         const roll = layer ? 1 : 1 + 0.2 * Math.sin(a * 9 + t * 6);
         const r = ridge.from + (ridge.to - ridge.from) * t;
         return new Vector3(
           Math.cos(a) * r,
-          Math.max(0, ridge.rise * swell * body * roll) - 0.4,
+          Math.max(
+            0,
+            ridge.rise * (swell + spur * Math.sin(Math.min(1, t * 1.1) * Math.PI)) * body * roll,
+          ) - 0.4,
           Math.sin(a) * r,
         );
       };
@@ -121,24 +130,43 @@ export function Hills({ arena: { width, depth, kind } }: { arena: Arena }) {
           if (n.y < 0) n.negate();
           const light = MathUtils.clamp(n.dot(sun) * 0.9 + 0.22, 0, 1);
           color.set(ridge.low).lerp(tint.set(ridge.high), light);
-          if (!layer) {
-            // Fields follow the slope in broad strips between hedges.
-            const strip = noise(i * 0.21 + 40, k * 0.55);
-            if (strip > 0.52 && k > 0)
-              color.lerp(tint.set(FIELDS[Math.floor(strip * 97) % FIELDS.length]), 0.62);
-          }
           // Haze gathers at the foot of every ridge behind the first.
           const foot = layer ? Math.max(0, 1 - (p.y / ridge.rise) * 1.5) * 0.3 : 0;
           return color.clone().lerp(haze, Math.min(0.94, ridge.haze + foot));
         }),
       );
+      /** The field a patch of slope belongs to: rows of them up the hill, none in line with the next. */
+      const field = (i: number, k: number) => {
+        const tier = Math.floor((k + 1.2 * Math.sin(i * 0.11)) / 4),
+          along = i + tier * 5 + 1.5 * Math.sin(k * 0.7 + tier),
+          plot = Math.floor(along / 9);
+        const sown = noise(plot * 3.7 + 40, tier * 5.3 + 2);
+        return { key: plot * 31 + tier, sown, furrow: Math.floor(along * (tier % 2 ? 1 : 0.5)) };
+      };
+      let crop: Color | null = null;
       const corner = (i: number, k: number) => {
         const j = i % around;
         at.push(...grid[j][k].toArray());
-        paint.push(...shade[j][k].toArray());
+        color.copy(shade[j][k]);
+        // The slope keeps its light and shade whatever is sown on it.
+        if (crop) color.lerp(crop, 0.66).multiplyScalar(0.72 + shade[j][k].g * 0.36);
+        paint.push(...color.toArray());
       };
+      const plough = new Color(),
+        hedges: [number, number][] = [];
       for (let i = 0; i < around; i++)
         for (let k = 0; k < rows; k++) {
+          crop = null;
+          if (layer < 2 && k > 0) {
+            const { key, sown, furrow } = field(i, k);
+            if (sown > 0.36)
+              crop = plough
+                .set(FIELDS[Math.floor(sown * 97) % FIELDS.length])
+                .multiplyScalar(furrow % 2 ? 1 : 0.9)
+                .lerp(haze, ridge.haze);
+            if (k < rows * 0.72 && (field(i + 1, k).key !== key || field(i, k + 1).key !== key))
+              hedges.push([i, k]);
+          }
           corner(i, k);
           corner(i, k + 1);
           corner(i + 1, k);
@@ -148,31 +176,45 @@ export function Hills({ arena: { width, depth, kind } }: { arena: Arena }) {
         }
       if (layer === 2) return;
       // Woods along the slopes, small enough to give the hills their size.
-      const wood = layer ? bushCrown() : leafyCrown(1);
+      const wood = layer ? bushCrown() : leafyCrown(1),
+        lump = hedgeLump();
       const deep = new Color(layer ? '#2f7355' : '#377a45'),
         lit = new Color(layer ? '#5da06a' : '#86bf52');
       const rng = new Random(layer ? 77 : 41);
-      for (let n = 0; n < (layer ? 90 : 110); n++) {
-        const i = Math.floor(rng.next() * around);
-        if (noise(i * 0.13 + layer * 9, 4) < 0.42) continue;
-        const k = 1 + Math.floor(rng.next() * (rows * 0.7)),
-          foot = grid[i][k],
-          s = (layer ? 3 : 1.7) * (0.7 + rng.next() * 0.7),
-          [ox, oz] = [(rng.next() - 0.5) * 5, (rng.next() - 0.5) * 5];
-        for (let c = 0; c < wood.light.length; c++) {
+      const grow = (
+        leaves: LeafShape,
+        i: number,
+        k: number,
+        s: number,
+        stray: number,
+        sunk: number,
+      ) => {
+        const foot = grid[i][k],
+          [ox, oz] = [(rng.next() - 0.5) * stray, (rng.next() - 0.5) * stray];
+        for (let c = 0; c < leaves.light.length; c++) {
           at.push(
-            foot.x + ox + wood.at[c * 3] * s,
-            foot.y - s * (layer ? 0.1 : 0.7) + wood.at[c * 3 + 1] * s,
-            foot.z + oz + wood.at[c * 3 + 2] * s,
+            foot.x + ox + leaves.at[c * 3] * s,
+            foot.y - s * sunk + leaves.at[c * 3 + 1] * s,
+            foot.z + oz + leaves.at[c * 3 + 2] * s,
           );
           paint.push(
             ...color
-              .lerpColors(deep, lit, wood.light[c])
+              .lerpColors(deep, lit, leaves.light[c])
               .lerp(haze, ridge.haze + 0.06)
               .toArray(),
           );
         }
+      };
+      for (let n = 0; n < (layer ? 150 : 110); n++) {
+        const i = Math.floor(rng.next() * around);
+        if (noise((i / fine) * 0.13 + layer * 9, 4) < 0.42) continue;
+        const k = 1 + Math.floor(rng.next() * (rows * 0.7));
+        grow(wood, i, k, (layer ? 2.6 : 1.7) * (0.6 + rng.next() * 0.8), 5, layer ? 0.1 : 0.7);
       }
+      // Hedges part the fields, with a gap here and there to drive through.
+      for (const [i, k] of hedges)
+        if (rng.next() < 0.7)
+          grow(lump, i, k, (layer ? 1.05 : 0.7) + rng.next() ** 3 * 0.9, 0.9, 0);
     });
     const g = new BufferGeometry();
     g.setAttribute('position', new Float32BufferAttribute(at, 3));
