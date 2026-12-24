@@ -99,12 +99,12 @@ export const STAGE: Look = {
   reach: 0.75,
   deep: 0.95,
   clouds: 0,
-  bloom: 0.6,
-  from: 0.84,
+  bloom: 0.5,
+  from: 0.88,
   blur: 0.0055,
   focus: [0, 0.1, 30, 90],
-  contrast: 0.18,
-  vibrance: 0.14,
+  contrast: 0.22,
+  vibrance: 0.18,
   rim: 0.4,
 };
 

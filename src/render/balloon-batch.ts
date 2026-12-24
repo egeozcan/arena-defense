@@ -215,14 +215,14 @@ const fragmentShader = /* glsl */ `
       color = mix(color, mix(vBody, vec3(0.86, 0.96, 1.0), 0.72), rim * smoothstep(-0.1, 0.8, p.y - p.x * 0.35) * 0.85);
       color = mix(color, mix(vBody, vec3(1.0, 0.8, 0.52), 0.5), rim * smoothstep(0.2, 0.95, -p.y) * 0.22);
       // Ink gathers where balloons press together, and light no longer reaches the rims.
-      color = mix(color, pow(vBody, vec3(2.2)) * vec3(0.3, 0.26, 0.42),
+      color = mix(color, pow(vBody, vec3(1.7)) * vec3(0.5, 0.44, 0.6),
         smoothstep(0.62, 0.3, facing) * vCrowd.x * 0.6);
       // A crisp window highlight and its small echo.
       vec2 h = p - vec2(-0.4, 0.5);
       h = mat2(0.79, -0.61, 0.61, 0.79) * h;
       float spot = inside(length(h / vec2(0.25, 0.135)) - 1.0);
       float dotLight = inside(length((p - vec2(-0.66, 0.16)) / vec2(0.06, 0.075)) - 1.0);
-      color = mix(color, vec3(1.0), max(spot * 0.94, dotLight * 0.8) * (1.0 - vState.y * 0.8) * (1.0 - vCrowd.y));
+      color = mix(color, vec3(1.0), max(spot * 0.94, dotLight * 0.8) * (1.0 - vState.y * 0.8) * (1.0 - vCrowd.y * 0.75));
       float under = smoothstep(0.045, 0.0, abs(r - 0.82)) * smoothstep(0.62, 0.95, dot(p / max(r, 0.01), vec2(0.66, -0.75)));
       color += under * 0.2 * (vec3(1.0) - color);
       // Regenerating balloons breathe with a pale green edge.

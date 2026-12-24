@@ -177,7 +177,7 @@ const fragmentShader = /* glsl */ `
     vec3 ink = pow(base, vec3(1.7)) * vec3(0.24, 0.21, 0.3) + vec3(0.03, 0.03, 0.07);
     // Seen as one of many: a round body in the shade, and no more than a hint of its hue.
     float grey = dot(base, vec3(0.3, 0.55, 0.15));
-    vec3 crowd = mix(mix(vec3(grey), vec3(0.45, 0.36, 0.62), 0.55), base, 0.34) * vec3(0.6, 0.56, 0.72);
+    vec3 crowd = mix(mix(vec3(grey), vec3(0.45, 0.36, 0.62), 0.55), base, 0.56) * vec3(0.72, 0.68, 0.82);
     crowd *= 0.86 + 0.2 * smoothstep(-0.9, 1.0, p.y - p.x * 0.4);
     ink = mix(ink, crowd * 0.62, mass);
     vec3 color = ink;
@@ -278,8 +278,8 @@ const fragmentShader = /* glsl */ `
     color = mix(edge, color, fill);
 
     // It keeps its form in the shade, and a dull spark of its gloss.
-    vec3 behind = skin * skin * vec3(0.44, 0.38, 0.56) + skin * vec3(0.2, 0.17, 0.27);
-    behind = mix(crowd, behind, 0.72) + vec3(0.2, 0.19, 0.27) * gloss(p, at, size) * 0.6;
+    vec3 behind = skin * skin * vec3(0.24, 0.21, 0.3) + skin * vec3(0.5, 0.46, 0.56);
+    behind = mix(crowd, behind, 0.86) + vec3(0.42, 0.4, 0.46) * gloss(p, at, size) * 0.7;
     behind *= 0.8 + 0.3 * smoothstep(-1.0, 0.9, p.y - p.x * 0.4);
     color = mix(color, mix(edge, mix(crowd, behind, inside(d)), fill), mass);
     grey = dot(color, vec3(0.3, 0.55, 0.15));

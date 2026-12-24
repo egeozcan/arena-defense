@@ -34,7 +34,7 @@ function floorTexture(kind: ArenaKind) {
   const ctx = canvas.getContext('2d')!;
   const rng = new Random(kind === 'barn' ? 91 : 47);
   const barnFloor = kind === 'barn';
-  ctx.fillStyle = barnFloor ? '#e3ad66' : '#c9c5b8';
+  ctx.fillStyle = barnFloor ? '#d3964f' : '#c9c5b8';
   ctx.fillRect(0, 0, px, px);
   // Draw at both sides of an edge so the tile wraps.
   const wrapped = (x: number, y: number, reach: number, draw: () => void) => {

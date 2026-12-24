@@ -1,4 +1,14 @@
-import { Color, Group, Mesh, PlaneGeometry, ShaderMaterial } from 'three';
+import {
+  Color,
+  CustomBlending,
+  Group,
+  Mesh,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
+  PlaneGeometry,
+  ShaderMaterial,
+  SphereGeometry,
+} from 'three';
 import type { VehicleKind } from '../sim/data';
 import {
   CHROME,
@@ -16,6 +26,7 @@ import {
   SILVER,
   STEEL,
 } from './cockpit-kit';
+import { buildSignature } from './cockpit-controls';
 import { SURROUND, surroundUniforms } from './Surroundings';
 import { buildHeader, buildPosts, workLamp } from './cockpit-trim';
 import { UPGRADE_COLORS, type VehicleUpgrades } from './vehicle-appearance';
@@ -32,6 +43,19 @@ export function facing(kit: CockpitKit, p: Vec, build: () => void) {
 export const LEFT_DIAL = seen(0.232, 0.888, 0.66),
   RIGHT_DIAL = seen(0.768, 0.888, 0.66);
 export const DIAL_RADIUS = 0.079;
+/** Printed faces are lit a little from behind, and have no grain. */
+const PRINT: Finish = [0.6, 0, 0.14];
+/** Every crew chose its own leather. */
+const PADDING: Record<VehicleKind, string> = {
+  harvester: '#4a3228',
+  sprayer: '#22443d',
+  baler: '#3a2f4f',
+  blower: '#1f4358',
+  excavator: '#33383f',
+  crane: '#4b3a2c',
+  bulldozer: '#3d3f38',
+  mixer: '#234a52',
+};
 
 function pod(kit: CockpitKit, p: Vec, face: 'dial' | 'gauge', paint: string) {
   facing(kit, p, () => {
@@ -41,11 +65,11 @@ function pod(kit: CockpitKit, p: Vec, face: 'dial' | 'gauge', paint: string) {
         [0, 0.12],
         [r * 0.9, 0.12],
         [r * 1.28, 0.05],
-        [r * 1.34, -0.01],
-        [r * 1.26, -0.03],
-        [r * 1.12, -0.028],
-        [r * 1.06, 0.0],
-        [0, 0.004],
+        [r * 1.35, -0.014],
+        [r * 1.27, -0.044],
+        [r * 1.13, -0.042],
+        [r * 1.06, 0.004],
+        [0, 0.01],
       ],
       [0, 0, 0],
       INK,
@@ -53,9 +77,9 @@ function pod(kit: CockpitKit, p: Vec, face: 'dial' | 'gauge', paint: string) {
       40,
     );
     // A bright bezel, and a painted hood against the sun.
-    kit.ring(r * 1.1, 0.0085, [0, 0, -0.026], SILVER, { finish: CHROME });
-    kit.ring(r * 1.33, 0.017, [0, 0.004, -0.018], paint, { rot: [0, 0, 0.12] }, Math.PI - 0.24);
-    kit.disc(face, r * 1.05, [0, 0, -0.008]);
+    kit.ring(r * 1.12, 0.0088, [0, 0, -0.038], SILVER, { finish: CHROME });
+    kit.ring(r * 1.35, 0.0175, [0, 0.004, -0.024], paint, { rot: [0, 0, 0.12] }, Math.PI - 0.24);
+    kit.disc(face, r * 1.055, [0, 0, 0.001], { finish: PRINT });
     for (const a of [-0.72, Math.PI + 0.72])
       kit.ball(0.011, [Math.cos(a) * r * 1.3, Math.sin(a) * r * 1.3, -0.02], SILVER, {
         finish: CHROME,
@@ -117,7 +141,7 @@ function console(kit: CockpitKit, paint: string) {
     kit.block([0.45, 0.138, 0.05], [0, 0, 0.036], paint, {}, 0.024);
     kit.block([0.43, 0.12, 0.05], [0, 0, 0.0325], NIGHT, { finish: SATIN }, 0.02);
     kit.block([0.158, 0.084, 0.016], [0, 0.004, 0.006], SILVER, { finish: STEEL }, 0.007);
-    kit.decal('badge', 0.146, 0.073, [0, 0.004, -0.0025]);
+    kit.decal('badge', 0.146, 0.073, [0, 0.004, -0.0025], { finish: PRINT });
     for (const s of [-1, 1]) {
       ['#f2553c', '#ffc53d', '#57dba0', '#4fc6ff'].forEach((hue, i) => {
         const x = s * (0.101 + i * 0.029);
@@ -193,7 +217,7 @@ export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrad
     return rows;
   };
   kit.shade = [-0.78, -0.47, 0.5];
-  kit.skin(roll(section, INK), INK, SATIN, true);
+  kit.skin(roll(section, INK), PADDING[kind], SATIN, true);
   kit.shade = null;
   kit.skin(
     roll(
@@ -235,7 +259,8 @@ export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrad
   });
   stitches(kit, roll);
   console(kit, paint);
-  for (const s of [-1, 1]) vent(kit, seen(0.5 + s * 0.146, 0.885, 0.7));
+  vent(kit, seen(0.354, 0.885, 0.7));
+  facing(kit, seen(0.648, 0.885, 0.69), () => buildSignature(kit, kind, paint));
   // Plates riveted beside the dials.
   facing(kit, seen(0.075, 0.955, 0.66), () => {
     kit.block([0.128, 0.068, 0.012], [0, 0, 0.004], SILVER, { finish: STEEL }, 0.005);
@@ -372,6 +397,62 @@ export function buildMirrors(kind: VehicleKind, paint: string) {
     turn.add(nod);
     return turn;
   });
+}
+
+const pane = {
+  vertex: /* glsl */ `
+    varying vec3 vAt;
+    void main() {
+      vAt = position;
+      vec4 at = modelViewMatrix * vec4(position, 1.0);
+      gl_Position = projectionMatrix * at;
+    }`,
+  fragment: /* glsl */ `
+    varying vec3 vAt;
+    void main() {
+      float r = length(vAt.xy);
+      // The windscreen, bent small in the dome, its middle post in front of it.
+      vec2 p = vec2(vAt.x + vAt.y * 0.16, vAt.y - 0.5 + 0.34 * vAt.x * vAt.x);
+      float window = smoothstep(0.045, 0.0, abs(p.y) - 0.13) * smoothstep(0.05, 0.0, abs(p.x) - 0.52);
+      window *= 0.55 + 0.45 * smoothstep(-0.14, 0.16, p.y);
+      window *= smoothstep(0.012, 0.03, abs(p.x - 0.1));
+      float echo = smoothstep(0.1, 0.0, abs(r - 0.86)) * smoothstep(0.35, 1.0, -vAt.y / max(r, 0.01));
+      float rim = smoothstep(0.8, 1.0, r);
+      float light = window * 0.3 + echo * 0.2 + rim * 0.12;
+      gl_FragColor = vec4(vec3(0.86, 0.95, 1.0) * light, light * 0.4 + rim * 0.12);
+    }`,
+};
+/** Domed glass over a dial: the light of the window in it, and hardly anything else. */
+export function buildGlass(p: Vec) {
+  const r = DIAL_RADIUS * 1.1,
+    // A flat cap of a sphere, stretched to the size of the dial.
+    dome = new SphereGeometry(1, 32, 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(-Math.PI / 2),
+    glass = new Mesh(
+      dome,
+      new ShaderMaterial({
+        vertexShader: pane.vertex,
+        fragmentShader: pane.fragment,
+        transparent: true,
+        premultipliedAlpha: true,
+        blending: CustomBlending,
+        blendSrc: OneFactor,
+        blendDst: OneMinusSrcAlphaFactor,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    ),
+    frame = new Group(),
+    far = Math.hypot(...p);
+  frame.position.set(...p);
+  frame.rotation.order = 'YXZ';
+  frame.rotation.set(-Math.asin(p[1] / far), Math.atan2(p[0], p[2]), 0);
+  glass.scale.set(r, r, r * 0.2);
+  glass.position.z = -0.032;
+  glass.renderOrder = 6;
+  glass.raycast = () => {};
+  glass.frustumCulled = false;
+  frame.add(glass);
+  return frame;
 }
 
 /** The crew mascot on the dash. It nods with the vehicle. */

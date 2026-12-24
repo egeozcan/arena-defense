@@ -40,8 +40,8 @@ const GOLD = '#ffc53d';
 // What a pop shows by its rank: size of its star, strokes of light, scraps and their life.
 // In the cab every pop leads; from above scraps are few, small and soon gone.
 const SPEND = [
-  { star: 1.3, sparks: 6, scraps: 9, life: 0.62 },
-  { star: 0.66, sparks: 0, scraps: 3, life: 0.36 },
+  { star: 1.5, sparks: 9, scraps: 11, life: 0.72 },
+  { star: 0.78, sparks: 3, scraps: 4, life: 0.42 },
   { star: 0.46, sparks: 0, scraps: 1, life: 0.28 },
 ];
 const CLOSE = { star: 1, sparks: 7, scraps: 12, life: 0.95 };
@@ -230,6 +230,25 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
       obj.rotation.set(0, x * 3 + z, 0);
       obj.scale.set(size, size * 0.86, size);
       puffs.add(obj, hue);
+    };
+    /** What flashes above the floor lights it up: `t` runs from 0 to 1 as it dies away. */
+    const lightFloor = (x: number, z: number, r: number, hue: string, t: number, much = 1) => {
+      sprite(floor, SHAPE.glow, LAY.floor, x, 0.11, z, r, r, hue, 0.55 * (1 - t) * much, 0, 0.85);
+      r *= 0.55;
+      sprite(
+        floor,
+        SHAPE.glow,
+        LAY.floor,
+        x,
+        0.115,
+        z,
+        r,
+        r,
+        '#fff4d2',
+        0.6 * (1 - t) ** 2 * much,
+        0,
+        0.8,
+      );
     };
     // The local Z axis is the long axis for both a water jet and a straw sliver.
     const particle = (
@@ -488,6 +507,8 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         );
       }
       if (!calm && !crumble && hit.material !== 'range' && hit.material !== 'spent') {
+        if (rank !== CRUMBS && age < 0.2 && y < 3)
+          lightFloor(x, z, 2.1 * power, '#ffd890', age / 0.2);
         // Contact star. A pop brings its own, larger one.
         if (!hit.popped && age < 0.13 && rank !== CRUMBS) {
           const size = bold * (armor ? 1 : 0.8) * power * (0.55 + age * 4.5);
@@ -560,6 +581,8 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         lead = rank === LEAD,
         spend = overview ? SPEND[rank] : CLOSE;
       const size = bold * (crowded ? 1.25 : power) * small(e.x, e.y, e.z) * spend.star;
+      if (!calm && rank !== CRUMBS && age < 0.3 && e.y < 5)
+        lightFloor(e.x, e.z, size * 2.6, e.color, age / 0.3, share);
       // One bright beat: a star in the balloon's colour around a white heart, then a ring.
       if (!calm && age < 0.13) {
         const t = age / 0.13,
@@ -581,20 +604,6 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             0.8,
           );
         sprite(air, SHAPE.burst, LAY.face, e.x, e.y, e.z, star, star, e.color, 1 - t ** 4, turn);
-        const heart = star * (0.74 - t * 0.3);
-        sprite(
-          air,
-          SHAPE.burst,
-          LAY.face,
-          e.x,
-          e.y,
-          e.z,
-          heart,
-          heart,
-          '#fffef4',
-          1 - t ** 4,
-          turn,
-        );
       }
       if (age < 0.36 && (crowded ? lead : rank !== CRUMBS)) {
         const t = age / 0.36,
@@ -841,6 +850,45 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
       const churning = Math.max(speed, Math.abs(v.yawRate) * 0.65);
       if (churning < 0.25) continue;
       const power = Math.min(1.35, 0.35 + churning / 7 + Math.abs(v.steer) * 0.2);
+      const soil = sim.arena.kind === 'barn';
+      // Dust hangs low and wide behind it, and what the treads tear loose jumps out of it.
+      for (let i = 0; i < (calm || thin < 1 ? 2 : 5); i++) {
+        const t = (now / 62 + i / 5 + scatter(v.id)) % 1,
+          back = 0.9 + t * Math.min(4.6, churning * 0.85),
+          r = bold * (0.65 + t * 1.15) * power;
+        sprite(
+          floor,
+          SHAPE.glow,
+          LAY.floor,
+          vx - forwardX * back + forwardZ * (i % 2 ? 0.45 : -0.45),
+          0.14 + i * 0.004,
+          vz - forwardZ * back - forwardX * (i % 2 ? 0.45 : -0.45),
+          r,
+          r,
+          soil ? '#f0d6a4' : '#e9e2d2',
+          0.62 * Math.sin(Math.min(1, t * 1.2 + 0.05) * Math.PI) * Math.min(1, power),
+        );
+      }
+      if (!calm && churning > 1.2)
+        for (let i = 0; i < some(7); i++) {
+          const t = (now / 26 + i * 0.37 + v.id * 0.21) % 1,
+            seed = i * 3.7 + v.id,
+            side = (i % 2 ? 0.85 : -0.85) + (scatter(seed) - 0.5) * 0.7,
+            back = 0.8 + t * (0.8 + scatter(seed + 1) * 1.6) * power,
+            up = 0.1 + t * (1 - t) * (1.6 + scatter(seed + 2) * 2.4) * power;
+          particle(
+            vx - forwardX * back + forwardZ * side,
+            up,
+            vz - forwardZ * back - forwardX * side,
+            -forwardX,
+            1 - 2 * t,
+            -forwardZ,
+            (0.05 + scatter(seed + 3) * 0.05) * (1 - t * 0.5),
+            0.13,
+            soil ? (i % 3 ? '#7d5530' : '#d9b56a') : i % 3 ? '#8d8a86' : '#cfc8ba',
+            true,
+          );
+        }
       const trail = calm || thin < 1 ? 3 : 7;
       for (let i = 0; i < trail; i++) {
         const t = (now / 34 + i / trail) % 1,
@@ -855,7 +903,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             (0.2 + scatter(i * 3 + v.id) * 0.13) *
             Math.sin(Math.min(1, t * 1.15 + 0.08) * Math.PI) *
             power,
-          sim.arena.kind === 'barn' ? '#f3dfb6' : '#efebdc',
+          soil ? '#f3dfb6' : '#efebdc',
         );
       }
     }

@@ -7,11 +7,13 @@ import type { SimView } from '../ui/sim-client';
 import {
   buildDash,
   buildDuck,
+  buildGlass,
   buildMirrors,
   buildNeedle,
   LEFT_DIAL,
   RIGHT_DIAL,
 } from './cockpit-dash';
+import { buildControls } from './cockpit-controls';
 import { CockpitKit, REST_PITCH, seen } from './cockpit-kit';
 import { buildTool, type ToolFrame } from './cockpit-tools';
 import { buildCharm, buildKeepsake, buildWindscreen, CHARM_HOOK } from './cockpit-trim';
@@ -48,8 +50,10 @@ function build(vehicle: SimVehicle) {
     seat.add(frame);
     return needle;
   });
+  const controls = buildControls(kind, paint);
+  seat.add(controls.root, ...[LEFT_DIAL, RIGHT_DIAL].map(buildGlass));
   const duck = buildDuck(kind, paint);
-  duck.position.set(...seen(0.395, 0.868, 0.8));
+  duck.position.set(...seen(0.336, 0.846, 0.8));
   duck.rotation.set(0.1, Math.PI + 0.35, 0);
   seat.add(duck);
   const charm = buildCharm(kind, paint),
@@ -69,7 +73,7 @@ function build(vehicle: SimVehicle) {
   const body = shade.build({ cast: true });
   body.material = ghost;
   root.add(body);
-  return { root, chassis, seat, aim, tool, needles, duck, charm, spin: keepsake.spin };
+  return { root, chassis, seat, aim, tool, controls, needles, duck, charm, spin: keepsake.spin };
 }
 
 /** The view from the seat: dash, posts and mirrors, and the tool at work in front of them. */
@@ -95,14 +99,14 @@ export function Cockpit({
       }),
     [parts],
   );
-  const state = useRef({ time: -1, wobble: 0, sway: 0, pressure: 0.9 });
+  const state = useRef({ time: -1, wobble: 0, sway: 0, pressure: 0.9, steer: 0, throttle: 0 });
   const target = useMemo(() => new Vector3(), []);
   const frame = useMemo<ToolFrame>(
     () => ({ dt: 0, time: 0, age: -1, power: 0, speed: 0, calm: false, target: null }),
     [],
   );
   useFrame((_, delta) => {
-    const { chassis, seat, aim, tool, needles, duck, charm, spin, root } = parts;
+    const { chassis, seat, aim, tool, controls, needles, duck, charm, spin, root } = parts;
     const v = vehicle,
       s = state.current,
       alpha = sim.interpolation;
@@ -150,6 +154,12 @@ export function Cockpit({
     tool.muzzle.getWorldPosition(rig.muzzle);
     rig.muzzle.x += sim.arena.width / 2;
     rig.muzzle.z += sim.arena.depth / 2;
+
+    // The wings follow the wish, a moment late.
+    const ease = 1 - Math.exp(-dt * 9);
+    s.steer += (input.current.steer - s.steer) * ease;
+    s.throttle += (input.current.throttle - s.throttle) * ease;
+    controls.move(s);
 
     const pace = Math.min(1, Math.abs(v.speed) / 12);
     // Dials sweep 270 degrees, from lower left to lower right.

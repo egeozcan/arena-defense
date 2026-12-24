@@ -121,7 +121,16 @@ const fragmentShader = /* glsl */ `
     } else if (shape == 3) {
       float angle = atan(vP.y, vP.x);
       float spikes = abs(fract(angle * 1.4324 + param) - 0.5) * 2.0;
-      a = inside(r - mix(0.5, 0.97, spikes * spikes));
+      float edge = mix(0.46, 0.94, spikes * spikes);
+      // White hot in the middle, its own colour toward the points, and a glow beyond them.
+      float heat = r / edge;
+      a = inside(r - edge);
+      vec3 deep = color * color * 0.9;
+      color = mix(vec3(1.0, 0.995, 0.93), color, smoothstep(0.3, 0.78, heat));
+      color = mix(color, deep, smoothstep(0.8, 1.0, heat) * 0.55);
+      float halo = 1.0 - smoothstep(0.35, 1.0, r);
+      color = mix(vColor.rgb, color, a);
+      a = max(a, halo * 0.5);
     } else if (shape == 4) {
       a = 1.0 - smoothstep(0.45, 1.0, r);
     } else if (shape == 5) {

@@ -226,7 +226,7 @@ function nearGround(kind: ArenaKind, w: number, d: number, scale: number) {
 
 /** Everything further out, kept quiet: large, pale, nearly flat shapes. */
 function farGround(kind: ArenaKind) {
-  const p = new Painter(LAND, LAND, 1024 / LAND, 4021);
+  const p = new Painter(LAND, LAND, 2048 / LAND, 4021);
   const { ctx } = p;
   const barn = kind === 'barn';
   p.fill(barn ? '#79b153' : '#86a850');
@@ -253,6 +253,34 @@ function farGround(kind: ArenaKind) {
         else p.rect(x + i, z, step * 0.45, s, '#2f5a35', barn ? 0.07 : 0.035);
       ctx.restore();
     }
+  // Weather has been over them all: patches that dried out, patches that stayed wet.
+  for (let i = 0; i < 520; i++)
+    p.stain(
+      p.rng.next() * LAND,
+      p.rng.next() * LAND,
+      p.between(1.5, 7),
+      p.between(1, 4),
+      p.pick(['70,112,52', '178,196,104', '120,146,70', '196,186,116']),
+      0.2,
+      p.between(0, 3),
+    );
+  for (let i = 0; i < 2600; i++) {
+    const [x, z, r] = [p.rng.next() * LAND, p.rng.next() * LAND, p.between(0.25, 0.75)];
+    p.stain(x + r * 0.4, z + r * 0.45, r * 1.5, r, '44,78,42', 0.42);
+    p.stain(x, z, r, r * 0.8, barn ? '146,186,88' : '160,176,92', 0.45);
+  }
+  // Hedges grew along some of the borders, thick here and gone there.
+  for (let i = 1; i < cells; i++)
+    for (const along of [true, false])
+      for (let u = 0; u < LAND; u += 1.1) {
+        if (Math.sin(u * 0.13 + i * 2.7) + Math.sin(u * 0.047 + i) < 0.35) continue;
+        const [a, b] = [u + p.between(-0.4, 0.4), i * cell + p.between(-0.5, 0.5)],
+          [x, z] = along ? [a, b] : [b, a],
+          r = p.between(0.6, 1.15);
+        p.stain(x + 0.5, z + 0.6, r * 1.5, r * 1.2, '34,62,40', 0.5);
+        p.stain(x, z, r, r * 0.9, '66,112,54', 0.8);
+        p.stain(x - r * 0.25, z - r * 0.3, r * 0.5, r * 0.4, '142,180,84', 0.6);
+      }
   if (!barn)
     for (const at of [2.5, 6.5]) {
       p.rect(at * cell - 2, 0, 4, LAND, '#8d8b74', 0.55);

@@ -42,12 +42,12 @@ import type { Vec } from './vehicle-parts';
 export type Cinematic = 'title' | 'victory';
 
 const AFTERNOON: SkyMood = {
-  zenith: '#2f8fe6',
-  middle: '#86cdf6',
-  horizon: '#ffe6ae',
-  glow: '#fff8e0',
+  zenith: '#2583df',
+  middle: '#6fc0f2',
+  horizon: '#ffdc9c',
+  glow: '#ffefc4',
   sun: [0.3, 0.27, -0.91],
-  halo: 1,
+  halo: 0.72,
   rays: 0,
   cloud: '#ffffff',
   shade: '#a8c8ee',
@@ -161,13 +161,15 @@ function StageLight({
   });
   return (
     <>
-      <hemisphereLight args={finale ? ['#ffd9b0', '#c07a4a', 1.15] : ['#d8e8ff', '#e0a860', 1.1]} />
+      <hemisphereLight
+        args={finale ? ['#ffd9b0', '#c07a4a', 1.15] : ['#cfe2ff', '#d99c58', 1.02]}
+      />
       <directionalLight
         key={reach}
         ref={sun}
         position={[x * 40 + 14, lift * 40, z * 26]}
         color={finale ? '#ffb765' : '#ffdf9e'}
-        intensity={finale ? 4.8 : 5.4}
+        intensity={finale ? 4.8 : 5}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-reach}

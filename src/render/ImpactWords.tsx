@@ -7,6 +7,7 @@ import {
   Vector3,
   type Mesh,
   type OrthographicCamera,
+  type PerspectiveCamera,
 } from 'three';
 import type { SimView } from '../ui/sim-client';
 import { LETTERING, letteringReady } from './fonts';
@@ -81,6 +82,8 @@ function drawWords(canvas: HTMLCanvasElement) {
 
 /** Places to try beside the pops, in half widths of the word, the nearest first. */
 const STEPS = [0.4, 0.8, 1.2, 1.6, 2, 2.6, 3.2, 3.9].reduce((all, s) => [...all, s, -s], [0]);
+// Share of half the screen between the posts of the cab.
+const WINDSCREEN = 0.91;
 // Metres a vehicle or its boom may still move while a word is up.
 const BERTH = 0.35;
 
@@ -230,6 +233,18 @@ export function ImpactWords({
           place.lift = Math.min(lift, Math.max(1.6, ceiling));
         }
       }
+    }
+    if (!flat) {
+      // Seen from a cab a word keeps between the posts; one beside or behind it stays away.
+      const away = mesh.getWorldPosition(at).distanceTo(camera.position),
+        metres =
+          away *
+          Math.tan(((camera as PerspectiveCamera).fov * Math.PI) / 360) *
+          (size.width / size.height);
+      at.project(camera);
+      mesh.visible = at.z < 1 && Math.abs(at.x) < 1.15;
+      const free = Math.max(0, WINDSCREEN - (height * 1.45) / metres);
+      place.aside = (Math.max(-free, Math.min(free, at.x)) - at.x) * metres;
     }
     mesh.position
       .addScaledVector(right, place.aside)

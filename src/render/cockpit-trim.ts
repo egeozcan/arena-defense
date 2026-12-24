@@ -259,7 +259,7 @@ export const CHARM_HOOK = seen(0.862, 0.012, 0.93);
 /** Something of their own on the padding, in front of the left window. */
 export function buildKeepsake(kind: VehicleKind) {
   const root = new Group();
-  root.position.set(...seen(0.594, 0.884, 0.8));
+  root.position.set(...seen(0.664, 0.858, 0.8));
   root.scale.setScalar(1.35);
   const kit = new CockpitKit(kind);
   const mug = (hue: string, x = 0) => {
