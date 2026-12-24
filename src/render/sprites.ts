@@ -314,14 +314,16 @@ const fragmentShader = /* glsl */ `
       // Wet paint: a dark foot all round, and light that runs along the rim that looks at the sun.
       vec3 foot = color * color * vec3(0.8, 0.74, 0.8);
       color = mix(foot, color * (0.94 + 0.14 * thick), smoothstep(0.0, 0.07, body));
+      // It lies thick: the far rim turns away from the sun and is shaded on its inner side.
+      float lee = max(0.0, dot(way, normalize(vec2(0.79, -0.61))));
+      color = mix(color, color * vec3(0.66, 0.58, 0.72), lee * smoothstep(0.19, 0.08, body) * (1.0 - dry));
       float sunny = max(0.0, dot(way, normalize(vec2(-0.79, 0.61))) + 0.15);
       float gleam = smoothstep(0.06, 0.085, body) * smoothstep(0.15, 0.11, body) * sunny;
       gleam += smoothstep(0.74, 0.8, grain) * smoothstep(0.12, 0.2, body) * 0.6;
       color = mix(color, vec3(1.0, 0.985, 0.94), min(0.8, gleam * 0.85) * (1.0 - dry));
-      // It dries into the floor, dull and dusty, and leaves the bright colours to what still flies.
-      vec3 dull = mix(vec3(dot(color, vec3(0.3, 0.59, 0.11))), color, 0.62) * vec3(0.7, 0.66, 0.68);
-      color = mix(color, dull, dry);
-      a *= 1.0 - dry * (0.3 + 0.25 * smoothstep(0.55, 0.3, grain));
+      // Dry it is a shade deeper, without its shine, and worn off the highest grains of the floor.
+      color = mix(color, color * vec3(0.9, 0.86, 0.9), dry);
+      a *= 1.0 - dry * 0.45 * smoothstep(0.5, 0.3, grain);
     } else {
       // Four chevrons marching toward +y, fading out at both ends of the lane.
       float lane = vP.y * 0.5 + 0.5;

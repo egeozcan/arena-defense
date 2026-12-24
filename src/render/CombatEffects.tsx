@@ -361,7 +361,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         wide,
         powder(s.color),
         0.96 * Math.min(1, age / 6, (STAIN_TICKS - age) / 160),
-        smoke(s.x * 31 + s.z * 17, (age - 20) / 130),
+        smoke(s.x * 31 + s.z * 17, (age / STAIN_TICKS - 0.45) / 0.5),
       );
     }
     const scraps = sim.traces?.scraps ?? [];

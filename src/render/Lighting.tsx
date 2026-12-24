@@ -27,8 +27,8 @@ interface Mood {
 }
 /** Late morning on the farm, a golden afternoon on the building site. */
 const MOODS: Record<ArenaKind, Mood> = {
-  barn: { key: '#ffe2b4', sky: '#a8cdff', bounce: '#5b6a48', power: 4.3, sun: [-24, 25, 15] },
-  yard: { key: '#ffd8a2', sky: '#9cc2ff', bounce: '#86694a', power: 4.3, sun: [-25, 23, 17] },
+  barn: { key: '#ffe2b4', sky: '#a8cdff', bounce: '#6d6844', power: 5.1, sun: [-24, 25, 15] },
+  yard: { key: '#ffd296', sky: '#a6c4ff', bounce: '#8e6a44', power: 5.3, sun: [-25, 23, 17] },
 };
 /**
  * From the seat of a machine the sun stands low over the southern fence, where most drives begin:
@@ -132,11 +132,11 @@ export function Lighting({
   const reach = Math.hypot(width, depth) / 2 + 3;
   return (
     <>
-      <ambientLight intensity={driven ? 0.26 : 0.55} color={driven ? '#b9c8ff' : '#c9c6ff'} />
+      <ambientLight intensity={driven ? 0.26 : 0.36} color={driven ? '#b9c8ff' : '#c9c6ff'} />
       <hemisphereLight
         key={`${kind}${driven}`}
         ref={fill}
-        args={[mood.sky, mood.bounce, driven ? 0.95 : 1]}
+        args={[mood.sky, mood.bounce, driven ? 0.95 : 0.86]}
       />
       <directionalLight
         key={`${kind}${reach}${driven}`}

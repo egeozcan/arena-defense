@@ -30,6 +30,9 @@ const /** Feathers are neither lacquer nor padding, and the roof keeps the sun o
   /** The pale buckskin of a glove, and the thread that holds it together. */
   BUCKSKIN = '#f0d9ae',
   SEAM = '#fff4d6',
+  /** The second layer round its finger tips, and the welt between leather and canvas. */
+  TIP = '#c08a50',
+  PIPING = '#8d5a30',
   HIDE: Finish = [0.8, 0, 0.05];
 
 /** The canvas on the back of the gloves: always a colour that stands out from the machine. */
@@ -115,6 +118,8 @@ type Spot = (down: number, side: number, out: number) => Vec;
 /** How far apart two fingers lie on the grip, and how thick they are. */
 const FINGER = 0.0385,
   THICK = 0.0198;
+/** So far down from the knuckles reaches the leather. */
+const YOKE = 0.031;
 /** The back of the glove from the knuckles to the wrist: how far down, how wide and how thick. */
 const BACK = [
   [-0.018, 0.03, 0.006],
@@ -138,28 +143,41 @@ function glove(
 ) {
   const round = (v: number) => Math.sign(v) * Math.abs(v) ** 0.9,
     steps = 32;
-  // Canvas for the back, cut off at the knuckles where the leather begins.
-  kit.skin(
-    BACK.map(([down, wide, thick]) =>
-      Array.from({ length: steps + 1 }, (_, i) => {
-        const a = (i / steps) * Math.PI * 2;
-        return spot(down, round(Math.cos(a)) * wide, round(Math.sin(a)) * thick);
-      }),
-    ),
-    canvas,
-    CLOTH,
-    true,
-  );
-  /** A point on the back of it, or a little above. */
-  const upon = (down: number, side: number, over: number) => {
+  /** How wide and how thick the hand is so far down. */
+  const girth = (down: number) => {
     const n = Math.max(
         1,
         BACK.findIndex(([d]) => d >= down),
       ),
       [low, high] = [BACK[n - 1], BACK[n]],
-      t = (down - low[0]) / (high[0] - low[0]),
-      wide = low[1] + (high[1] - low[1]) * t,
-      thick = low[2] + (high[2] - low[2]) * t,
+      t = (down - low[0]) / (high[0] - low[0]);
+    return [low[1] + (high[1] - low[1]) * t, low[2] + (high[2] - low[2]) * t];
+  };
+  const ring = (down: number, more = 0) => {
+    const [wide, thick] = girth(down);
+    return Array.from({ length: steps + 1 }, (_, i) => {
+      const a = (i / steps) * Math.PI * 2;
+      return spot(down, round(Math.cos(a)) * (wide + more), round(Math.sin(a)) * (thick + more));
+    });
+  };
+  // Leather down to the yoke, canvas from there to the cuff, and piping over the seam.
+  const rows = BACK.map(([down]) => down);
+  kit.skin(
+    [...rows.filter((d) => d < YOKE), YOKE].map((d) => ring(d)),
+    BUCKSKIN,
+    HIDE,
+    true,
+  );
+  kit.skin(
+    [YOKE - 0.002, ...rows.filter((d) => d > YOKE)].map((d) => ring(d, -0.0012)),
+    canvas,
+    CLOTH,
+    true,
+  );
+  kit.pipe(ring(YOKE, 0.0002), 0.0026, PIPING, HIDE);
+  /** A point on the back of it, or a little above. */
+  const upon = (down: number, side: number, over: number) => {
+    const [wide, thick] = girth(down),
       cos = Math.min(1, Math.abs(side) / wide) ** (1 / 0.9);
     return spot(down, side, Math.sqrt(Math.max(0, 1 - cos * cos)) ** 0.9 * thick + over);
   };
@@ -192,35 +210,36 @@ function glove(
       across,
     );
   }
-  // What little light falls between two fingers is brown.
+  // The tips are where a glove wears through, so a second layer is sewn round each of them.
+  for (const i of [-1, 0, 1]) {
+    const x = i * FINGER;
+    kit.limb(
+      [118, 146, 174, 202, 224].map((a) => curl(x, a, THICK + 0.0002)),
+      (t) => THICK * (1.075 - 0.09 * t * t),
+      TIP,
+      HIDE,
+      across,
+    );
+  }
+  // Hardly any light falls between two fingers.
   for (const e of [-0.5, 0.5]) {
     const x = e * FINGER;
     kit.pipe(
       [
-        spot(0.022, e * 0.031, 0.0225),
-        spot(0.0, e * 0.035, 0.022),
+        spot(0.012, e * 0.033, 0.0265),
+        spot(0.0, e * 0.035, 0.0225),
         curl(x, 46, THICK + 0.0155),
         curl(x, 88, THICK + 0.0095),
         curl(x, 132, THICK + 0.0065),
       ],
-      0.0052,
-      '#5e3417',
+      0.0046,
+      '#4a3324',
       CLOTH,
     );
   }
-  // The leather ends in a welt across the knuckles, and three darts are sewn down the back.
-  kit.pipe(
-    Array.from({ length: 9 }, (_, i) => {
-      const side = (i / 8) * 2 - 1;
-      return upon(0.021 - 0.006 * Math.cos(side * Math.PI * 3), side * 0.05, 0.0012);
-    }),
-    0.0034,
-    BUCKSKIN,
-    HIDE,
-  );
   for (const i of [-1, 0, 1])
     for (let n = 0; n < 4; n++) {
-      const [from, to] = [0.032 + n * 0.0088, 0.0375 + n * 0.0088];
+      const [from, to] = [0.038 + n * 0.0082, 0.0432 + n * 0.0082];
       kit.pipe(
         [from, (from + to) / 2, to].map((down) =>
           upon(down, i * (0.026 - (down - 0.026) * 0.16), 0.0008),
@@ -232,28 +251,31 @@ function glove(
     }
   // The thumb leaves the wrist on its side and is pressed along the grip.
   const along = (x: number, y: number, z: number): Vec => [thumb * x, y - bend * x * x, -grip - z];
+  const reach: Vec[] = hooked
+    ? [
+        along(0.02, -0.05, 0.02),
+        along(0.045, -0.043, 0.026),
+        along(0.066, -0.032, 0.016),
+        along(0.077, -0.026, -0.006),
+        along(0.079, -0.021, -0.026),
+      ]
+    : [
+        along(0.02, -0.05, 0.02),
+        along(0.043, -0.036, 0.0285),
+        along(0.058, -0.016, 0.0275),
+        along(0.0665, 0.004, 0.0215),
+        along(0.07, 0.019, 0.012),
+      ];
   kit.limb(
-    [
-      ...(hooked
-        ? [
-            along(0.02, -0.05, 0.02),
-            along(0.045, -0.043, 0.026),
-            along(0.066, -0.032, 0.016),
-            along(0.077, -0.026, -0.006),
-            along(0.079, -0.021, -0.026),
-          ]
-        : [
-            along(0.02, -0.05, 0.02),
-            along(0.043, -0.036, 0.0285),
-            along(0.058, -0.016, 0.0275),
-            along(0.0665, 0.004, 0.0215),
-            along(0.07, 0.019, 0.012),
-          ]),
-    ],
+    reach,
     (t) => 0.0208 * (1.02 + 0.09 * Math.sin(t * Math.PI * 2.4) - 0.1 * t),
     BUCKSKIN,
     HIDE,
   );
+  const last = reach[reach.length - 1],
+    before = reach[reach.length - 2],
+    half = last.map((v, i) => (v + before[i]) / 2) as Vec;
+  kit.limb([before, half, last], (t) => 0.0208 * (1.09 - 0.02 * t), TIP, HIDE);
 }
 
 function cuffs(

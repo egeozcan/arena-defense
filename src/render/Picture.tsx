@@ -69,14 +69,14 @@ export const OVERVIEW: Look = {
   from: 0.86,
   blur: 0.0015,
   focus: [-2, -1, 3, 30],
-  middle: 0.86,
-  contrast: 0.3,
-  vibrance: 0.2,
+  middle: 0.92,
+  contrast: 0.46,
+  vibrance: 0.26,
   // The same warm sun and violet shade as from the driver's seat.
-  low: [0.004, 0.0, 0.034],
-  high: [0.026, 0.012, -0.02],
+  low: [-0.012, -0.012, 0.012],
+  high: [0.034, 0.016, -0.022],
   rim: 0,
-  air: 0.62,
+  air: 0.7,
 };
 export const DRIVING: Look = {
   ...OVERVIEW,

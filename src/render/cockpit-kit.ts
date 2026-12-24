@@ -685,9 +685,9 @@ export class CockpitKit {
       const less = dusk?.getX(i) ?? 0;
       colors.set(
         [
-          color.r * light * (1 - 0.5 * less),
-          color.g * light * (1 - 0.68 * less),
-          color.b * light * (1 - 0.82 * less),
+          color.r * light * (1 - 0.56 * less),
+          color.g * light * (1 - 0.66 * less),
+          color.b * light * (1 - 0.7 * less),
         ],
         i * 3,
       );
@@ -816,79 +816,6 @@ export class CockpitKit {
     this.add(tube, new Matrix4(), hue, finish);
     const tip = points[points.length - 1];
     this.ball(thick(1), tip, hue, { finish });
-  }
-
-  /**
-   * A feather along the points, flat across `side`: `wide` gives half its width from 0 at the root
-   * to 1 at the tip. A quill runs down its middle, and it is dusky at its root and its edges.
-   */
-  feather(
-    points: Vec[],
-    side: Vec,
-    wide: (t: number) => number,
-    thick: number,
-    hue: string,
-    finish: Finish,
-    /** Where the wind has parted it, along its length: one side has a notch there. */
-    parted: number[] = [],
-  ) {
-    const curve = new CatmullRomCurve3(points.map((p) => new Vector3(...p))),
-      rings = 44,
-      round = 24,
-      flat = new Vector3(...side).normalize();
-    const at = new Float32Array((rings + 1) * (round + 1) * 3),
-      dusk = new Float32Array((rings + 1) * (round + 1)),
-      index: number[] = [];
-    const [p, along, across, up] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
-    for (let i = 0; i <= rings; i++) {
-      // Closer together towards the tip, which is round.
-      const t = 1 - (1 - i / rings) ** 1.35,
-        half = wide(t);
-      curve.getPoint(t, p);
-      curve.getTangent(t, along);
-      across.copy(flat).addScaledVector(along, -flat.dot(along)).normalize();
-      up.crossVectors(across, along);
-      const deep = thick * Math.min(1, half / thick) * (0.72 + 0.28 * Math.sin(Math.PI * t));
-      for (let k = 0; k <= round; k++) {
-        const a = (k / round) * Math.PI * 2,
-          x = Math.cos(a),
-          // The quill stands out along the middle, less and less towards the tip.
-          y = Math.sin(a) + 0.42 * Math.exp(-((x * 7) ** 2)) * Math.sign(Math.sin(a)) * (1 - t);
-        const n = i * (round + 1) + k;
-        const split = parted.reduce(
-            (deep, at, m) =>
-              x * (m % 2 ? -1 : 1) > 0 ? Math.max(deep, 1 - Math.abs(t - at) / 0.035) : deep,
-            0,
-          ),
-          reach = x * half * (1 - 0.24 * split * Math.abs(x));
-        at.set(
-          [
-            p.x + across.x * reach + up.x * y * deep,
-            p.y + across.y * reach + up.y * y * deep,
-            p.z + across.z * reach + up.z * y * deep,
-          ],
-          n * 3,
-        );
-        // Deeper in colour at its root, along its edges and at the tip.
-        dusk[n] = Math.min(
-          1,
-          Math.abs(x) ** 3.6 * 1.05 +
-            Math.max(0, 0.4 - t) * 1.5 +
-            Math.max(0, t - 0.72) * 2.4 +
-            split * 0.5,
-        );
-        if (i < rings && k < round) {
-          const [c, d] = [n + round + 1, n + round + 2];
-          index.push(n, c, n + 1, n + 1, c, d);
-        }
-      }
-    }
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(at, 3));
-    g.setIndex(index);
-    g.computeVertexNormals();
-    g.setAttribute('dusk', new BufferAttribute(dusk, 1));
-    this.add(g, new Matrix4(), hue, finish);
   }
 
   ball(r: number, position: Vec, hue: string, { rot, finish = GLOSS }: Placing = {}, scale?: Vec) {

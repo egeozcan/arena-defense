@@ -211,14 +211,14 @@ export const DEVELOP = /* glsl */ `
       c = mix(c, mix(vec3(tone), c, 0.8), air);
       c = mix(c, c * 0.72 + uHaze.rgb * 0.27, air);
     } else if (uHaze.a < 0.5 && uAir > 0.0 && uSharp.x > 0.0) {
-      // The arena is the stage. Around it everything is a little paler, cooler and flatter.
+      // The arena is the stage, and the light is on it. Around it everything is a stop darker.
       vec3 w = (uWorld * vec4(viewAt(at), 1.0)).xyz;
       float away = length(max(abs(w.xz) - uSharp, 0.0));
       float air = (smoothstep(0.6, 5.0, away) * 0.55 + smoothstep(4.0, 24.0, away) * 0.45) * uAir;
       float tone = dot(c, vec3(0.3, 0.59, 0.11));
-      // It steps back into the air, not into the dark: shadows fill with sky, lights come down.
-      c = mix(c, mix(vec3(tone), c, 0.62), air);
-      c = mix(c, c * vec3(0.66, 0.72, 0.78) + vec3(0.075, 0.1, 0.125), air);
+      // Lights come down more than shadows do, which takes contrast away without any veil.
+      c = mix(c, mix(vec3(tone), c, 0.9), air);
+      c = mix(c, c * mix(vec3(0.9, 0.93, 0.98), vec3(0.66, 0.7, 0.75), smoothstep(0.1, 0.75, tone)), air);
     }
     vec3 glow = texture2D(uGlow, at).rgb * uBloom;
     c = 1.0 - (1.0 - c) * (1.0 - min(glow, 1.0));

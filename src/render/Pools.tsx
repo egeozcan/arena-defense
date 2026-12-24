@@ -180,13 +180,13 @@ const OIL = /* glsl */ `
       float hue = shore * 0.62 + film * 0.5;
       vec3 band = 0.5 + 0.5 * cos(6.2832 * (hue + vec3(0.0, 0.33, 0.67)));
       float veil = smoothstep(0.03, 0.12, shore) * (0.3 + 0.7 * smoothstep(0.3, 0.62, puff(p * 0.6 + 17.0)));
-      c = mix(vec3(0.085, 0.05, 0.07), vec3(0.1, 0.06, 0.13), puff(q)) + band * veil * 0.12;
+      c = mix(vec3(0.085, 0.05, 0.07), vec3(0.1, 0.06, 0.13), puff(q)) + band * veil * 0.2 + band * smoothstep(0.02, 0.1, shore) * smoothstep(0.4, 0.14, shore) * 0.3;
       // Dirty as it is, it keeps most of the sky's blue to itself; the colour is all in the film.
-      sky = mix(vec3(dot(sky, vec3(0.3, 0.5, 0.2))), sky, 0.72) * vec3(0.95, 0.92, 0.95);
-      sky = mix(sky, sky * (0.55 + 0.9 * band), 0.38 * veil);
+      sky = mix(vec3(dot(sky, vec3(0.3, 0.5, 0.2))), sky, 0.3) * vec3(0.86, 0.78, 0.82);
+      sky = mix(sky, sky * (0.3 + 1.25 * band), 0.62 * veil);
     }
     c = mix(c, sky, isOrthographic ? clamp(0.13 + 0.95 * fresnel + bend * 0.16, 0.0, 0.82)
-      : clamp(0.1 + 1.5 * pow(1.0 - facing, 3.0), 0.0, 0.9) * smoothstep(0.0, 0.2, shore));
+      : clamp(0.08 + 0.72 * fresnel, 0.0, 0.52) * smoothstep(0.0, 0.2, shore));
     // The swollen edge gleams on the side of the sun.
     if (!isOrthographic)
       c += vec3(1.0, 0.92, 0.76) * smoothstep(0.11, 0.05, shore) * smoothstep(0.01, 0.045, shore)

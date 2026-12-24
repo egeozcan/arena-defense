@@ -670,8 +670,8 @@ function roadPlate(p: Painter, x: number, z: number, w: number, d: number) {
 }
 
 /** What the yard was poured of, and the newer strip along the wall: cool, so that sand looks warm. */
-const CONCRETE = '#98a0a4',
-  STRIP = '#8b949b';
+const CONCRETE = '#9aa29b',
+  STRIP = '#87928f';
 /**
  * How the yard was poured: [x, z, width, depth] of every slab. No two rows were divided the same
  * way, or the floor would be a sheet of squared paper.
@@ -832,7 +832,7 @@ function badge(p: Painter, x: number, z: number, r: number) {
   ctx.translate(x, z);
   // It is read from the corner that everyone looks from.
   ctx.rotate(-Math.PI / 4);
-  ctx.globalAlpha = 0.72;
+  ctx.globalAlpha = 0.94;
   round(0, 0, 1, 1, '#d8a94e');
   round(0, 0, 0.9, 0.9, white);
   round(0, 0, 0.84, 0.84, '#2f7f88');
@@ -867,14 +867,14 @@ function badge(p: Painter, x: number, z: number, r: number) {
   ctx.restore();
   ctx.lineCap = 'round';
   // Half a day's traffic crosses it on the same line.
-  for (let i = 0; i < 90; i++) {
-    const along = p.between(-1.1, 1.1) * r,
+  for (let i = 0; i < 44; i++) {
+    const along = p.between(0.45, 1.1) * r * (i % 4 < 2 ? 1 : -1),
       off = (i % 2 ? 0.8 : -0.8) + (p.rng.next() + p.rng.next() - 1) * 0.5;
     p.blob(
       x + along,
       z + off + along * 0.22,
-      p.between(0.08, 0.5),
-      p.between(0.04, 0.16),
+      p.between(0.06, 0.3),
+      p.between(0.03, 0.1),
       0.5,
       8,
       3,
@@ -892,7 +892,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
   const slabs = yardSlabs(w, d);
   p.fill(CONCRETE);
   // The yard was poured as the money came in, and each slab has a mix of its own.
-  const mixes = ['#a3a49f', '#828b92', '#b7b2a3', '#76808a', '#a99d8c', '#8d979b', '#bcb9ad'];
+  const mixes = ['#a6a896', '#7f8a86', '#bdb79e', '#727e7d', '#b0a287', '#8b9791', '#c2bea6'];
   slabs.forEach(([x, z, a, b], i) => {
     p.rect(x, z, a, b, mixes[(i * 5 + 2) % mixes.length]);
     // Each has settled at a height of its own.
@@ -903,7 +903,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
       i % 2
         ? ctx.createLinearGradient(x, z, x + a, z + b)
         : ctx.createLinearGradient(x + a, z, x, z + b);
-    lean.addColorStop(0, 'rgba(66,72,90,0.26)');
+    lean.addColorStop(0, 'rgba(58,70,72,0.26)');
     lean.addColorStop(0.45, 'rgba(120,124,128,0)');
     lean.addColorStop(1, 'rgba(240,232,208,0.22)');
     ctx.fillStyle = lean;
@@ -916,9 +916,9 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
       [x + a, z, -reach, b, -reach, 0],
     ]) {
       const grime = ctx.createLinearGradient(x0, z0, x0 + dx, z0 + dz);
-      grime.addColorStop(0, 'rgba(56,52,62,0.3)');
-      grime.addColorStop(0.35, 'rgba(56,52,62,0.12)');
-      grime.addColorStop(1, 'rgba(56,52,62,0)');
+      grime.addColorStop(0, 'rgba(62,58,48,0.3)');
+      grime.addColorStop(0.35, 'rgba(62,58,48,0.12)');
+      grime.addColorStop(1, 'rgba(62,58,48,0)');
       ctx.fillStyle = grime;
       ctx.fillRect(Math.min(x0, x0 + x1), Math.min(z0, z0 + z1), Math.abs(x1), Math.abs(z1));
     }
@@ -929,7 +929,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
       p.rng.next() * d,
       p.between(4, 9),
       p.between(2, 5),
-      p.pick(['72,80,96', '206,204,190']),
+      p.pick(['70,82,82', '214,208,184']),
       0.14,
       p.between(0, 3),
     );
@@ -944,9 +944,9 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
     const fade = level
       ? ctx.createLinearGradient(x, 0, x + a, 0)
       : ctx.createLinearGradient(0, z, 0, z + b);
-    fade.addColorStop(0, `rgba(74,66,88,${deep})`);
-    fade.addColorStop(0.4, `rgba(74,66,88,${deep * 0.45})`);
-    fade.addColorStop(1, 'rgba(74,66,88,0)');
+    fade.addColorStop(0, `rgba(66,64,58,${deep})`);
+    fade.addColorStop(0.4, `rgba(66,64,58,${deep * 0.45})`);
+    fade.addColorStop(1, 'rgba(66,64,58,0)');
     ctx.fillStyle = fade;
     ctx.fillRect(Math.min(x, x + a), Math.min(z, z + b), Math.abs(a), Math.abs(b));
   }
@@ -972,14 +972,24 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
       0.24,
     );
   // Joints: a dark groove with one lit lip.
-  const joint = (points: [number, number][]) => {
-    p.line(
-      points.map(([x, z]): [number, number] => [x + 0.11, z + 0.11]),
-      '#dde1da',
-      0.13,
-      0.75,
-    );
-    p.line(points, '#474c57', 0.15, 0.9);
+  // Some gape, others are packed with sand, and none is as wide at one end as at the other.
+  const joint = ([[x0, z0], [x1, z1]]: [number, number][]) => {
+    const steps = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 1.6),
+      open = p.between(0.6, 1.25),
+      points: [number, number][] = [
+        [x0, z0],
+        [x1, z1],
+      ];
+    for (let i = 0; i < steps; i++) {
+      const at = (t: number, off = 0): [number, number] => [
+          x0 + ((x1 - x0) * t) / steps + off,
+          z0 + ((z1 - z0) * t) / steps + off,
+        ],
+        wide = open * p.between(0.6, 1.35);
+      p.line([at(i, 0.09), at(i + 1.04, 0.09)], '#e3e0cc', 0.1 * wide, 0.6);
+      if (p.rng.next() < 0.3) p.line([at(i), at(i + 1.04)], '#a98d63', 0.17 * wide, 0.8);
+      else p.line([at(i), at(i + 1.04)], '#4b4a47', 0.12 * wide, 0.82);
+    }
     relief.line(points, '#a40000', 0.34, 0.5);
     relief.line(points, '#200000', 0.13);
   };
@@ -1012,8 +1022,8 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
   for (let i = 0; i < 6; i++) {
     const x = w / 2 - 24 + i * 8 + 4;
     if (Math.abs(x - 33) < 4.4 || x < 8 || x > w - 8) continue;
-    const tone = i % 2 ? '#4a7f87' : '#b3714c';
-    p.rect(x - 3.4, 2.4, 6.8, 5.4, tone, 0.82);
+    const tone = i % 2 ? '#2f8791' : '#c8693c';
+    p.rect(x - 3.4, 2.4, 6.8, 5.4, tone, 0.94);
     p.line(
       [
         [x - 3.4, 7.8],
@@ -1025,16 +1035,16 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
       0.3,
       0.95,
     );
-    p.text(String(++bay), x, 5, 3.4, white, 0.78);
+    p.text(String(++bay), x, 5, 3.6, white, 0.95);
     // Paint goes where wheels go: in two bands that lead in from the open side, in flakes.
     for (const side of [-1.25, 1.25])
-      for (let n = 0; n < 70; n++) {
-        const into = p.rng.next() ** 2.2;
+      for (let n = 0; n < 34; n++) {
+        const into = p.rng.next() ** 3.4;
         p.blob(
           x + side + (p.rng.next() + p.rng.next() - 1) * 0.5,
           7.9 - into * 4.6,
-          p.between(0.05, 0.2) * (1.5 - into),
-          p.between(0.1, 0.42) * (1.5 - into),
+          p.between(0.04, 0.13) * (1.5 - into),
+          p.between(0.08, 0.3) * (1.5 - into),
           0.5,
           8,
           3,
@@ -1051,7 +1061,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
   const road = d * 0.47,
     half = 2.9;
   p.rect(0, road - half - 0.16, w, half * 2 + 0.32, '#3c4048', 0.7);
-  p.rect(0, road - half, w, half * 2, '#4b515e');
+  p.rect(0, road - half, w, half * 2, '#474f51');
   // Tarmac lies a little higher than the slabs, on a kerb of its own making.
   relief.rect(0, road - half - 0.1, w, half * 2 + 0.2, '#a000ff');
   for (let i = 0; i < 60; i++)
@@ -1080,7 +1090,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
     [45, road - 1.7, 3.4, 3],
     [52.8, road + 0.6, 4.6, 1.7],
   ]) {
-    p.rect(x, z, a, b, '#414857');
+    p.rect(x, z, a, b, '#3e4648');
     relief.rect(x - 0.05, z - 0.05, a + 0.1, b + 0.1, '#8600ff');
     relief.rect(x, z, a, b, '#ae00ff');
     ctx.strokeStyle = '#343b43';
@@ -1109,7 +1119,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
     0.75,
     [2.6, 2],
   );
-  p.wear(0, road - half, w, half * 2, '#626876', 700, 0.4);
+  p.wear(0, road - half, w, half * 2, '#666d6a', 700, 0.4);
   // Sand has blown in along both kerbs and lies in tongues over the line.
   for (let i = 0; i < 120; i++) {
     const s = i % 2 ? 1 : -1,
@@ -1263,7 +1273,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
     hazard(p, x, from + 0.4, 0.42, road - half - from - 0.8, 0.92);
     hazard(p, x, road + half + 0.4, 0.42, to - road - half - 0.8, 0.92);
   }
-  p.wear(kx - 0.4, kz - 0.4, kw + 0.8, kd + 0.8, CONCRETE, 190, 0.5);
+  p.wear(kx - 0.4, kz - 0.4, kw + 0.8, kd + 0.8, CONCRETE, 80, 0.5);
   p.wear(6, from, 3, to - from, CONCRETE, 60, 0.4);
   p.wear(w - 9, from, 3, to - from, CONCRETE, 60, 0.4);
 
