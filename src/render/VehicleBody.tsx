@@ -511,6 +511,7 @@ function EngineHump({ paint }: { paint: string }) {
           { z: 0.1, w: 0.8, h: 0.4, r: 0.13, crown: 0.03 },
           { z: 0.56, y: -0.05, w: 0.74, h: 0.26, r: 0.1 },
         ]}
+        seams={[-0.42, 0.28]}
       />
       {[0, 1, 2, 3, 4].map((n) => (
         <Box
@@ -567,6 +568,7 @@ export function EngineDeck({
           { z: nose - 0.14, w: wide * 2 + 0.01, h: tracked ? 0.44 : 0.64, r: 0.075 },
           { z: nose + 0.01, w: wide * 2 - 0.1, h: tracked ? 0.38 : 0.6, r: 0.1 },
         ]}
+        seams={[0.08]}
       />
       <Paint
         position={[0, tracked ? 0.872 : 0.713, (nose - 1.11) / 2]}

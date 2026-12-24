@@ -492,6 +492,43 @@ export function hull(cuts: Cut[], end = 0.06) {
   });
 }
 
+/** What a body measures at any place between its cuts. */
+function cutAt(cuts: Cut[], z: number): Cut {
+  const next = Math.max(
+      1,
+      cuts.findIndex((cut) => cut.z >= z),
+    ),
+    [a, b] = [cuts[next - 1], cuts[next]],
+    t = (z - a.z) / (b.z - a.z);
+  const mix = (from = 0, to = 0) => from + (to - from) * t;
+  return {
+    z,
+    y: mix(a.y, b.y),
+    w: mix(a.w, b.w),
+    h: mix(a.h, b.h),
+    r: mix(a.r, b.r),
+    crown: mix(a.crown, b.crown),
+    top: mix(a.top ?? 1, b.top ?? 1),
+  };
+}
+/** A strip laid once round a hull, following its shape: a painted stripe, or a joint in the sheet. */
+export function girdle(cuts: Cut[], z: number, wide: number, proud: number) {
+  return keep(`girdle${JSON.stringify(cuts)},${z},${wide},${proud}`, () => {
+    const edge = Math.min(wide * 0.2, proud);
+    return loft(
+      [
+        [-wide / 2, 0.004],
+        [-wide / 2 + edge, -proud],
+        [wide / 2 - edge, -proud],
+        [wide / 2, 0.004],
+      ].map(([off, inset]) => {
+        const { y = 0, w, h, r, crown, top } = cutAt(cuts, z + off);
+        return outline(w, h, r, { inset, crown, top }).map(([x, v]): Spot => [x, y + v, z + off]);
+      }),
+    );
+  });
+}
+
 /** A mudguard: a crowned plate bent round the axle along x, between two angles from the front. */
 export function arch(r: number, thick: number, wide: number, from: number, to: number, crown = 0) {
   return keep(`arch${[r, thick, wide, from, to, crown]}`, () => {

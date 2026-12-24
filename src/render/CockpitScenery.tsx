@@ -579,18 +579,43 @@ function Skyline({ arena: { width: w, depth: d } }: { arena: Arena }) {
   return <mesh geometry={geometry} material={distant} raycast={() => null} />;
 }
 
+const built = new Map<string, ReturnType<typeof build>>();
+function build({ width, depth, kind }: Arena, above: boolean) {
+  const k = new Town(23);
+  (kind === 'barn' ? farm : yard)(k, width, depth, above);
+  return { geometry: k.build(), feet: k.feet, plants: k.plants };
+}
+/** Everything that stands around an arena. Built once, and kept: there are only two arenas. */
+function neighbours(arena: Arena, above: boolean) {
+  const key = `${arena.kind}${arena.width}${arena.depth}${above}`;
+  let made = built.get(key);
+  if (!made) built.set(key, (made = build(arena, above)));
+  return made;
+}
+
+/** Tells whether something as wide as `room` can grow at a spot without standing in a building. */
+export function clearing(arena: Arena, above: boolean) {
+  const { feet } = neighbours(arena, above);
+  return (x: number, z: number, room: number) =>
+    feet.every(([fx, fz, w, d, turn]) => {
+      const [dx, dz] = [x - fx, z - fz],
+        [c, s] = [Math.cos(turn), Math.sin(turn)];
+      return Math.abs(dx * c - dz * s) > w / 2 + room || Math.abs(dx * s + dz * c) > d / 2 + room;
+    });
+}
+
 export function CockpitScenery({ arena, above = false }: { arena: Arena; above?: boolean }) {
   const { width, depth, kind } = arena;
   const rich = useQuality() === 'high';
-  const made = useMemo(() => {
-    const k = new Town(23);
-    (kind === 'barn' ? farm : yard)(k, width, depth, above);
-    return { geometry: k.build(), feet: k.feet, plants: k.plants };
-  }, [width, depth, kind, above]);
-  useEffect(() => () => made.geometry.dispose(), [made]);
+  const made = useMemo(() => neighbours(arena, above), [arena, above]);
   return (
     <>
-      <mesh geometry={made.geometry} material={propPaint(rich)} raycast={() => null} />
+      <mesh
+        geometry={made.geometry}
+        material={propPaint(rich)}
+        raycast={() => null}
+        dispose={null}
+      />
       <Feet feet={made.feet} />
       <Plants plants={made.plants} rich={rich} shadows={false} />
       <Grandstands arena={arena} above={above} />

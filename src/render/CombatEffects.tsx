@@ -13,7 +13,7 @@ import {
 } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BALLOONS } from '../sim/data';
-import { vehicleStats } from '../sim/capabilities';
+import { vehicleStats, vehicleTool } from '../sim/capabilities';
 import { sample } from '../sim/projectiles';
 import type { ImpactEvent, PopEvent } from '../sim/engine';
 import type { SimView } from '../ui/sim-client';
@@ -21,7 +21,7 @@ import { LANDING, SCRAP_TICKS, STAIN_TICKS, TREAD_TICKS } from '../ui/traces';
 import { drawStreams } from './streams';
 import { clearOfVehicles, CRUMBS, LEAD, PopRanks, SUPPORT, underBalloons } from './crowd';
 import { useCalm, useQuality } from './motion';
-import { LAY, rgb, SHAPE, smoke, SpriteBatch } from './sprites';
+import { jet, LAY, rgb, SHAPE, smoke, SpriteBatch } from './sprites';
 import { merge, paint, PropBatch } from './toon-props';
 import { flashes } from './toy-kit';
 
@@ -412,6 +412,28 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
       if (hit.kind === 'sprayer' || hit.kind === 'blower') {
         const vehicle = sim.vehicles.find((v) => v.id === hit.vehicleId);
         if (vehicle) drawStreams(hit, vehicle, sim.winds, age, thin < 1 ? sparse : particle);
+        const cone = vehicle ? vehicleTool(vehicle).cone : Math.PI;
+        if (vehicle && overview && !hit.ability && cone < 1.4) {
+          // Over the floor and under the balloons it lies as one broad fan.
+          const water = hit.kind === 'sprayer',
+            range = vehicleStats(vehicle).range,
+            [cx, cz] = hit.center;
+          sprite(
+            floor,
+            water ? SHAPE.spray : SHAPE.gust,
+            LAY.floor,
+            cx + (Math.sin(hit.angle) * range) / 2,
+            0.5,
+            cz + (Math.cos(hit.angle) * range) / 2,
+            Math.sin(cone) * range,
+            range / 2,
+            water ? (vehicleTool(vehicle).acid ? '#b6f04a' : '#4fd8f2') : '#e6fdff',
+            Math.min(1, fade * 1.8),
+            jet(cone, age / 0.4),
+            0,
+            hit.angle,
+          );
+        }
         if (!calm)
           sprite(
             air,

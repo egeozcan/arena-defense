@@ -48,6 +48,13 @@ export const SHAPE = {
    * comes from `smoke()`: which splat it is, and how far it has dried.
    */
   powder: 22,
+  /**
+   * What a fan or a nozzle blows over the floor, from its foot toward +y. Its parameter comes from
+   * `jet()`: half the angle it opens to and its age.
+   */
+  gust: 23,
+  /** The same with water in it. */
+  spray: 24,
 } as const;
 /**
  * Which of many clouds it is, a whole number, and its age from 0 to 1, as one parameter. It is never
@@ -55,6 +62,9 @@ export const SHAPE = {
  */
 export const smoke = (seed: number, age: number) =>
   (Math.abs(Math.floor(seed)) % 61) + Math.min(0.99, Math.max(0.01, age));
+/** Half the opening angle of a jet, in radians, and its age from 0 to 1. */
+export const jet = (cone: number, age: number) =>
+  Math.round(cone * 100) + Math.min(0.99, Math.max(0.01, age));
 /**
  * How a sprite is placed: facing the camera, flat on the floor, hanging down from its point,
  * or facing the camera behind whatever is round the point, as shade on the things beyond.
@@ -146,27 +156,27 @@ const fragmentShader = /* glsl */ `
       vec2 p = abs(vP);
       a = inside(pow(p.x, 0.5) + pow(p.y, 0.5) - 0.98);
     } else if (shape == 3) {
-      // A blast: long rays between short ones, no two alike, white hot in the middle, that cool to
-      // the colour and thin out to nothing at their tips.
-      float turn = atan(vP.y, vP.x) * 0.1591549 * 14.0 + param;
-      float point = mod(floor(turn), 14.0);
+      // A blast as a comic draws it: a few broad points, white in the middle, then yellow, then the
+      // colour of what burst, with a clean step between them.
+      float turn = atan(vP.y, vP.x) * 0.1591549 * 11.0 + param;
+      float point = mod(floor(turn), 11.0);
       float luck = fract(sin(point * 12.9 + vColor.g * 7.0) * 43758.5);
-      float tall = (mod(point, 2.0) < 0.5 ? 0.78 : 0.5) + 0.22 * luck;
+      float tall = (mod(point, 2.0) < 0.5 ? 0.82 : 0.6) + 0.18 * luck;
       float way = 1.0 - abs(fract(turn) - 0.5) * 2.0;
       // It bursts from the middle: a hole opens, until only the points are left flying outward.
       float spent = 1.0 - vColor.a;
-      float edge = mix(0.36 - 0.14 * spent, tall, pow(way, 1.7 + spent * 2.0));
-      float hole = smoothstep(0.12, 0.95, spent) * 0.86;
+      float edge = mix(0.46 - 0.12 * spent, tall, pow(way, 1.25 + spent * 1.2));
+      float hole = smoothstep(0.25, 1.0, spent) * 0.8;
       float along = r / edge;
-      a = inside(r - edge) * smoothstep(hole - 0.02, hole + 0.1, r + 0.1 * step(spent, 0.12));
-      a *= 1.0 - 0.75 * smoothstep(0.6, 1.0, along);
-      vec3 flame = mix(vec3(1.0, 0.74, 0.16), vColor.rgb, 0.18);
-      vec3 star = mix(flame, color * 0.94, smoothstep(0.5, 0.95, along));
-      star = mix(star, vec3(1.0, 0.985, 0.88), smoothstep(0.72, 0.3, along + 0.12 * luck) * (1.0 - spent));
+      a = inside(r - edge) * inside(hole * (0.9 + 0.2 * luck) - r + 0.001);
+      vec3 flame = mix(vec3(1.0, 0.72, 0.12), vColor.rgb, 0.14);
+      float step1 = smoothstep(0.8, 0.77, along), step2 = smoothstep(0.55, 0.5, along + spent * 0.7);
+      vec3 star = mix(mix(vColor.rgb, vec3(0.92, 0.2, 0.08), 0.35), flame, step1);
+      star = mix(star, vec3(1.0, 0.985, 0.86), step2);
       // The air around it lights up, brightest close by.
       float halo = max(0.0, 1.0 - r);
       color = mix(mix(vColor.rgb, flame, 0.4), star, a);
-      a = max(a / max(vColor.a, 0.05) * smoothstep(1.0, 0.9, spent), halo * halo * 0.34);
+      a = max(a / max(vColor.a, 0.05) * smoothstep(1.0, 0.9, spent), halo * halo * 0.22);
     } else if (shape == 4) {
       a = 1.0 - smoothstep(0.45, 1.0, r);
     } else if (shape == 5) {
@@ -238,15 +248,18 @@ const fragmentShader = /* glsl */ `
       color = mix(color, vec3(1.0), inside(max(min(q.x, q.y) - 0.13, max(q.x, q.y) - 0.48)));
     } else if (shape == 18) {
       float angle = atan(vP.y, vP.x);
-      // Nowhere quite as thick as elsewhere, and torn once it is spent.
-      float wide = (0.34 - 0.22 * param) * (0.75 + 0.25 * sin(angle * 3.0 + vColor.r * 9.0));
-      float rim = inside(r - 0.97);
-      float body = smoothstep(0.97 - wide, 0.965, r);
-      // Drawn with a dry brush: it breaks up into strokes, each shorter than the one before.
-      float hair = cloudy(vec2(angle * 2.6 + vColor.g * 20.0, r * 9.0));
-      float torn = smoothstep(param * 1.25 - 0.42, param * 1.25 - 0.3, hair * 0.7 + 0.3 * (sin(angle * 5.0 + vColor.r * 9.0) * 0.5 + 0.5));
-      a = rim * (body * body * body * 0.85 + smoothstep(0.045, 0.0, abs(r - 0.945)) * 0.55) * torn;
-      color = mix(color, vec3(1.0, 0.995, 0.96), smoothstep(0.86, 0.95, r) * (1.0 - param * 0.5));
+      // Thick arcs with tapering ends, that thin out and part as they run.
+      float sweep = angle * 0.4774648 + vColor.r * 3.0 + vColor.b * 5.0;
+      float arc = abs(fract(sweep) - 0.5) * 2.0;
+      float reach = 1.0 - 0.55 * param;
+      float taper = sqrt(max(0.0, 1.0 - pow(arc / reach, 2.6)));
+      float wide = (0.3 - 0.2 * param) * taper;
+      float outer = 0.97 - 0.04 * (1.0 - taper);
+      a = inside(r - outer) * inside(outer - wide - r) * step(arc, reach);
+      // Behind the front the air is still full of light.
+      float trail = smoothstep(outer - wide - 0.34, outer - wide * 0.5, r) * inside(r - outer);
+      color = mix(color, vec3(1.0, 0.99, 0.93), smoothstep(outer - wide * 0.72, outer - wide * 0.66, r) * 0.86);
+      a = max(a * 0.94, trail * trail * 0.2 * (1.0 - param));
     } else if (shape == 19) {
       // Lugs that lean out from the middle, pressed deeper than the band between them.
       float across = abs(vP.x);
@@ -311,8 +324,8 @@ const fragmentShader = /* glsl */ `
       // How far in from the rim: paint swells up right behind it.
       float body = reach - away;
       // At a flat angle one pixel spans a hand's breadth of it, and the edge has to be as soft.
-      float blur = clamp(fwidth(vP.x) + fwidth(vP.y), 0.012, 0.3), crisp = 1.0 - smoothstep(0.03, 0.1, blur);
-      a = smoothstep(-blur, blur, body);
+      float blur = clamp(0.6 * (fwidth(vP.x) + fwidth(vP.y)), 0.012, 0.3), crisp = 1.0 - smoothstep(0.08, 0.2, blur);
+      a = smoothstep(-blur * 0.5, blur * 0.5, body);
       // Drops lie around it, each round and whole.
       vec2 cell = floor(vP * 4.6 + seed), near = fract(vP * 4.6 + seed) - 0.5;
       vec2 drift = vec2(luck(cell + 1.7), luck(cell + 5.1)) - 0.5;
@@ -332,6 +345,36 @@ const fragmentShader = /* glsl */ `
       // Dry it is a shade deeper, without its shine, and worn off the highest grains of the floor.
       color = mix(color, color * vec3(0.9, 0.86, 0.9), dry);
       a *= 1.0 - dry * 0.45 * smoothstep(0.5, 0.3, grain);
+    } else if (shape == 23 || shape == 24) {
+      // Seen from its foot: how far out, and how far to the side of the middle.
+      float cone = floor(param) * 0.01, old = fract(param);
+      vec2 p = vec2(vP.x * sin(cone), vP.y * 0.5 + 0.5);
+      float far = length(p), side = atan(p.x, p.y) / cone;
+      float wet = float(shape == 24);
+      // Broad strokes of a brush that chase each other outward, each with a curl of its own.
+      float body = 0.0, lit = 0.0;
+      for (int i = 0; i < 7; i++) {
+        float f = float(i), luck = fract(sin(f * 43.71 + 1.3) * 43758.5);
+        float head = old * 1.5 + 0.18 + luck * 0.34 - 0.1 * abs(f - 3.0), tail = head - 0.52 - 0.2 * luck;
+        float t = (far - tail) / (head - tail);
+        if (t <= 0.0 || t >= 1.0) continue;
+        float lane = (f / 6.0 * 2.0 - 1.0) * 0.8 + 0.1 * sin(far * 9.0 + f * 2.0 - old * 6.0) * far;
+        float wide = (0.05 + 0.1 * far) * pow(t, 0.7) * sqrt(max(0.0, 1.0 - pow(t, 6.0)));
+        float off = abs(side - lane) * cone * far;
+        body = max(body, inside(off - wide));
+        lit = max(lit, inside(off - wide * 0.5) * smoothstep(0.2, 0.75, t));
+      }
+      // The air between them is drawn along.
+      float mist = smoothstep(1.0, 0.5, abs(side)) * smoothstep(1.0, 0.55, far) * smoothstep(0.0, 0.2, far);
+      vec3 shade = mix(mix(vColor.rgb, vec3(0.32, 0.72, 0.9), 0.5), color * vec3(0.5, 0.78, 0.95), wet);
+      color = mix(shade, mix(color, vec3(1.0), 0.8), lit);
+      // Water breaks up into drops at its front.
+      vec2 cell = floor(p * 16.0), near = fract(p * 16.0) - 0.5;
+      float drop = wet * step(0.66, luck(cell)) * inside(length(near) - 0.16 - 0.2 * luck(cell + 3.0))
+        * step(abs(side), 0.94) * smoothstep(0.2, 0.4, far) * step(far, min(0.98, old * 1.5 + 0.5));
+      color = mix(color, vec3(0.92, 1.0, 1.0), drop * (1.0 - body));
+      a = max(max(body * mix(0.72, 0.9, wet), drop * 0.95), mist * mix(0.12, 0.26, wet));
+      a *= smoothstep(1.0, 0.94, far);
     } else {
       // Four chevrons marching toward +y, fading out at both ends of the lane.
       float lane = vP.y * 0.5 + 0.5;

@@ -790,6 +790,11 @@ function Bulldozer({
           { z: 1.02, y: 1.06, w: 1.04, h: 0.52, r: 0.16, crown: 0.015 },
           { z: 1.16, y: 1.05, w: 0.98, h: 0.48, r: 0.16 },
         ]}
+        seams={[0.3, 0.96]}
+        stripes={[
+          [0.88, 0.05, ink],
+          [0.2, 0.05, ink],
+        ]}
       />
       <Paint position={[0, 1.352, 0.62]} size={[0.8, 0.03, 0.44]} color={ink} />
       <mesh position={[0, 1.369, 0.623]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -1109,6 +1114,8 @@ function Mixer({ kind, c, tool, reel, upper, tiers }: VehicleToolProps) {
               { z: 0.2, w: 0.674, h: 0.56, r: 0.12 },
               { z: 0.68, w: 0.674, h: 0.56, r: 0.12 },
             ]}
+            seams={[0.04]}
+            stripes={[[0.5, 0.07, '#fff1d2']]}
           />
           <Paint position={[0, 0, 0.653]} size={[0.73, 0.69, 0.172]} color={ink} />
           {sides.map((side) => (

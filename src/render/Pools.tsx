@@ -25,6 +25,37 @@ const ROUND = 72;
 const RINGS = [0, 0.4, 0.7, 0.84, 0.92, 0.97, 1];
 
 /**
+ * Rain gathers in every small dip and runs together: a wide pool in the middle, a smaller one at
+ * either end. Says how far its shore lies in every direction, in units of half its width.
+ */
+function runTogether({ w, d }: PoolPlace, rng: Random) {
+  const flat = d / w,
+    dips = [
+      { x: 0.04, z: 0, r: flat * 0.98 },
+      { x: -0.5, z: flat * (0.16 + rng.next() * 0.2), r: flat * 0.74 },
+      { x: 0.52, z: -flat * (0.1 + rng.next() * 0.24), r: flat * 0.66 },
+      { x: 0.24, z: flat * 0.42, r: flat * 0.6 },
+    ];
+  let shore = Array.from({ length: ROUND }, (_, i) => {
+    const a = (i / ROUND) * Math.PI * 2,
+      [c, s] = [Math.cos(a), Math.sin(a)];
+    let far = 0;
+    for (const { x, z, r } of dips) {
+      const along = x * c + z * s,
+        off = Math.abs(x * s - z * c);
+      if (off < r) far = Math.max(far, along + Math.sqrt(r * r - off * off));
+    }
+    return Math.min(1, far);
+  });
+  // Water draws itself together: no corner is left where two of them meet.
+  for (let n = 0; n < 5; n++)
+    shore = shore.map(
+      (far, i) => (shore[(i + ROUND - 1) % ROUND] + far * 2 + shore[(i + 1) % ROUND]) / 4,
+    );
+  return shore;
+}
+
+/**
  * One uneven pool and a few drops thrown clear of it, never past the edges of its rectangle.
  * Every corner knows how far the shore is and which way it lies.
  */
@@ -35,8 +66,17 @@ function pour(
   uneven: number,
   at: number[],
   shore: number[],
+  /** How far the shore is in every direction, where several puddles have run together. */
+  lobes?: number[],
 ) {
-  const spill = (cx: number, cz: number, rx: number, rz: number, wobble: number) => {
+  const spill = (
+    cx: number,
+    cz: number,
+    rx: number,
+    rz: number,
+    wobble: number,
+    lobed?: number[],
+  ) => {
     const waves = [2, 3, 5, 8].map((n) => ({ n, shift: rng.next() * 6.28, size: rng.next() / n }));
     const total = waves.reduce((sum, wave) => sum + wave.size, 0) || 1;
     const rim = Array.from({ length: ROUND }, (_, i) => {
@@ -49,6 +89,10 @@ function pour(
         0,
       );
       const r = full * (1 - (wobble * dent) / total);
+      if (lobed) {
+        const far = lobed[i] * (1 - 0.12 * dent);
+        return [c * far * rx, s * far * rx];
+      }
       return [c * r * rx, s * r * rz];
     });
     const out = rim.map((_, i) => {
@@ -77,7 +121,7 @@ function pour(
       }
   };
   const { x, z, w, d } = place;
-  spill(x, z, w / 2, d / 2, uneven);
+  spill(x, z, w / 2, d / 2, uneven, lobes);
   // The corners that the rounding leaves free catch the splashes.
   for (let n = 0; n < 9; n++) {
     const r = 0.05 + rng.next() * 0.13,
@@ -157,7 +201,7 @@ const OIL = /* glsl */ `
     // thick to run into every crack: its rim is a smooth swelling line.
     float soaked = shore;
     if (!isOrthographic) {
-      shore -= 0.03 + 0.14 * puff(p * 1.9 + 40.0);
+      shore -= 0.03 + 0.2 * puff(p * 1.5 + 40.0) + 0.05 * puff(p * 5.0);
     }
     // Colours of a film no thicker than light is long, drawn out into swirls.
     vec2 q = p * vec2(0.42, 0.75);
@@ -174,23 +218,22 @@ const OIL = /* glsl */ `
           * smoothstep(0.36, 0.62, puff(p * 0.9 + 4.0));
     c += rainbow * shows * (0.2 + 0.3 * fresnel);
     if (!isOrthographic) {
-      // From the driver's seat it is a thick skin that carries the sky: brown and violet where one
-      // looks into it, with broad bands of colour that follow the shore, and paler the flatter
-      // the eye meets it.
-      float hue = shore * 0.62 + film * 0.5;
+      // From the driver's seat it is black and wet: what stands behind it hangs in it upside down,
+      // and the colours of the film only float along the shore and in a few torn sheets.
+      float hue = shore * 1.1 + film * 0.55;
       vec3 band = 0.5 + 0.5 * cos(6.2832 * (hue + vec3(0.0, 0.33, 0.67)));
-      float veil = smoothstep(0.03, 0.12, shore) * (0.3 + 0.7 * smoothstep(0.3, 0.62, puff(p * 0.6 + 17.0)));
-      c = mix(vec3(0.085, 0.05, 0.07), vec3(0.1, 0.06, 0.13), puff(q)) + band * veil * 0.2 + band * smoothstep(0.02, 0.1, shore) * smoothstep(0.4, 0.14, shore) * 0.16;
-      // Dirty as it is, it keeps most of the sky's blue to itself; the colour is all in the film.
-      sky = mix(vec3(dot(sky, vec3(0.3, 0.5, 0.2))), sky, 0.3) * vec3(0.86, 0.78, 0.82);
-      sky = mix(sky, sky * (0.3 + 1.25 * band), 0.62 * veil);
+      float sheet = smoothstep(0.5, 0.72, puff(p * vec2(0.5, 0.9) + 17.0) + 0.16 * (puff(q * 3.0) - 0.5));
+      float veil = max(sheet * 0.8, smoothstep(0.03, 0.1, shore) * smoothstep(0.5, 0.16, shore));
+      c = mix(vec3(0.034, 0.024, 0.028), vec3(0.055, 0.036, 0.05), puff(q)) + band * veil * 0.13;
+      sky = mix(vec3(dot(sky, vec3(0.3, 0.5, 0.2))), sky, 0.8) * vec3(0.94, 0.87, 0.85);
+      sky = mix(sky, sky * (0.45 + 1.0 * band), 0.6 * veil);
     }
     c = mix(c, sky, isOrthographic ? clamp(0.13 + 0.95 * fresnel + bend * 0.16, 0.0, 0.82)
-      : clamp(0.08 + 0.72 * fresnel, 0.0, 0.52) * smoothstep(0.0, 0.2, shore));
+      : clamp(0.1 + 1.25 * fresnel, 0.0, 0.78) * smoothstep(0.0, 0.12, shore));
     // The swollen edge gleams on the side of the sun.
     if (!isOrthographic)
       c += vec3(1.0, 0.92, 0.76) * smoothstep(0.11, 0.05, shore) * smoothstep(0.01, 0.045, shore)
-        * (0.14 + 0.46 * max(0.0, dot(normalize(vShore.yz + 1e-4), normalize(uSun.xz))));
+        * smoothstep(0.35, 0.7, puff(p * 2.3 + 31.0)) * (0.1 + 0.6 * max(0.0, dot(normalize(vShore.yz + 1e-4), normalize(uSun.xz))));
     c += vec3(1.0, 0.93, 0.78) * (pow(sun, 260.0) * 1.6 + pow(sun, 24.0) * 0.26) * (isOrthographic ? 1.0 - bend : 1.0);
     if (isOrthographic) {
       // A pale piece of sky drifts across the middle, so that no slick looks like a hole.
@@ -199,7 +242,8 @@ const OIL = /* glsl */ `
       // The thick rim catches the light on the side of the sun.
       c += rainbow * 0.15 * shows;
       float rim = smoothstep(0.2, 0.11, shore) * smoothstep(0.015, 0.07, shore);
-      c += vec3(1.0, 0.94, 0.86) * rim * (0.1 + 0.62 * max(0.0, dot(normalize(vShore.yz + 1e-4), normalize(uSun.xz))));
+      rim *= smoothstep(0.3, 0.66, puff(p * 1.5 + 31.0));
+      c += vec3(1.0, 0.94, 0.86) * rim * (0.06 + 0.66 * max(0.0, dot(normalize(vShore.yz + 1e-4), normalize(uSun.xz))));
     }
     // Thin at the very edge, where the ground looks through.
     float a = isOrthographic ? mix(0.62, 0.985, smoothstep(0.0, 0.1, shore)) : smoothstep(0.0, 0.025, shore) * 0.97;
@@ -240,7 +284,7 @@ function liquid(kind: 'oil' | 'rain') {
     vertexShader,
     fragmentShader: fragmentShader.replace('BODY', oil ? OIL : RAIN),
     defines: oil
-      ? { RIM: '0.24', STEEP: '1.15', RIPPLE: '0.05', SOFT: '0.7' }
+      ? { RIM: '0.24', STEEP: '1.15', RIPPLE: '0.05', SOFT: '0.35' }
       : { RIM: '0.1', STEEP: '0.4', RIPPLE: '0.055', SOFT: '1.0' },
     transparent: true,
     depthWrite: false,
@@ -263,15 +307,11 @@ export function Pools({
   const geometry = useMemo(() => {
     const at: number[] = [],
       shore: number[] = [];
-    for (const place of places)
-      pour(
-        place,
-        new Random(Math.round(place.x * 13 + place.z * 101) + 7),
-        kind === 'oil' ? 3 : 2.3,
-        kind === 'oil' ? 0.2 : 0.36,
-        at,
-        shore,
-      );
+    for (const place of places) {
+      const rng = new Random(Math.round(place.x * 13 + place.z * 101) + 7);
+      if (kind === 'oil') pour(place, rng, 3, 0.2, at, shore);
+      else pour(place, rng, 2.3, 0.36, at, shore, runTogether(place, rng));
+    }
     const g = new BufferGeometry();
     g.setAttribute('position', new Float32BufferAttribute(at, 3));
     g.setAttribute('aShore', new Float32BufferAttribute(shore, 3));

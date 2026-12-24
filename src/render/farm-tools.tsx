@@ -102,6 +102,7 @@ function Harvester({ c, tiers, appearance, tool, reel, cockpit, onShow }: Vehicl
             { z: 0, y: -0.03, w: 1.24, h: 0.42, r: 0.13, crown: 0.02 },
             { z: 0.6, y: -0.02, w: 1.04, h: 0.38, r: 0.12, crown: 0.01 },
           ]}
+          seams={[-0.44, 0.44]}
         />
         <Paint position={[0, 0.18, 0]} size={[0.82, 0.055, 0.76]} color={ink} />
         {Array.from({ length: 7 }, (_, i) => (
@@ -586,6 +587,24 @@ function RollingChamber({ c }: { c: string }) {
         <group key={s} position={[s * 0.57, 0, 0]} rotation={[0, (s * Math.PI) / 2, 0]}>
           <Shaft at={[0, 0, 0.02]} axis="z" r={0.665} length={0.09} color={ink} facets={44} />
           <Bead at={[0, 0, 0.065]} r={0.6} wire={0.05} color={c} />
+          {/* The hoop is bolted together from six pieces, with a pale lip round the window. */}
+          <Bead at={[0, 0, 0.1]} r={0.553} wire={0.012} color={ivory} />
+          {Array.from({ length: 6 }, (_, i) => (
+            <group key={i} rotation={[0, 0, (i * Math.PI) / 3 + 0.2 + Math.PI / 6]}>
+              <Paint position={[0.603, 0, 0.093]} size={[0.088, 0.13, 0.05]} color={ink} />
+              {sides.map((e) => (
+                <Shaft
+                  key={e}
+                  at={[0.603, e * 0.036, 0.122]}
+                  axis="z"
+                  r={0.017}
+                  length={0.02}
+                  color={silver}
+                  facets={6}
+                />
+              ))}
+            </group>
+          ))}
           <mesh position={[0, 0, 0.068]}>
             <circleGeometry args={[0.56, 36]} />
             <meshStandardMaterial map={farmTexture('straw')} roughness={0.95} />
@@ -596,6 +615,15 @@ function RollingChamber({ c }: { c: string }) {
           {[0, 1, 2].map((i) => (
             <group key={i} rotation={[0, 0, (i * Math.PI) / 3 + 0.2]}>
               <Paint position={[0, 0, 0.1]} size={[1.16, 0.07, 0.045]} color={c} />
+              {/* Pressed channels keep the spokes stiff. */}
+              {sides.map((e) => (
+                <Box
+                  key={e}
+                  position={[e * 0.355, 0, 0.1225]}
+                  size={[0.3, 0.022, 0.006]}
+                  color={ink}
+                />
+              ))}
             </group>
           ))}
           <Shaft at={[0, 0, 0.11]} axis="z" r={0.16} length={0.08} color={gold} facets={28} />
@@ -923,6 +951,7 @@ function Baler({
               { z: 0.16, w: 1.1, h: 0.86, r: 0.22 },
               { z: 0.56, w: 1.08, h: 0.812, r: 0.12 },
             ]}
+            seams={[-0.4]}
           />
           {/* Hoops hold the breech together when the spring lets go. */}
           <Hull
@@ -1083,6 +1112,11 @@ function Blower({ c, tiers, tool, upper, reel, cockpit }: VehicleToolProps) {
           { z: 0.78, y: 1.09, w: 1.4, h: 0.58, r: 0.24 },
           { z: 1.16, y: 1.07, w: 1.24, h: 0.54, r: 0.26 },
           { z: 1.32, y: 1.06, w: 1.12, h: 0.48, r: 0.24 },
+        ]}
+        seams={[0.52, 1.15]}
+        stripes={[
+          [0.9, 0.12, ivory],
+          [0.99, 0.022, ivory],
         ]}
       />
       <Hull

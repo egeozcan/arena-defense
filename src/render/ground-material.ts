@@ -198,7 +198,7 @@ const matters = /* glsl */ `
     c = mix(c, base * mix(vec3(0.6, 0.55, 0.52), vec3(1.2, 1.17, 1.12), mix(0.62, smoothstep(0.16, 0.74, h.r), isOrthographic ? 1.0 : 0.5)), earth);
     c = mix(c, base * mix(vec3(0.8, 0.81, 0.84), vec3(1.12, 1.11, 1.08), smoothstep(0.34, 0.86, h.g)), poured);
     c = mix(c, base * mix(vec3(0.52, 0.5, 0.52), vec3(1.26, 1.24, 1.2), smoothstep(0.12, 0.8, h.b)), stony);
-    c = mix(c, base * mix(vec3(0.6, 0.7, 0.62), vec3(1.3, 1.26, 0.98), smoothstep(0.08, 0.6, h.a)), lawn * (isOrthographic ? 0.55 : 1.0));
+    c = mix(c, base * mix(vec3(0.6, 0.7, 0.62), vec3(1.3, 1.26, 0.98), smoothstep(0.08, 0.6, h.a)), lawn * (isOrthographic ? 0.2 : 1.0));
     // Tarmac is a bed of small stones, worn flat and dark in between.
     vec4 chips = texture2D(uRelief, p / 0.92 + 0.17);
     c = mix(c, base * mix(vec3(0.94, 0.94, 0.96), vec3(1.14, 1.14, 1.15), smoothstep(0.1, 0.86, chips.b)), tar);

@@ -5,6 +5,7 @@ import {
   BufferGeometry,
   type Camera,
   Color,
+  DepthTexture,
   DoubleSide,
   HalfFloatType,
   type Light,
@@ -21,6 +22,7 @@ import {
   ShaderMaterial,
   SRGBColorSpace,
   type Texture,
+  UnsignedIntType,
   Vector2,
   Vector3,
   type WebGLRenderer,
@@ -38,14 +40,20 @@ export interface Deck {
   uUnder: { value: Texture | null };
   uGrounded: { value: number };
   uMirror: { value: Texture | null };
+  /** How far off each spot of that picture is. */
+  uMirrorDepth: { value: Texture | null };
+  /** From the world to the mirror's picture, and back again. */
   uMirrorPlace: { value: Matrix4 };
+  uMirrorBack: { value: Matrix4 };
   uMirrorOn: { value: number };
 }
 export const newDeck = (): Deck => ({
   uUnder: { value: null },
   uGrounded: { value: 0 },
   uMirror: { value: null },
+  uMirrorDepth: { value: null },
   uMirrorPlace: { value: new Matrix4() },
+  uMirrorBack: { value: new Matrix4() },
   uMirrorOn: { value: 0 },
 });
 
@@ -101,13 +109,72 @@ const softBox = /* glsl */ `
   #endif
   float keyLight = 1.0;`;
 
-/** Dark polished tread plate: it takes the shade of the vehicle and holds a dull picture of it. */
+/**
+ * Chequer plate: raised lenses, each across its neighbours. `treads` gives how high the plate is at a
+ * spot and how steep it is there. They are worn down where everything has stood.
+ */
+const treads = /* glsl */ `
+  vec3 treads(vec2 at) {
+    vec2 cell = at / 0.115, id = floor(cell), p = (fract(cell) - 0.5) * 0.115;
+    float lean = mod(id.x + id.y, 2.0) < 1.0 ? 0.70711 : -0.70711;
+    vec2 along = vec2(0.70711, lean), across = vec2(-lean, 0.70711);
+    vec2 q = vec2(dot(p, along) / 0.047, dot(p, across) / 0.0135);
+    float far = length(q), rise = 1.0 - smoothstep(0.45, 1.0, far);
+    float steep = -6.0 * clamp((far - 0.45) / 0.55, 0.0, 1.0) * (1.0 - clamp((far - 0.45) / 0.55, 0.0, 1.0));
+    vec2 slope = steep * (along * q.x / 0.047 + across * q.y / 0.0135) / max(far, 1e-3) * 0.0135;
+    return vec3(rise, slope);
+  }`;
+
+/**
+ * What the deck mirrors. The picture of the vehicle comes with its depth, and that tells how high
+ * above the deck each reflected spot is: what touches the plate is mirrored clearly, what hangs over
+ * it runs together more and more, and soon is gone.
+ */
+const reflection = /* glsl */ `
+  vec4 hanging(vec2 at) {
+    vec4 place = uMirrorBack * vec4(at, texture2D(uMirrorDepth, at).r, 1.0);
+    float there = step(0.02, textureLod(uMirror, at, 0.0).a);
+    return vec4(max(0.0, place.y / place.w), there, 0.0, 0.0);
+  }
+  vec4 mirrored(vec2 at) {
+    float turn = interleavedGradientNoise(gl_FragCoord.xy) * PI2;
+    vec2 shape = vec2(float(textureSize(uMirror, 0).y) / float(textureSize(uMirror, 0).x), 1.0);
+    float high = 0.0, hits = 0.0;
+    for (int i = 0; i < 12; i++) {
+      vec2 here = hanging(at + vogelDiskSample(i, 12, turn) * shape * 0.02).xy;
+      // What is low down counts most: a foot must not be blurred by the bumper behind it.
+      float much = here.y * exp(-here.x * 3.0) + here.y * 0.01;
+      high += here.x * much;
+      hits += much;
+    }
+    if (hits <= 0.0) return vec4(0.0);
+    high /= hits;
+    float wide = 0.0012 + 0.021 * min(high, 1.2);
+    // From a spot in the world to the same spot on the deck, which has turned.
+    vec2 to = vec2(dot(vDeck, vDeckW.xz), vDeck.y * vDeckW.x - vDeck.x * vDeckW.z) / max(1e-4, dot(vDeckW.xz, vDeckW.xz));
+    vec4 seen = vec4(0.0);
+    for (int i = 0; i < 14; i++) {
+      vec2 spot = at + vogelDiskSample(i, 14, turn) * shape * wide;
+      vec4 part = textureLod(uMirror, spot, log2(1.0 + wide * 260.0)), place = uMirrorBack * vec4(spot, texture2D(uMirrorDepth, spot).r, 1.0);
+      place /= place.w;
+      vec2 foot = vec2(place.x * to.x - place.z * to.y, place.x * to.y + place.z * to.x);
+      // Whatever is mirrored from the far side is seen through the dark under the vehicle.
+      float day = 1.0;
+      for (int k = 1; k < 4; k++)
+        day = min(day, texture2D(uUnder, mix(vDeck, foot, float(k) * 0.28) / ${(SPAN * 2).toFixed(1)} + 0.5).r);
+      float fade = mix(exp(-1.9 * high), exp(-1.9 * max(0.0, place.y)), 0.5);
+      seen += vec4(part.rgb * mix(0.1, 1.0, smoothstep(0.04, 0.5, day)), part.a) * fade / 14.0;
+    }
+    return seen;
+  }`;
+
+/** Dark polished tread plate: it takes the shade of the vehicle and holds a picture of its foot. */
 export function deckMaterial(map: Texture, deck: Deck) {
   const material = new MeshStandardMaterial({
     map,
     // Oiled steel under warm lamps: cool enough that they do not turn it brown, and just pale
     // enough that dark tyres and their shade stand out against it.
-    color: new Color(0.98, 1.1, 1.36),
+    color: new Color(0.74, 0.96, 1.26),
     // The lamps behind the stand would glare on anything smoother; the mirror does the shining.
     roughness: 0.95,
     metalness: 0,
@@ -115,35 +182,52 @@ export function deckMaterial(map: Texture, deck: Deck) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, deck);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vDeck; varying vec3 vDeckW;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec2 vDeck; varying vec3 vDeckW, vAcross, vDown;',
+      )
       .replace(
         '#include <project_vertex>',
         `vDeck = vec2(position.x, -position.y);
         vDeckW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vAcross = normalMatrix * vec3(1.0, 0.0, 0.0);
+        vDown = normalMatrix * vec3(0.0, -1.0, 0.0);
         #include <project_vertex>`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
-        varying vec2 vDeck; varying vec3 vDeckW;
+        varying vec2 vDeck; varying vec3 vDeckW, vAcross, vDown;
         uniform sampler2D uUnder; uniform float uGrounded;
-        uniform sampler2D uMirror; uniform mat4 uMirrorPlace; uniform float uMirrorOn;`,
+        uniform sampler2D uMirror; uniform highp sampler2D uMirrorDepth;
+        uniform mat4 uMirrorPlace, uMirrorBack; uniform float uMirrorOn;
+        ${treads}`,
       )
       .replace(
         '#include <shadowmap_pars_fragment>',
-        `#include <shadowmap_pars_fragment>\n${softBox}`,
+        `#include <shadowmap_pars_fragment>\n${softBox}\n${reflection}`,
       )
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-        float tread = diffuseColor.g;
+        // Treads that are finer than a pixel blend into the plate.
+        float plain = smoothstep(0.045, 0.012, max(length(dFdx(vDeck)), length(dFdy(vDeck))));
+        float inside = smoothstep(2.98, 2.95, length(vDeck));
+        vec3 tread = treads(vDeck) * inside;
+        float worn = smoothstep(2.6, 0.6, length(vDeck) + 0.5 * sin(vDeck.x * 3.1) * sin(vDeck.y * 2.3));
+        float foot = clamp(4.0 * tread.x * (1.0 - tread.x), 0.0, 1.0);
+        // Bare steel on top of each, dirt round its foot.
+        diffuseColor.rgb *= 1.0 + plain * (tread.x * (0.42 + 0.3 * worn) - 0.3 * foot);
         float open = mix(1.0, texture2D(uUnder, vDeck / ${(SPAN * 2).toFixed(1)} + 0.5).r, uGrounded);
-        // Shade is never plain black: it leans to violet, and light creeps in from its edge.
-        diffuseColor.rgb *= mix(vec3(0.055, 0.05, 0.1), vec3(1.0), open);
-        // Without the lamp to rake over them the treads all but vanish.
-        keyLight = softShade();
-        diffuseColor.rgb = mix(diffuseColor.rgb, textureLod(map, vMapUv, 5.0).rgb * diffuse * mix(vec3(0.055, 0.05, 0.1), vec3(1.0), open), 0.62 * (1.0 - keyLight));`,
+        // Shade is never plain black: it leans to blue, and light creeps in from its edge.
+        diffuseColor.rgb *= mix(vec3(0.035, 0.045, 0.085), vec3(1.0), open);
+        keyLight = softShade();`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        normal = normalize(normal - plain * 0.55 * (tread.y * normalize(vAcross) + tread.z * normalize(vDown)));`,
       )
       .replace('#include <lights_fragment_begin>', keyed)
       .replace(
@@ -151,27 +235,15 @@ export function deckMaterial(map: Texture, deck: Deck) {
         `if (uMirrorOn > 0.0) {
           vec4 place = uMirrorPlace * vec4(vDeckW, 1.0);
           vec2 at = place.xy / place.w;
-          // The treads break the picture up a little, and it runs towards the eye.
-          at += (tread - 0.12) * vec2(0.002, 0.004);
-          // What is reflected further from its foot stood higher, and is blurred more and fainter.
-          float away = smoothstep(0.25, 0.8, open);
-          vec4 seen = vec4(0.0);
-          for (int i = 0; i < 9; i++) {
-            float a = float(i) * 2.39996, d = sqrt(float(i) / 9.0) * (0.006 + 0.024 * away);
-            seen += textureLod(uMirror, at + vec2(cos(a), sin(a) * 1.8) * d, 2.6 + 2.0 * away) / 9.0;
-          }
+          // Each tread bends the picture a little.
+          at += plain * tread.yz * vec2(0.0022, 0.0035);
+          vec4 seen = mirrored(at);
+          float graze = pow(1.0 - clamp(dot(normalize(vViewPosition), normalize(vNormal)), 0.0, 1.0), 2.0);
+          float shine = (0.5 + 0.5 * graze) * uMirrorOn;
           // Lamps would be left lying about as loose scraps of light: they are held down.
-          vec3 shown = seen.rgb * seen.rgb;
-          // The plate is grey, and dulls every colour that it gives back.
-          shown = mix(vec3(dot(shown, vec3(0.3, 0.59, 0.11))), shown, 0.62);
-          shown *= 0.34 / max(0.34, max(shown.r, max(shown.g, shown.b)));
-          float graze = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.0);
-          // It covers what is under it, dark parts as well as bright ones: a mirror that only adds
-          // light would show loose scraps of whatever happens to gleam.
-          float shine = (0.26 + 0.6 * graze) * (1.0 - away) * uMirrorOn * seen.a;
-          // Nor may it outshine the plate: in the shade of the vehicle a pale rim would hang there
-          // like a smudge.
-          outgoingLight = mix(outgoingLight, min(shown + outgoingLight * 0.12, outgoingLight * 1.35 + 0.008), shine);
+          vec3 shown = seen.rgb / max(1.0, max(seen.r, max(seen.g, seen.b)) / 0.55);
+          // It covers what is under it, dark parts as well as bright ones.
+          outgoingLight = outgoingLight * (1.0 - shine * seen.a) + shown * shine * 0.8;
         }
         #include <opaque_fragment>`,
       );
@@ -326,12 +398,16 @@ class Mirror {
   });
   private readonly camera = new PerspectiveCamera();
   private lit = false;
+  get depth() {
+    return this.picture.depthTexture;
+  }
 
   constructor() {
     // As in `Picture`: finished colours, so that no shader has to be made twice.
     (this.picture as { isXRRenderTarget?: boolean }).isXRRenderTarget = true;
     this.picture.texture.colorSpace = SRGBColorSpace;
     this.picture.texture.internalFormat = 'RGBA8';
+    this.picture.depthTexture = new DepthTexture(1, 1, UnsignedIntType);
     this.camera.layers.set(MIRRORED);
   }
 
@@ -402,7 +478,7 @@ export function Grounding({
   const seen = useMemo<{ hull: unknown }>(() => ({ hull: null }), [vehicle]);
   useEffect(
     () => () => {
-      deck.uUnder.value = deck.uMirror.value = null;
+      deck.uUnder.value = deck.uMirror.value = deck.uMirrorDepth.value = null;
       deck.uGrounded.value = deck.uMirrorOn.value = 0;
       under.dispose();
       mirror.dispose();
@@ -429,7 +505,9 @@ export function Grounding({
     deck.uMirrorOn.value = rich ? 1 : 0;
     if (!rich) return;
     mirror.film(gl, scene, camera, deck.uMirrorPlace.value);
+    deck.uMirrorBack.value.copy(deck.uMirrorPlace.value).invert();
     deck.uMirror.value = mirror.picture.texture;
+    deck.uMirrorDepth.value = mirror.depth;
   });
   return null;
 }

@@ -531,7 +531,7 @@ const always: Builder = (d) => {
     // Keep clear of the pond and of the rows of crops.
     if ((x < -3 && y > -0.5 && y < 9) || (x > 0 && x < 13 && y > -13 && y < 0)) continue;
     if (i % 4 === 3) rock(k, x, y, 0.8 + k.random());
-    else bush(k, x, y, 0.8 + k.random() * 0.7, ['#4f9148', '#66a34a', '#3f8450'][i % 3]);
+    else bush(k, x, y, 0.8 + k.random() * 0.7, ['#5fa850', '#7cbb52', '#529a56'][i % 3]);
   }
   // Rolled hay left in the fields.
   for (const [x, y, turn] of [

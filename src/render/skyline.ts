@@ -145,8 +145,7 @@ export function greatWheel(k: PropKit, r: number) {
       const [x, y, z] = at(i + 0.5, r);
       k.ball(x, y, z + s * 0.75, 0.42, { color: '#fff6da', detail: 1, ...flat });
       k.beam(at(i, r - 0.82), at(i + 1.04, r - 0.82), 0.5, { color: '#7c2030', ...flat });
-      if (i % 2) continue;
-      k.beam(at(i, r * 0.6), at(i + 2.05, r * 0.6), 0.62, spoke);
+      k.beam(at(i, r * 0.6), at(i + 1.05, r * 0.6), 0.34, spoke);
     }
   }
   k.tube(0, hub, 0, 2.3, 2.3, 4, { color: '#ffc53d', rx: Math.PI / 2, sides: 18, ...flat });
@@ -155,7 +154,7 @@ export function greatWheel(k: PropKit, r: number) {
   for (let i = 0; i < cabins; i++) {
     const a = ((i + 0.25) / cabins) * Math.PI * 2,
       at: [number, number] = [Math.cos(a) * r, hub + Math.sin(a) * r];
-    for (const s of [-1.35, 1.35]) k.beam([0, hub, s], [at[0], at[1], s], 0.42, spoke);
+    for (const s of [-1.35, 1.35]) k.beam([0, hub, s], [at[0], at[1], s], 0.26, spoke);
     k.box(at[0], at[1], 0, 0.4, 0.4, 3.2, spoke);
     // A tub with a waist, glass all round, and a striped hat.
     const color = ['#e5432f', '#ffc53d', '#2fb4c6', '#6cbf4b'][i % 4];

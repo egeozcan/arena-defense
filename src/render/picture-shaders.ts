@@ -218,7 +218,7 @@ export const DEVELOP = /* glsl */ `
       float tone = dot(c, vec3(0.3, 0.59, 0.11));
       // Lights come down more than shadows do, which takes contrast away without any veil.
       c = mix(c, mix(vec3(tone), c, 0.9), air);
-      c = mix(c, c * mix(vec3(0.9, 0.93, 0.98), vec3(0.66, 0.7, 0.75), smoothstep(0.1, 0.75, tone)), air);
+      c = mix(c, c * mix(vec3(0.9, 0.93, 0.98), vec3(0.76, 0.8, 0.84), smoothstep(0.1, 0.75, tone)), air);
     }
     vec3 glow = texture2D(uGlow, at).rgb * uBloom;
     c = 1.0 - (1.0 - c) * (1.0 - min(glow, 1.0));

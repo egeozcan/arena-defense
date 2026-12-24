@@ -1433,6 +1433,9 @@ export function balerTools(u: VehicleUpgrades, paint: string) {
   );
 }
 
+/** The cream that roofs and stripes are painted in. */
+const IVORY = '#f3e2bd';
+
 /** Around the duct, .83 in radius at its mouth. The sweep of the propeller stays free. */
 export function blowerTools(u: VehicleUpgrades, paint: string) {
   return (
@@ -1752,15 +1755,63 @@ export function blowerTools(u: VehicleUpgrades, paint: string) {
               [0.95, 0],
             ]}
           />
-          <mesh position={[0, 0, 0.96]} castShadow>
-            <torusGeometry args={[1.04, 0.05, 12, 64]} />
-            <meshStandardMaterial
-              color={unique}
-              emissive={unique}
-              emissiveIntensity={0.35}
-              roughness={0.3}
-            />
+          {/* A lip of bare polished metal, a ring that glows behind it, and a broad pale band. */}
+          <Spun
+            way="z"
+            at={[0, 0, 0.36]}
+            color="#dfe6ea"
+            sides={64}
+            outline={[
+              [1.055, 0.585],
+              [1.085, 0.6],
+              [1.09, 0.63],
+              [1.065, 0.665],
+              [1.03, 0.67],
+              [1.0, 0.64],
+              [0.995, 0.585],
+            ]}
+          />
+          <mesh position={[0, 0, 0.9]}>
+            <torusGeometry args={[1.085, 0.017, 8, 64]} />
+            <meshStandardMaterial color={unique} emissive={unique} emissiveIntensity={0.9} />
           </mesh>
+          <Spun
+            way="z"
+            at={[0, 0, 0.36]}
+            color={IVORY}
+            sides={64}
+            outline={[
+              [1.12, 0.175],
+              [1.131, 0.18],
+              [1.1405, 0.31],
+              [1.13, 0.36],
+              [1.12, 0.365],
+            ]}
+          />
+          {[0.155, 0.385].map((z) => (
+            <Spun
+              key={z}
+              way="z"
+              at={[0, 0, 0.36 + z]}
+              color={gun}
+              sides={64}
+              outline={[
+                [1.11, 0],
+                [1.129, 0.003],
+                [1.129, 0.017],
+                [1.11, 0.02],
+              ]}
+            />
+          ))}
+          {/* Three sheets make it, lapped and riveted. */}
+          {around(3, 1, 0.5).map(({ i, a }) => (
+            <group key={i} rotation={[0, 0, -a]}>
+              <Paint position={[0, 1.118, 0.62]} size={[0.13, 0.05, 0.34]} color={gun} />
+              {[0.51, 0.62, 0.73].map((z) => (
+                <Bolts key={z} r={0.018} at={[-0.038, 0.038].map((x) => [x, 1.143, z] as Vec)} />
+              ))}
+            </group>
+          ))}
           {/* Its weight hangs on two arms from the trunnions, each with a ram below. */}
           <Both>
             {(s) => (

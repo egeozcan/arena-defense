@@ -94,7 +94,7 @@ export function drawStreams(
         vx,
         dy + (water ? (1 - 2 * t) * 0.82 : 0),
         vz,
-        (water ? 0.048 + 0.048 * t : 0.036) * fade,
+        (water ? 0.06 + 0.06 * t : 0.044) * fade,
         (water ? 0.43 - 0.36 * t : 0.44) * fade,
         j % 3 === 0 ? '#f5fff7' : hue,
       );

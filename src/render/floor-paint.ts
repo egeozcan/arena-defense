@@ -352,48 +352,6 @@ function barnFloor(arena: Arena, scale: number, marks: number) {
     );
   }
 
-  // The ring where shows used to be held: whitewash, almost worn away.
-  const ring = (radius: number, width: number, alpha: number) => {
-    ctx.globalAlpha = alpha;
-    ctx.strokeStyle = '#f6ead0';
-    ctx.lineWidth = width;
-    ctx.beginPath();
-    ctx.arc(w / 2, 17.4, radius, 0, 7);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-  };
-  ring(6.3, 0.3, 0.34);
-  ring(5.7, 0.09, 0.28);
-  // Lime comes off in flakes, not in a haze: earth shows through with an edge to it.
-  for (let i = 0; i < 260; i++) {
-    const a = p.rng.next() * Math.PI * 2,
-      r = 6.3 + p.between(-0.22, 0.22);
-    p.blob(
-      w / 2 + Math.cos(a) * r,
-      17.4 + Math.sin(a) * r,
-      p.between(0.04, 0.26),
-      p.between(0.03, 0.14),
-      0.7,
-      7,
-      2,
-    );
-    ctx.fillStyle = p.pick(['#b8966c', '#a98960', '#c2a27a']);
-    ctx.fill();
-  }
-  ctx.save();
-  ctx.translate(w / 2, 17.4);
-  ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const r = i % 2 ? 1.75 : 4.3,
-      a = (i / 10) * Math.PI * 2 - Math.PI / 2;
-    ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-  }
-  ctx.closePath();
-  ctx.globalAlpha = 0.3;
-  ctx.fillStyle = '#f6ead0';
-  ctx.fill();
-  ctx.restore();
-  ctx.globalAlpha = 1;
   // Lane lines from gate to gate.
   const [from, to] = gateSpan(d);
   for (const z of [from, to])
@@ -408,6 +366,7 @@ function barnFloor(arena: Arena, scale: number, marks: number) {
       [2.2, 1.3],
     );
   p.wear(5, 10, w - 10, 16, '#b39674', 1500, 0.62);
+  showRing(p, w / 2);
 
   // Tyre tracks: long arcs through the ways and turning loops.
   const mud = '#5a3c24';
@@ -430,8 +389,8 @@ function barnFloor(arena: Arena, scale: number, marks: number) {
 
   // Slippery straw covers the whole bay near the road, up to a sill in the floor.
   boards(p, [0, d - 6, w, 6], ['#706053', '#7b6a5c', '#66574b', '#847264', '#6c5c50'], {
-    board: 1,
-    length: 9,
+    board: 0.66,
+    length: 6,
   });
   // Boots and hooves have worn a pale lane down the middle of it, where the grain is bare.
   for (let i = 0; i < 90; i++)
@@ -670,7 +629,7 @@ function roadPlate(p: Painter, x: number, z: number, w: number, d: number) {
 }
 
 /** What the yard was poured of, and the newer strip along the wall: cool, so that sand looks warm. */
-const CONCRETE = '#9aa29b',
+const CONCRETE = '#99a1a3',
   STRIP = '#87928f';
 /**
  * How the yard was poured: [x, z, width, depth] of every slab. No two rows were divided the same
@@ -814,6 +773,79 @@ function swells(p: Painter, x: number, z: number, w: number, d: number) {
   }
 }
 
+/** Where the shows are held: how far down the barn's floor its middle lies, and its radius. */
+const RING: [z: number, r: number] = [17.4, 6.9];
+/** One half of each point of the star, so that light and shade can fold it. */
+function starHalf(ctx: CanvasRenderingContext2D, r: number, point: number, side: 1 | -1) {
+  const a = (point / 5) * Math.PI * 2 - Math.PI / 2,
+    b = a + (side * Math.PI) / 5;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  ctx.lineTo(Math.cos(b) * r * 0.42, Math.sin(b) * r * 0.42);
+  ctx.closePath();
+}
+
+/** The show ring: raked clay with a star of lime in it, and a painted band that wheels have worn. */
+function showRing(p: Painter, x: number) {
+  const { ctx } = p,
+    [z, r] = RING,
+    cream = '#f3e4c4',
+    red = '#b9553c';
+  const disc = (radius: number, color: string, alpha: number) => {
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, 7);
+    ctx.fill();
+  };
+  const band = (radius: number, width: number, color: string, alpha: number) => {
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, 7);
+    ctx.stroke();
+  };
+  ctx.save();
+  ctx.translate(x, z);
+  // It is read from the corner that everyone looks from.
+  ctx.rotate(-Math.PI / 4);
+  disc(r, '#a06f45', 0.62);
+  // The rake went round and round.
+  for (let i = 1; i < 16; i++) band((i / 16) * r * 0.86, 0.07, '#7c5232', 0.2);
+  band(r * 0.94, r * 0.12, red, 0.78);
+  band(r * 1.01, 0.13, cream, 0.85);
+  band(r * 0.87, 0.13, cream, 0.85);
+  ctx.globalAlpha = 0.8;
+  for (let point = 0; point < 5; point++)
+    for (const side of [1, -1] as const) {
+      starHalf(ctx, r * 0.76, point, side);
+      ctx.fillStyle = side === 1 ? '#d2ab7a' : cream;
+      ctx.fill();
+    }
+  disc(r * 0.13, red, 0.9);
+  disc(r * 0.08, cream, 0.95);
+  ctx.restore();
+  ctx.globalAlpha = 1;
+  // Lime comes off in flakes, not in a haze: earth shows through with an edge to it.
+  for (let i = 0; i < 420; i++) {
+    const a = p.rng.next() * Math.PI * 2,
+      reach = i % 3 ? r * p.between(0.86, 1.02) : r * p.between(0.1, 0.8);
+    p.blob(
+      x + Math.cos(a) * reach,
+      z + Math.sin(a) * reach,
+      p.between(0.05, 0.34),
+      p.between(0.03, 0.15),
+      0.7,
+      7,
+      2,
+    );
+    ctx.fillStyle = p.pick(['#a87c52', '#b8916a', '#96693f']);
+    ctx.fill();
+  }
+}
+
 /** Where the two large paintings of the yard are: middle and radius, corner and size. */
 const BADGE: [number, number, number] = [13.6, 35.8, 5.6],
   CLEAR: [number, number, number, number] = [44.6, 30.4, 9.4, 7.8];
@@ -892,7 +924,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
   const slabs = yardSlabs(w, d);
   p.fill(CONCRETE);
   // The yard was poured as the money came in, and each slab has a mix of its own.
-  const mixes = ['#a6a896', '#7f8a86', '#bdb79e', '#727e7d', '#b0a287', '#8b9791', '#c2bea6'];
+  const mixes = ['#a4a8a6', '#7f8a8f', '#b7b9b5', '#74808a', '#a9a7a4', '#8b969c', '#bdbfbd'];
   slabs.forEach(([x, z, a, b], i) => {
     p.rect(x, z, a, b, mixes[(i * 5 + 2) % mixes.length]);
     // Each has settled at a height of its own.
@@ -922,6 +954,11 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
       ctx.fillStyle = grime;
       ctx.fillRect(Math.min(x0, x0 + x1), Math.min(z0, z0 + z1), Math.abs(x1), Math.abs(z1));
     }
+    // Its rounded edges stand up: two of them look at the sun, the others away from it.
+    p.rect(x + 0.1, z + b - 0.3, a - 0.2, 0.2, '#f2efe2', 0.42);
+    p.rect(x + 0.1, z + 0.1, 0.2, b - 0.2, '#f2efe2', 0.36);
+    p.rect(x + 0.1, z + 0.1, a - 0.2, 0.16, '#3a414c', 0.3);
+    p.rect(x + a - 0.26, z + 0.1, 0.16, b - 0.2, '#3a414c', 0.3);
   });
   for (let i = 0; i < 30; i++)
     p.stain(
@@ -1370,6 +1407,21 @@ function matterMap(arena: Arena) {
         '150,0,0',
         0.5,
       );
+    // Lime keeps its edges where the bare earth is calmed.
+    p.ctx.save();
+    p.ctx.translate(w / 2, RING[0]);
+    p.ctx.rotate(-Math.PI / 4);
+    p.ctx.strokeStyle = p.ctx.fillStyle = '#0000ff';
+    p.ctx.lineWidth = RING[1] * 0.17;
+    p.ctx.beginPath();
+    p.ctx.arc(0, 0, RING[1] * 0.94, 0, 7);
+    p.ctx.stroke();
+    for (let point = 0; point < 5; point++)
+      for (const side of [1, -1] as const) {
+        starHalf(p.ctx, RING[1] * 0.77, point, side);
+        p.ctx.fill();
+      }
+    p.ctx.restore();
     p.rect(0, 0, w * 0.34 - 0.6, 1.65, '#0000ff');
     p.rect(w * 0.57 + 0.6, 0, w * 0.43 - 0.6, 1.65, '#0000ff');
     for (const x of [0, w - 5]) p.rect(x, from, 5, to - from, '#0000ff');

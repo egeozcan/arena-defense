@@ -18,6 +18,7 @@ import { LOW } from './dressing';
 import { noise } from './finale-kit';
 import { Grass, plantAt, Plants, useWind, wind, type Plant } from './Foliage';
 import type { PlantKind } from './foliage-shapes';
+import { clearing } from './CockpitScenery';
 import { groundMaterial } from './ground-material';
 import { APRON, groundTextures, LAND } from './ground-paint';
 import { mountainGeometry, mountainMaterial } from './mountains';
@@ -60,7 +61,6 @@ function Land({ kind, width, depth }: { kind: ArenaKind; width: number; depth: n
           vec2 rim = min(near, 1.0 - near) * vec2(${w.toFixed(1)}, ${d.toFixed(1)});
           float detail = smoothstep(0.5, 9.0, min(rim.x, rim.y));
           vec3 drawn = texture2D(uNear, near).rgb;
-          if (isOrthographic) drawn = mix(drawn, texture2D(uNear, near, 3.6).rgb, 0.18);
           diffuseColor.rgb = mix(diffuseColor.rgb, drawn, detail);`,
       },
     });
@@ -482,21 +482,14 @@ function Pond({ x, z }: { x: number; z: number }) {
 }
 
 /** Woods further out: soft clumps that thin away and pale with distance. */
-function Woods({
-  width,
-  depth,
-  barn,
-  rich,
-}: {
-  width: number;
-  depth: number;
-  barn: boolean;
-  rich: boolean;
-}) {
+function Woods({ arena, above, rich }: { arena: Arena; above: boolean; rich: boolean }) {
+  const { width, depth } = arena,
+    barn = arena.kind === 'barn';
   const shades = useRef<InstancedMesh>(null);
-  const count = barn ? 150 : 80;
   const { plants, spots } = useMemo(() => {
-    const rng = new Random(811),
+    const count = barn ? 150 : 80,
+      open = clearing(arena, above),
+      rng = new Random(811),
       haze = new Color(barn ? '#8cbb62' : '#97ad5a');
     const plants: Plant[] = [],
       spots: Matrix4[] = [];
@@ -510,6 +503,7 @@ function Woods({
       const z =
         depth / 2 + Math.sin(angle) * (depth * 0.5 + 15 + out * 24) + (rng.next() - 0.5) * 8;
       const scale = MathUtils.lerp(1.1, 2.1, rng.next());
+      if (!open(x, z, scale * 0.95)) continue;
       const golden = i % 17 === 0,
         fir = !golden && (barn ? row % 7 === 3 : row % 3 === 1);
       object.rotation.set(0, rng.next() * 6.28, 0);
@@ -538,7 +532,7 @@ function Woods({
       spots.push(object.matrix.clone());
     }
     return { plants, spots };
-  }, [width, depth, barn, count]);
+  }, [arena, width, depth, barn, above]);
   useLayoutEffect(() => {
     const mesh = shades.current!;
     spots.forEach((spot, i) => mesh.setMatrixAt(i, spot));
@@ -549,9 +543,9 @@ function Woods({
     <>
       <Plants plants={plants} rich={rich} shadows={false} />
       <instancedMesh
-        key={count}
+        key={spots.length}
         ref={shades}
-        args={[shadeGeometry, undefined, count]}
+        args={[shadeGeometry, undefined, spots.length]}
         renderOrder={-1}
       >
         {/* Each lies a hair below the one before and tests depth, so overlaps stay one tone. */}
@@ -588,8 +582,8 @@ export const Countryside = memo(function Countryside({
   return (
     <group>
       <Land kind={kind} width={width} depth={depth} />
-      <Woods width={width} depth={depth} barn={barn} rich={rich} />
-      {lawn && (
+      <Woods arena={arena} above={!close} rich={rich} />
+      {lawn && close && (
         <Grass
           ground={lawn}
           area={[-APRON + 1, -APRON + 1, width + APRON - 1, depth + APRON - 1]}

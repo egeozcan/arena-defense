@@ -217,7 +217,7 @@ function bladeMaterial() {
         '#include <color_fragment>',
         `#include <color_fragment>
         // The foot has the tone of the ground it grows from, the tip that of the sun.
-        diffuseColor.rgb *= mix(vec3(0.74, 0.84, 0.8), vec3(1.42, 1.36, 1.02), vHigh);`,
+        diffuseColor.rgb *= mix(vec3(0.8, 0.88, 0.78), vec3(1.5, 1.46, 0.9), vHigh);`,
       )
       .replace(
         '#include <normal_fragment_begin>',

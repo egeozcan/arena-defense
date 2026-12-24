@@ -352,6 +352,40 @@ export function house(k: PropKit, o: House) {
         y = 1.75 + (floor * (h - 0.4)) / storeys;
       pane(k, x, y, d / 2 + 0.02, 0.95, 1.25, { shutters, flowers: !floor && i % 2 === 0 });
     }
+  // The back is lived in as well: windows, a kitchen door, a lamp over it and a barrel by the wall.
+  k.group(0, 0, 0, Math.PI, () => {
+    for (let floor = 0; floor < storeys; floor++)
+      for (let i = 0; i < bays; i++) {
+        const x = ((i - half) * (w - 1.2)) / bays;
+        if (!floor && !i) {
+          k.box(x, 1.42, d / 2 + 0.03, 1.36, 2.3, 0.12, {
+            color: CREAM,
+            made: 'plain',
+            bevel: 0.03,
+          });
+          k.box(x, 1.35, d / 2 + 0.09, 1.02, 2.06, 0.08, { color: door, made: 'painted' });
+          k.box(x, 1.85, d / 2 + 0.14, 0.62, 0.7, 0.04, { color: GLASS, made: 'plain' });
+          for (let n = 0; n < 2; n++)
+            k.box(x, 2.95 - n * 0.12, d / 2 + 0.22 + n * 0.3, 1.8, 0.1, 0.4, {
+              color: roof,
+              rx: 0.42,
+              made: 'stone',
+            });
+          continue;
+        }
+        pane(k, x, 1.75 + (floor * (h - 0.4)) / storeys, d / 2 + 0.02, 0.95, 1.25, {
+          shutters,
+          flowers: !floor && i === bays - 1,
+        });
+      }
+    k.tube(w / 2 - 0.62, 0.62, d / 2 + 0.52, 0.4, 0.36, 1.1, {
+      color: '#8a5d3b',
+      sides: 16,
+      made: 'wood',
+    });
+    for (const y of [0.35, 0.9])
+      k.ring(w / 2 - 0.62, y, d / 2 + 0.52, 0.4, 0.03, { color: INK, rx: Math.PI / 2 });
+  });
   for (const s of [-1, 1])
     k.group(0, 0, 0, (s * Math.PI) / 2, () => {
       for (const x of [-d * 0.24, d * 0.24])

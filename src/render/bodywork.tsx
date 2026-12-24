@@ -1,6 +1,9 @@
 import { Coat, type Vec } from './vehicle-parts';
 import type { Finish } from './vehicle-paint';
-import { arch, ball, hull, roundness, turned, type Cut } from './vehicle-shapes';
+import { arch, ball, girdle, hull, roundness, turned, type Cut } from './vehicle-shapes';
+
+/** What one sees between two sheets. */
+const SHADOW_GAP = '#141a22';
 
 /**
  * The large panels of a body. Bolts and brackets are boxes and rods, but what gives a machine its
@@ -13,6 +16,8 @@ export function Hull({
   finish,
   position,
   rotation,
+  seams = [],
+  stripes = [],
 }: {
   cuts: Cut[];
   end?: number;
@@ -20,17 +25,27 @@ export function Hull({
   finish?: Finish;
   position?: Vec;
   rotation?: Vec;
+  /** Where one sheet ends and the next begins. */
+  seams?: number[];
+  /** What is painted round it: where, how wide and in which colour. */
+  stripes?: [z: number, wide: number, color: string][];
 }) {
   return (
-    <mesh
-      geometry={hull(cuts, end)}
-      position={position}
-      rotation={rotation}
-      castShadow
-      receiveShadow
-    >
-      <Coat color={color} finish={finish} />
-    </mesh>
+    <group position={position} rotation={rotation}>
+      <mesh geometry={hull(cuts, end)} castShadow receiveShadow>
+        <Coat color={color} finish={finish} />
+      </mesh>
+      {seams.map((z) => (
+        <mesh key={z} geometry={girdle(cuts, z, 0.013, 0.0015)} receiveShadow>
+          <Coat color={SHADOW_GAP} finish="trim" />
+        </mesh>
+      ))}
+      {stripes.map(([z, wide, hue]) => (
+        <mesh key={z} geometry={girdle(cuts, z, wide, 0.004)} receiveShadow>
+          <Coat color={hue} finish="enamel" />
+        </mesh>
+      ))}
+    </group>
   );
 }
 

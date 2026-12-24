@@ -195,16 +195,20 @@ function glove(
       up = i ? 0 : 0.0035;
     kit.limb(
       [
-        spot(0.022, i * 0.031, 0.013 + up),
-        spot(-0.002, i * 0.035, 0.0175 + up),
-        curl(x, 46, THICK + 0.0105 + up),
-        curl(x, 88, THICK + 0.0045 + up),
+        spot(0.03, i * 0.029, 0.004),
+        spot(0.006, i * 0.033, 0.0125 + up),
+        curl(x, 40, THICK + 0.011 + up),
+        curl(x, 84, THICK + 0.0075 + up),
         curl(x, 132, THICK + 0.0015),
         curl(x, 178, THICK),
         curl(x, 222, THICK),
       ],
-      // Stuffed between the joints, drawn in at each of them.
-      (t) => THICK * (0.97 + 0.085 * Math.sin(t * Math.PI * 5 + 0.4) - 0.1 * Math.max(0, t - 0.8)),
+      // A round knuckle, a drawn-in joint behind it, and stuffing up to the tip.
+      (t) =>
+        THICK *
+        (1 +
+          0.1 * Math.exp(-(((t - 0.3) / 0.09) ** 2)) -
+          0.07 * Math.exp(-(((t - 0.47) / 0.06) ** 2))),
       BUCKSKIN,
       HIDE,
       across,
@@ -226,10 +230,10 @@ function glove(
     const x = e * FINGER;
     kit.pipe(
       [
-        spot(0.012, e * 0.033, 0.0265),
-        spot(0.0, e * 0.035, 0.0225),
-        curl(x, 46, THICK + 0.0155),
-        curl(x, 88, THICK + 0.0095),
+        spot(0.012, e * 0.032, 0.0265),
+        spot(0.002, e * 0.034, 0.0235),
+        curl(x, 44, THICK + 0.0165),
+        curl(x, 86, THICK + 0.0115),
         curl(x, 132, THICK + 0.0065),
       ],
       0.0046,
@@ -380,9 +384,9 @@ function steeringWheel(kind: VehicleKind, paint: string): Controls {
   kit.ring(RIM, 0.0155, [0, 0, 0], INK, { finish: SATIN });
   // Leather sewn round the rim where it is held, between two painted bands.
   for (const s of [-1, 1]) {
-    const from = Math.PI / 2 + s * 0.8 - 0.42;
-    kit.ring(RIM, 0.0182, [0, 0, 0], '#4b3426', { rot: [0, 0, from], finish: LEATHER }, 0.84);
-    for (const a of [from, from + 0.84])
+    const from = Math.PI / 2 + s * (s < 0 ? 0.62 : 0.8) - 0.47;
+    kit.ring(RIM, 0.0182, [0, 0, 0], '#4b3426', { rot: [0, 0, from], finish: LEATHER }, 0.94);
+    for (const a of [from, from + 0.94])
       kit.at([0, 0, 0], [0, 0, a], () =>
         kit.at([RIM, 0, 0], [0, 0, 0], () =>
           kit.turned(
@@ -435,9 +439,9 @@ function steeringWheel(kind: VehicleKind, paint: string): Controls {
   // Nobody holds a wheel with both hands alike: one sits higher and has its thumb hooked in, the
   // other lies lower with the thumb stretched out along the rim.
   for (const s of [-1, 1]) {
-    const angle = s < 0 ? 0.76 : 0.98,
+    const angle = s < 0 ? 0.62 : 0.8,
       at: Vec = [-s * Math.sin(angle) * RIM, Math.cos(angle) * RIM, 0],
-      elbow: Vec = [-s * (s < 0 ? 0.33 : 0.35), s < 0 ? -0.13 : -0.17, -0.2];
+      elbow: Vec = [-s * (s < 0 ? 0.2 : 0.25), s < 0 ? -0.16 : -0.18, -0.2];
     hold(kit, at, s * angle, {
       elbow,
       grip: 0.0182,
@@ -460,9 +464,12 @@ function steeringWheel(kind: VehicleKind, paint: string): Controls {
   return { root, arms, move: ({ steer }) => void (turn.rotation.z = steer * 0.62) };
 }
 
+/** How high the wooden bar lies on a lever that has one. */
+const BAR = 0.262;
+
 /** What sits on top of a lever, under the thumb: every machine has something else there. */
 function crown(kit: CockpitKit, kind: VehicleKind, s: number) {
-  if (kind === 'excavator') kit.ball(0.0315, [0, 0.279, 0], s < 0 ? RED : '#27a572');
+  if (kind === 'excavator') kit.ball(0.034, [0, 0.271, 0], s < 0 ? RED : '#27a572');
   else if (kind === 'crane') {
     // A red button in a cage, so that nobody lets go of the load by accident.
     kit.turned(
@@ -483,34 +490,35 @@ function crown(kit: CockpitKit, kind: VehicleKind, s: number) {
       kit.ring(0.0262, 0.0024, [0, 0.268, 0], SILVER, { rot: [0, a, 0], finish: CHROME }, Math.PI);
   } else {
     // A handle of turned wood across the top, held by brass, as on an old steam roller.
-    kit.at([0, 0.272, 0], [0, 0, Math.PI / 2], () => {
+    kit.at([0, BAR, 0], [0, 0, Math.PI / 2], () => {
       kit.turned(
         [
-          [0, -0.062],
-          [0.013, -0.061],
-          [0.0205, -0.052],
-          [0.0215, -0.036],
-          [0.0165, -0.014],
-          [0.0165, 0.014],
-          [0.0215, 0.036],
-          [0.0205, 0.052],
-          [0.013, 0.061],
-          [0, 0.062],
+          [0, -0.102],
+          [0.013, -0.101],
+          [0.0235, -0.092],
+          [0.0245, -0.078],
+          [0.0185, -0.06],
+          [0.0185, 0.06],
+          [0.0245, 0.078],
+          [0.0235, 0.092],
+          [0.013, 0.101],
+          [0, 0.102],
         ],
         [0, 0, 0],
         '#a4592a',
         { finish: SATIN },
+        40,
       );
-      for (const y of [-0.045, 0.045])
-        kit.ring(0.0212, 0.0024, [0, y, 0], CREAM, { rot: [Math.PI / 2, 0, 0] });
+      for (const y of [-0.079, 0.079])
+        kit.ring(0.0243, 0.003, [0, y, 0], CREAM, { rot: [Math.PI / 2, 0, 0] });
     });
     kit.turned(
       [
-        [0.012, 0.247],
-        [0.0225, 0.253],
-        [0.0235, 0.27],
-        [0.0225, 0.289],
-        [0, 0.293],
+        [0.012, 0.236],
+        [0.0225, 0.24],
+        [0.0235, 0.262],
+        [0.0225, 0.279],
+        [0, 0.283],
       ],
       [0, 0, 0],
       GOLD,
@@ -572,12 +580,17 @@ function trackLevers(kind: VehicleKind, paint: string): Controls {
       { finish: CHROME },
     );
     crown(kit, kind, s);
-    // The grip stands up, so the hand lies on its side around it.
-    const elbow: Vec = [s * (s < 0 ? 0.15 : 0.12), s < 0 ? -0.1 : -0.14, -0.17];
-    hold(kit, [0, s < 0 ? 0.176 : 0.162, -0.002], s * (s < 0 ? 1.1 : 1.28), {
+    // Most grips stand up, and the hand lies round them on its side with the knob in its crook.
+    // The wooden bar is held from above.
+    const across = kind === 'bulldozer',
+      elbow: Vec = across
+        ? [-s * (s < 0 ? 0.1 : 0.07), s < 0 ? -0.06 : -0.1, -0.2]
+        : [s * (s < 0 ? 0.15 : 0.12), s < 0 ? -0.06 : -0.1, -0.17],
+      grasp: Vec = across ? [0, BAR, 0] : [0, s < 0 ? 0.204 : 0.194, -0.002];
+    hold(kit, grasp, across ? s * -0.08 : s * (s < 0 ? 1.1 : 1.28), {
       elbow,
-      grip: 0.022,
-      thumb: s,
+      grip: across ? 0.0185 : 0.022,
+      thumb: across ? -s : s,
       hooked: s > 0,
       sleeve: SLEEVES[kind],
       canvas: CANVAS[kind],
@@ -586,7 +599,7 @@ function trackLevers(kind: VehicleKind, paint: string): Controls {
     });
     lever.position.set(...seen(0.5 - s * 0.128, 1.06, 0.6));
     lever.rotation.order = 'YXZ';
-    const own = marks([0, 0.168, -0.03], elbow);
+    const own = marks([0, grasp[1] - 0.008, -0.03], elbow);
     lever.add(kit.build(), ...own);
     arms.push(...own);
     root.add(lever);
