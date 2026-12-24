@@ -519,7 +519,7 @@ export const Countryside = memo(function Countryside({
         <Grass
           ground={lawn}
           area={[-APRON + 1, -APRON + 1, width + APRON - 1, depth + APRON - 1]}
-          count={barn ? 5200 : 3400}
+          count={barn ? 9000 : 6500}
           y={LOW}
           close={close}
         />

@@ -1,4 +1,5 @@
 import type { PropKit } from './prop-kit';
+import { risingTower } from './buildings';
 import { gateSpan } from './floor-paint';
 import {
   along,
@@ -11,12 +12,13 @@ import {
   type Dress,
   type Dressing,
 } from './dressing';
+import { flowers, heap, lorry, pickup, van } from './roadside';
 
 const STEEL = '#5d6b74',
   PALE = '#8f9ca2',
   INK = '#343c43',
-  AMBER = '#dba63a',
-  CONCRETE = '#a7aba6';
+  AMBER = '#f0a92c',
+  CONCRETE = '#b5ab98';
 
 /** A strip of warning tape: slanted bars on the face of a beam, both ways round. */
 function tape(k: PropKit, x: number, y: number, z: number, w: number, h: number, depth: number) {
@@ -79,6 +81,31 @@ function container(
     }
     for (let i = 0; i < length - 0.6; i += 0.6)
       k.box(-length / 2 + 0.5 + i, 2.5, 0, 0.3, 0.05, 2.1, { color, vary: 0.1 });
+    // The mark of the line it sails for, its number, and a plate by the doors.
+    for (const s of [-1, 1]) {
+      const face = s * 1.23;
+      k.box(-length * 0.12, 1.45, face, length * 0.5, 0.62, 0.03, {
+        color: '#efe4c8',
+        made: 'painted',
+      });
+      for (let i = 0; i < 3; i++)
+        k.box(-length * 0.3 + i * 0.36, 1.45, face + s * 0.02, 0.2, 0.62, 0.03, {
+          color: i % 2 ? '#efe4c8' : INK,
+          rz: -0.5,
+          made: 'plain',
+        });
+      for (let i = 0; i < 4; i++)
+        k.box(-length * 0.06 + i * 0.32, 1.45, face + s * 0.02, 0.2, i % 2 ? 0.2 : 0.34, 0.03, {
+          color: INK,
+          made: 'plain',
+        });
+      for (let i = 0; i < 6; i++)
+        k.box(length * 0.28 + i * 0.17, 2.1, face, 0.1, 0.16, 0.03, {
+          color: '#efe4c8',
+          made: 'plain',
+        });
+      k.box(length * 0.36, 0.7, face, 0.62, 0.42, 0.03, { color: AMBER, made: 'painted' });
+    }
   });
 }
 function floodlight({ solid: k, glow }: Dress, x: number, z: number, h: number) {
@@ -129,11 +156,11 @@ function wall(k: PropKit, w: number, h: number) {
   for (let i = 0; i < bays; i++) {
     const x = ((i + 0.5) * w) / bays;
     k.box(x, h / 2, -0.32, w / bays - 0.07, h, 0.4, { color: CONCRETE, bevel: 0.04, vary: 0.1 });
-    k.box(x - w / bays / 2, h / 2, -0.2, 0.34, h + 0.1, 0.44, { color: '#989d99', bevel: 0.05 });
-    k.box(x, 0.12, -0.12, w / bays, 0.34, 0.3, { color: '#8a908d', bevel: 0.08 });
+    k.box(x - w / bays / 2, h / 2, -0.2, 0.34, h + 0.1, 0.44, { color: '#a69c8a', bevel: 0.05 });
+    k.box(x, 0.12, -0.12, w / bays, 0.34, 0.3, { color: '#968c7b', bevel: 0.08 });
   }
   k.grime = null;
-  k.box(w / 2, h + 0.06, -0.32, w + 0.4, 0.16, 0.6, { color: '#c4c5bb', bevel: 0.04 });
+  k.box(w / 2, h + 0.06, -0.32, w + 0.4, 0.16, 0.6, { color: '#cfc4ad', bevel: 0.04 });
 }
 
 const northTall: Builder = (d) => {
@@ -143,7 +170,9 @@ const northTall: Builder = (d) => {
   for (let i = 0; i < 5; i++) tape(k, 9 + i * 11.5, 1.45, -0.1, 3.4, 0.36, 0.06);
   mesh(k, 0, w, 3, false);
   for (const x of [6, 25, 44, 60]) floodlight(d, x, -0.9, 5.2);
-  container(k, 34, LOW + 2.56, -3.4, 6, '#a4603f');
+  container(k, 34, LOW + 2.56, -3.4, 6, '#b8432f');
+  // The landmark of the yard: a house that grows a floor whenever nobody looks.
+  k.group(44.6, LOW, -13.4, 0, () => risingTower(k, 10.8, 7.2, 3, '#e0813a'));
   if (!rich) return;
   // Pipes, a hose reel and notice boards against the wall.
   for (let i = 0; i < 3; i++)
@@ -324,6 +353,42 @@ function office({ solid: k, glow }: Dress, x: number, z: number) {
     );
     k.box(-0.2, 0.2, 2, 1.4, 0.3, 0.9, { color: PALE });
     k.box(2.4, 3.3, -0.6, 1.2, 0.6, 0.9, { color: '#b9bfbc', bevel: 0.05 });
+    k.tube(2.4, 3.64, -0.6, 0.36, 0.36, 0.08, { color: INK, sides: 16, made: 'plain' });
+    // A board over the door, a rail on the step, a flag, a dish and a butt for rain.
+    k.box(-0.2, 3.34, 1.6, 3.2, 0.62, 0.12, { color: INK, bevel: 0.03, made: 'metal' });
+    k.box(-0.2, 3.34, 1.68, 3, 0.44, 0.06, { color: AMBER, made: 'painted' });
+    for (let i = 0; i < 5; i++)
+      k.box(-1.2 + i * 0.5, 3.34, 1.72, 0.3, i % 2 ? 0.2 : 0.28, 0.03, {
+        color: INK,
+        made: 'plain',
+      });
+    for (const u of [-0.85, 0.45]) {
+      k.box(u, 0.7, 2.4, 0.06, 0.9, 0.06, { color: AMBER, made: 'plain' });
+      k.box(u, 1.12, 2, 0.06, 0.06, 0.86, { color: AMBER, made: 'plain' });
+    }
+    k.tube(-3.4, 3.4, -1.2, 0.04, 0.05, 6, { color: PALE, sides: 8, made: 'plain' });
+    for (let i = 0; i < 4; i++)
+      k.box(
+        -3.02 + i * 0.36,
+        5.95 + Math.sin(i * 1.4) * 0.05,
+        -1.2 + Math.sin(i * 1.6) * 0.09,
+        0.38,
+        0.8,
+        0.04,
+        { color: i % 2 ? '#d9482f' : '#e2553a', made: 'plain', ry: Math.cos(i * 1.6) * 0.35 },
+      );
+    k.group(-1.6, 3.3, 0.4, 0.8, () => {
+      k.tube(0, 0.1, 0, 0.04, 0.06, 0.5, { color: STEEL, sides: 8, made: 'plain' });
+      k.tube(0, 0.44, 0.1, 0.42, 0.1, 0.16, {
+        color: '#e4dfd0',
+        sides: 18,
+        rx: 0.9,
+        made: 'plain',
+      });
+    });
+    k.tube(4.1, 0.65, 1, 0.42, 0.42, 1.2, { color: '#2f8597', sides: 16, made: 'plain' });
+    for (const h of [0.3, 0.65, 1])
+      k.tube(4.1, h, 1, 0.44, 0.44, 0.05, { color: INK, sides: 16, made: 'plain' });
   });
 }
 /** Tower crane: the landmark that says building site from any side. */
@@ -359,28 +424,39 @@ function towerCrane(k: PropKit, x: number, z: number, turn: number) {
     k.ring(8, y - 4.4, 0, 0.24, 0.07, { color: STEEL, arc: 4.4 });
   });
 }
-function heap(k: PropKit, x: number, z: number, s: number, color: string) {
-  k.tube(x, LOW + 0.75 * s, z, 0.12 * s, 2 * s, 1.5 * s, { color, sides: 9 });
-  k.tube(x + 1.3 * s, LOW + 0.45 * s, z + 0.6 * s, 0.1 * s, 1.3 * s, 0.9 * s, {
-    color,
-    sides: 8,
-    vary: 0.1,
-  });
-}
-
 const always: Builder = (d) => {
   const { solid: k, arena, rich } = d;
   const { width: w, depth: z } = arena;
   steelEdge(d);
   office(d, 11.5, -4.4);
-  container(k, 31.4, LOW, -3.4, 6, '#4a7687');
-  container(k, 38, LOW, -3.5, 6, '#b38a44');
-  container(k, 58.6, LOW, -3.4, 6, '#4a7687');
-  container(k, w + 5.6, LOW, z - 5.4, 6, '#a4603f', Math.PI / 2);
+  container(k, 31.4, LOW, -3.4, 6, '#2f8597');
+  container(k, 38, LOW, -3.5, 6, '#dd7a2c');
+  container(k, 58.6, LOW, -3.4, 6, '#2f8597');
+  container(k, w + 5.6, LOW, z - 5.4, 6, '#b8432f', Math.PI / 2);
   towerCrane(k, w + 5.4, 6.4, 2.75);
-  heap(k, 48.6, -5.4, 1.15, '#bfa477');
-  heap(k, -6.4, z - 5, 1.2, '#a59f92');
-  heap(k, -8, 6.4, 1, '#bfa477');
+  heap(k, 50.6, -5.2, 1.15, '#d9b06c');
+  heap(k, -6.4, z - 5, 1.2, '#a9a193', true);
+  heap(k, -8, 6.4, 1, '#d9b06c');
+  // On the road and beside it.
+  van(k, 47, z + 7.4, 0, '#e9e2d0', '#1f8391');
+  lorry(k, 14, z + 4.95, Math.PI, '#c9502f', () => {
+    for (let i = 0; i < 5; i++)
+      for (let j = 0; j < 3 - (i > 3 ? 1 : 0); j++)
+        k.box(-1.9 + i * 0.95, 0.16 + j * 0.32, 0, 0.88, 0.3, 1.7, {
+          color: '#b5573c',
+          vary: 0.2,
+          bevel: 0.03,
+          made: 'stone',
+        });
+  });
+  pickup(k, 21.4, -4.6, 0.35, '#2f8597', () => {
+    for (const [x, color] of [
+      [-0.5, '#e8702f'],
+      [0.2, '#e8702f'],
+    ] as const)
+      k.tube(x, 0.4, 0.2, 0.05, 0.22, 0.7, { color, sides: 10, made: 'plain' });
+    k.box(0.5, 0.25, -0.35, 0.7, 0.4, 0.5, { color: '#d9a13a', made: 'metal', bevel: 0.04 });
+  });
   for (const [x, y, s] of [
     [-11.5, z + 2, 1.2],
     [-12.5, 13, 1],
@@ -442,14 +518,22 @@ const always: Builder = (d) => {
       });
   });
   for (const [x, y, color] of [
-    [w + 2.4, 3.2, '#4a7687'],
-    [w + 3.3, 3.6, '#b38a44'],
-    [w + 2.6, 4.2, '#a4603f'],
+    [w + 2.4, 3.2, '#2f8597'],
+    [w + 3.3, 3.6, '#dd7a2c'],
+    [w + 2.6, 4.2, '#b8432f'],
   ] as const) {
     k.tube(x, LOW + 0.55, y, 0.4, 0.4, 1.1, { color, sides: 12 });
     for (const h of [0.2, 0.55, 0.9])
       k.tube(x, LOW + h, y, 0.43, 0.43, 0.06, { color: INK, sides: 12 });
   }
+  for (const [x, y, r, n, tone] of [
+    [-9, z + 0.5, 2, 26, 1],
+    [27, z + 11.4, 2.4, 30, 0],
+    [w + 9, z - 1, 2, 24, 3],
+    [-10.6, 9.6, 1.8, 20, 1],
+    [58, z + 11.6, 2.2, 26, 4],
+  ])
+    flowers(k, x, y, r, n, tone);
   for (let i = 0; i < 40; i++) {
     const t = k.random();
     const [x, y] =

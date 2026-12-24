@@ -256,10 +256,15 @@ export function Grass({
       const green = (g - Math.max(r, b)) / 40;
       if (green < 0.12 || keep > green + 0.15) continue;
       const clump = Math.sin(x * 0.7 + Math.sin(z * 0.45) * 2) * Math.sin(z * 0.62) * 0.5 + 0.5;
-      const s = (0.24 + scale * 0.26 + clump * 0.18) * (0.6 + 0.4 * Math.min(1, green));
+      // From above, only broad tufts are more than a speck.
+      const s =
+        (0.24 + scale * 0.26 + clump * 0.18) *
+        (0.6 + 0.4 * Math.min(1, green)) *
+        (close ? 1 : 1.35);
       object.position.set(x, y - 0.02, z);
       object.rotation.set(0, turn * 6.28, 0);
-      object.scale.set(s * 1.25, s, s * 1.25);
+      const wide = close ? 1.25 : 1.7;
+      object.scale.set(s * wide, s, s * wide);
       object.updateMatrix();
       mesh.setMatrixAt(n, object.matrix);
       color.setRGB(r / 255, g / 255, b / 255, 'srgb');
@@ -269,7 +274,7 @@ export function Grass({
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [ground, left, top, right, bottom, count, y]);
+  }, [ground, left, top, right, bottom, count, y, close]);
   return (
     <instancedMesh
       key={count}

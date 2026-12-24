@@ -12,6 +12,8 @@ import {
   type Dress,
   type Dressing,
 } from './dressing';
+import { silo } from './buildings';
+import { baleLoad, flowers, pickup, rollBale } from './roadside';
 
 const RED = '#a8452f',
   CREAM = '#e9dcba',
@@ -473,13 +475,10 @@ const always: Builder = (d) => {
   fence(k, [-1, z + 3.8], [w + 2, z + 3.8]);
   fence(k, [-13.4, -5], [-13.4, 8]);
   fence(k, [w + 14, z - 7], [w + 14, z + 3]);
-  // Silo by the corner of the barn.
-  k.group(-4.6, LOW, -3.6, 0, () => {
-    k.tube(0, 2.4, 0, 1.45, 1.45, 4.8, { color: '#aeb9b4', sides: 16 });
-    for (const y of [0.8, 1.9, 3, 4.1])
-      k.tube(0, y, 0, 1.5, 1.5, 0.1, { color: '#8b9a96', sides: 16 });
-    k.tube(0, 5.3, 0, 0.12, 1.6, 1, { color: '#6d868c', sides: 16 });
-    k.box(0, 2.4, 1.5, 0.5, 4.6, 0.06, { color: '#8b9a96' });
+  // Two silos stand over the corner of the barn.
+  k.group(0, LOW, 0, 0, () => {
+    silo(k, -3.4, -5, 1.75, 7.2, '#e4e0d0', '#5f7f8c');
+    silo(k, -6.9, -6.2, 1.4, 5.4, '#e4e0d0', '#b5523a');
   });
   for (const [x, y, s, kind] of [
     [-8, z + 2.6, 1.15, 0],
@@ -526,12 +525,22 @@ const always: Builder = (d) => {
     [-17.4, 4.6, 2.2],
     [w + 17, z - 4, 1],
   ]) {
-    k.group(x, LOW + 0.72, y, turn, () => {
-      k.tube(0, 0, 0, 0.75, 0.75, 1.3, { color: '#cda24f', rz: Math.PI / 2, sides: 14 });
-      for (const s of [-0.66, 0.66])
-        k.tube(s, 0, 0, 0.42, 0.42, 0.03, { color: '#a87f38', rz: Math.PI / 2, sides: 12 });
-    });
+    rollBale(k, x, LOW, y, 0.78, 1.3, turn);
   }
+  // Two old pickups on the farm road, one loaded for the market.
+  pickup(k, 39.5, z + 5.9, 0.04, '#3f8fa0', () => baleLoad(k));
+  pickup(k, -13.6, z - 14.6, 1.25, '#c9573d');
+  for (const [x, y, r, n, tone] of [
+    [-3.4, z + 5, 1.6, 26, 0],
+    [12, z + 10.4, 2.6, 40, 1],
+    [31, z + 10.6, 2.2, 34, 2],
+    [w + 5, z + 5.4, 2.2, 30, 3],
+    [-10.6, 9.8, 2.2, 34, 1],
+    [w + 10.8, 6.6, 1.8, 24, 4],
+    [-12, z - 4.6, 2, 28, 2],
+    [17, -10, 2.4, 30, 0],
+  ])
+    flowers(k, x, y, r, n, tone);
   // A cart by the road, churns waiting for the dairy, crates of apples.
   k.group(20.5, LOW, z + 2.1, 0.12, () => {
     k.box(0, 0.75, 0, 2.6, 0.16, 1.3, { color: '#a97c4d', bevel: 0.04 });

@@ -1,15 +1,16 @@
 import type { Arena, Obstacle } from '../sim/data';
 import { bale } from './dressing';
 import type { PropKit } from './prop-kit';
+import { hen, rollBale, tarpaulin } from './roadside';
 import { tape } from './yard-dressing';
 
 /** Fills the block a stack of hay occupies with single bales, course by course. */
-function hayStack(k: PropKit, o: Obstacle) {
-  const courses = Math.max(2, Math.round(o.h / 0.75)),
-    h = o.h / courses;
-  for (let c = 0; c < courses; c++) {
+function courses(k: PropKit, o: Obstacle, stepped: boolean) {
+  const count = Math.max(2, Math.round(o.h / 0.75)),
+    h = o.h / count;
+  for (let c = 0; c < count; c++) {
     // The top course is shorter, so the stack has steps instead of a flat lid.
-    const last = c === courses - 1;
+    const last = stepped && c === count - 1;
     const w = last ? o.w * 0.72 : o.w;
     const flip = c % 2 === 1;
     const across = Math.max(1, Math.round(w / (flip ? 1 : 1.5))),
@@ -18,15 +19,72 @@ function hayStack(k: PropKit, o: Obstacle) {
       for (let j = 0; j < deep; j++)
         bale(
           k,
-          o.x + (last ? 0.12 : 0) + ((i + 0.5) / across - 0.5) * w,
+          (last ? 0.12 : 0) + ((i + 0.5) / across - 0.5) * w,
           c * h,
-          o.z + ((j + 0.5) / deep - 0.5) * o.d,
+          ((j + 0.5) / deep - 0.5) * o.d,
           w / across - 0.04,
           h - 0.02,
           o.d / deep - 0.04,
           (k.random() - 0.5) * 0.07,
         );
   }
+}
+/** No two stacks alike: bales with a hen on top, a tied down sheet, rolls, or a fork and a hat. */
+function hayStack(k: PropKit, o: Obstacle, i: number) {
+  k.group(o.x, 0, o.z, 0, () => {
+    const look = i % 4;
+    if (look === 1) {
+      courses(k, o, false);
+      tarpaulin(k, o.h, o.w, o.d, o.h * 0.42, i % 8 === 1 ? '#3b7f8c' : '#5f8a4d');
+      for (const [x, z] of [
+        [-0.3, 0.2],
+        [0.28, -0.22],
+      ])
+        k.ring(x * o.w, o.h + 0.12, z * o.d, 0.28, 0.11, {
+          color: '#2f3a40',
+          rx: Math.PI / 2,
+          made: 'plain',
+        });
+      return;
+    }
+    if (look === 2) {
+      // Two rolls side by side and a third in the hollow between them.
+      const r = Math.min(o.h * 0.29, o.w * 0.25),
+        long = o.d * 0.94;
+      for (const s of [-1, 1]) rollBale(k, s * (o.w / 2 - r), 0, 0, r, long, Math.PI / 2);
+      if (o.w > r * 4.4) rollBale(k, 0, 0, 0, r * 0.96, long, Math.PI / 2);
+      rollBale(k, o.w > r * 4.4 ? -r * 0.9 : 0, r * 1.62, 0, r * 0.98, long * 0.96, Math.PI / 2);
+      return;
+    }
+    courses(k, o, true);
+    if (look === 0) hen(k, 0.3, o.h - 0.02, 0.1, 0.8 + i, i % 8 ? '#b5653a' : '#f6eedc');
+    else {
+      k.group(
+        -o.w * 0.34,
+        o.h * 0.62,
+        o.d * 0.1,
+        0.4,
+        () => {
+          k.box(0, 0.75, 0, 0.07, 1.6, 0.07, { color: '#c29a63', made: 'wood' });
+          for (const s of [-0.12, 0, 0.12])
+            k.box(s, 0, 0, 0.035, 0.34, 0.035, { color: '#6d7780', made: 'plain' });
+        },
+        0.25,
+        0.15,
+      );
+      k.tube(0.5, o.h + 0.03, 0.1, 0.38, 0.4, 0.05, { color: '#d9b46a', sides: 18, made: 'straw' });
+      k.tube(0.5, o.h + 0.15, 0.1, 0.17, 0.22, 0.24, {
+        color: '#d9b46a',
+        sides: 16,
+        made: 'straw',
+      });
+      k.tube(0.5, o.h + 0.09, 0.1, 0.225, 0.23, 0.07, {
+        color: '#c0442f',
+        sides: 16,
+        made: 'plain',
+      });
+    }
+  });
 }
 /** An old feed stall with a hayrack: solid from end to end. */
 function stall(k: PropKit, o: Obstacle) {
@@ -68,9 +126,9 @@ function stall(k: PropKit, o: Obstacle) {
 function platform(k: PropKit, o: Obstacle, i: number) {
   k.group(o.x, 0, o.z, 0, () => {
     k.grime = [0, 0.7, 0.3];
-    k.box(0, o.h / 2 - 0.1, 0, o.w, o.h - 0.2, o.d, { color: '#a3a8a5', bevel: 0.08 });
+    k.box(0, o.h / 2 - 0.1, 0, o.w, o.h - 0.2, o.d, { color: '#b0a797', bevel: 0.08 });
     k.grime = null;
-    k.box(0, o.h - 0.05, 0, o.w * 0.96, 0.1, o.d * 0.96, { color: '#bcbfb8' });
+    k.box(0, o.h - 0.05, 0, o.w * 0.96, 0.1, o.d * 0.96, { color: '#c9bfa9' });
     for (const s of [-1, 1]) {
       tape(k, 0, o.h - 0.16, s * (o.d / 2 - 0.03), o.w + 0.04, 0.24, 0.12);
       k.group(s * (o.w / 2 - 0.03), 0, 0, Math.PI / 2, () =>
@@ -99,12 +157,44 @@ function platform(k: PropKit, o: Obstacle, i: number) {
     }
   });
 }
-/** Timber and blocks on pallets, strapped together. */
+/** Cement in paper sacks, laid across one another, one of them burst. */
+function sacks(k: PropKit, o: Obstacle) {
+  const rows = Math.max(3, Math.round((o.h - 0.27) / 0.3)),
+    h = (o.h - 0.27) / rows;
+  for (let r = 0; r < rows; r++) {
+    const flip = r % 2 === 1,
+      across = Math.round(o.w / (flip ? 0.66 : 1)),
+      deep = Math.round(o.d / (flip ? 1 : 0.66));
+    for (let a = 0; a < across; a++)
+      for (let b = 0; b < deep; b++) {
+        if (r === rows - 1 && (a + b * 2) % 5 === 0) continue;
+        const [x, z] = [((a + 0.5) / across - 0.5) * o.w, ((b + 0.5) / deep - 0.5) * o.d];
+        const [w, d] = [o.w / across - 0.03, o.d / deep - 0.03];
+        k.cushion(x, 0.27 + (r + 0.5) * h, z, w, h + 0.03, d, {
+          color: '#cfc0a0',
+          vary: 0.1,
+          made: 'plain',
+          round: 0.1,
+          lump: 0.03,
+        });
+        k.box(x, 0.27 + (r + 1) * h + 0.012, z, w * 0.55, 0.012, d * 0.42, {
+          color: '#2f8597',
+          made: 'plain',
+        });
+      }
+  }
+  k.mound(o.w * 0.2, o.h - 0.1, 0.1, 0.42, 0.18, { color: '#b9b4a6', made: 'stone' });
+}
+/** Timber, blocks and sacks on pallets, strapped together. */
 function pile(k: PropKit, o: Obstacle, i: number) {
   k.group(o.x, 0, o.z, 0, () => {
     for (const s of [-1, 0, 1])
       k.box((s * o.w) / 2.6, 0.09, 0, 0.24, 0.18, o.d * 0.98, { color: '#7a5a3a' });
     k.box(0, 0.22, 0, o.w, 0.1, o.d, { color: '#a07a50' });
+    if (i % 4 === 3) {
+      sacks(k, o);
+      return;
+    }
     const blocks = i % 2 === 0;
     const rows = Math.max(2, Math.round((o.h - 0.27) / (blocks ? 0.42 : 0.24)));
     const h = (o.h - 0.27) / rows;
@@ -146,7 +236,7 @@ function pile(k: PropKit, o: Obstacle, i: number) {
 export function buildObstacles(k: PropKit, arena: Arena) {
   arena.obstacles.forEach((o, i) => {
     if (o.loose) return;
-    if (o.kind === 'hay') hayStack(k, o);
+    if (o.kind === 'hay') hayStack(k, o, i);
     else if (o.kind === 'stall') stall(k, o);
     else if (o.kind === 'platform') platform(k, o, i);
     else pile(k, o, i);

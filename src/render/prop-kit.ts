@@ -344,6 +344,37 @@ export class PropKit {
     if (flat !== geometry) flat.dispose();
   }
 
+  /**
+   * Loose stuff tipped on a heap: steep near the top, running out at the foot, with the gullies
+   * that slides leave. The point is the middle of its foot.
+   */
+  mound(x: number, y: number, z: number, r: number, h: number, part: Part & { lump?: number }) {
+    this.enter(x, y, z, part);
+    const [round, rings] = [36, 9],
+      rough = part.lump ?? 0.12,
+      shift = this.rng.next() * 6.28;
+    const at: number[] = [],
+      index: number[] = [];
+    for (let k = 0; k <= rings; k++)
+      for (let i = 0; i <= round; i++) {
+        const a = (i / round) * Math.PI * 2,
+          t = k / rings;
+        const out = 1 + 0.12 * Math.sin(a * 2 + shift) + 0.07 * Math.sin(a * 5 + shift * 2);
+        const gully = Math.sin(a * 9 + shift + t * 2) * 0.5 + Math.sin(a * 17 + shift * 3) * 0.5;
+        const slope = (1 - t) ** 1.15 * (1 - 0.34 * Math.exp(-t * 7));
+        const high = Math.max(0, h * slope * (1 + gully * rough * Math.min(1, t * 3)));
+        at.push(Math.cos(a) * r * t * out, high, Math.sin(a) * r * t * out);
+        if (!k || !i) continue;
+        const [n, c] = [round + 1, k * (round + 1) + i];
+        index.push(c, c - 1, c - n - 1, c, c - n - 1, c - n);
+      }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    this.solid(geometry, part);
+  }
+
   /** An upright cylinder or cone centred on the point; turn it with rx or rz. */
   tube(
     x: number,
