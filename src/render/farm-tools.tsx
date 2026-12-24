@@ -482,7 +482,7 @@ function Sprayer({ c, tiers, appearance, tool, cockpit, sim, vehicle, working }:
  */
 function RollingChamber({ c }: { c: string }) {
   return (
-    <group position={[0, 1.21, 0.8]}>
+    <group position={[0, 1.27, 0.7]} scale={[1.08, 1.27, 1.27]}>
       <Shaft at={[0, 0, 0]} axis="x" r={0.64} length={1.14} color={c} facets={44} />
       {[-0.36, 0.36].map((x) => (
         <group key={x}>
@@ -579,25 +579,80 @@ function RollingChamber({ c }: { c: string }) {
           <Shaft at={[0, 0, 0.16]} axis="z" r={0.06} length={0.05} color={silver} facets={6} />
         </group>
       ))}
-      {/* The cowl over the pickup: a grille with a lip like a mouth. */}
+    </group>
+  );
+}
+
+/** It eats its way along the field: a jaw over the pickup, teeth, and a cheek on either side. */
+function Mouth({ c }: { c: string }) {
+  return (
+    <>
       <Hull
         color={c}
-        position={[0, -0.36, 0.3]}
+        position={[0, 1.02, 1.22]}
         cuts={[
-          { z: -0.4, w: 1.34, h: 0.44, r: 0.12 },
-          { z: 0.3, y: 0.02, w: 1.3, h: 0.42, r: 0.15 },
-          { z: 0.44, y: 0.02, w: 1.2, h: 0.32, r: 0.13 },
+          { z: -0.5, w: 1.3, h: 0.62, r: 0.14 },
+          { z: 0.14, y: 0.05, w: 1.4, h: 0.48, r: 0.2 },
+          { z: 0.44, y: 0.03, w: 1.5, h: 0.32, r: 0.15 },
+          { z: 0.56, y: 0, w: 1.44, h: 0.2, r: 0.09 },
         ]}
       />
-      <Paint position={[0, -0.33, 0.745]} size={[0.92, 0.23, 0.05]} color={ink} />
-      {[-1, 0, 1].map((n) => (
-        <Box
-          key={n}
-          position={[0, -0.33 + n * 0.066, 0.775]}
-          size={[0.84, 0.034, 0.03]}
-          color={ivory}
+      <Paint position={[0, 0.9, 1.5]} size={[1.3, 0.12, 0.36]} color={ink} />
+      {[-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].map((i) => (
+        <group key={i} position={[i * 0.225, 0.93, 1.72]} rotation={[Math.PI / 2 - 0.12, 0, 0]}>
+          <Hull
+            color={ivory}
+            end={0.02}
+            cuts={[
+              { z: 0, w: 0.17, h: 0.11, r: 0.045 },
+              { z: 0.09, w: 0.15, h: 0.1, r: 0.045 },
+              { z: 0.17, w: 0.08, h: 0.06, r: 0.03 },
+            ]}
+          />
+        </group>
+      ))}
+      {sides.map((s) => (
+        <group key={s} position={[s * 0.86, 0.5, 1.4]}>
+          <Hull
+            color={c}
+            end={0.03}
+            cuts={[
+              { z: -0.06, w: 0.25, h: 0.64, r: 0.11 },
+              { z: 0.26, y: -0.03, w: 0.24, h: 0.54, r: 0.11 },
+              { z: 0.52, y: -0.12, w: 0.15, h: 0.3, r: 0.07 },
+              { z: 0.68, y: -0.2, w: 0.07, h: 0.12, r: 0.03 },
+            ]}
+          />
+          <Shaft
+            at={[s * 0.13, 0.08, 0.16]}
+            axis="x"
+            r={0.1}
+            length={0.05}
+            color={gold}
+            facets={6}
+          />
+        </group>
+      ))}
+    </>
+  );
+}
+
+/** The spring that throws the bale, wound up at the tail of the press. */
+function Mainspring() {
+  return (
+    <group position={[0, 0, -0.56]}>
+      <Shaft at={[0, 0, -0.17]} axis="z" r={0.075} length={0.52} color={steel} />
+      {[0, 1, 2, 3].map((i) => (
+        <Bead
+          key={i}
+          at={[0, 0, -0.05 - i * 0.095]}
+          r={0.2 - i * 0.014}
+          wire={0.036}
+          color={silver}
         />
       ))}
+      <Shaft at={[0, 0, -0.42]} axis="z" r={0.2} length={0.075} color={gold} facets={28} />
+      <Shaft at={[0, 0, -0.47]} axis="z" r={0.075} length={0.06} color={ink} facets={6} />
     </group>
   );
 }
@@ -630,6 +685,7 @@ function Baler({
   return (
     <>
       <RollingChamber c={c} />
+      <Mouth c={c} />
       {/* A tray of bare steel with a painted lip, where the straw has rubbed it. */}
       <mesh position={[0, 0.39, 1.55]} castShadow receiveShadow>
         <boxGeometry args={[1.6, 0.1, 0.56]} />
@@ -642,12 +698,6 @@ function Baler({
       </group>
       {sides.map((s) => (
         <group key={s}>
-          <Paint
-            position={[s * 0.743, 0.57, 1.567]}
-            size={[0.16, 0.376, 0.453]}
-            rotation={[-0.31, 0, 0]}
-            color={ink}
-          />
           <Shaft at={[s * 0.754, 0.713, 1.573]} axis="x" r={0.145} length={0.171} color={ink} />
           <Shaft
             at={[s * 0.844, 0.713, 1.573]}
@@ -729,17 +779,30 @@ function Baler({
             color={c}
             end={0.07}
             cuts={[
-              { z: -0.46, w: 0.92, h: 0.66, r: 0.2, crown: 0.02 },
-              { z: -0.2, w: 1.08, h: 0.812, r: 0.17, crown: 0.02 },
+              { z: -0.56, w: 0.56, h: 0.54, r: 0.26 },
+              { z: -0.47, w: 0.9, h: 0.8, r: 0.38 },
+              { z: -0.2, w: 1.14, h: 0.96, r: 0.38 },
+              { z: 0.16, w: 1.1, h: 0.86, r: 0.22 },
               { z: 0.56, w: 1.08, h: 0.812, r: 0.12 },
             ]}
           />
-          <Paint position={[0, 0.405, 0.0]} size={[0.486, 0.028, 0.551]} color={ink} />
+          {/* Hoops hold the breech together when the spring lets go. */}
+          <Hull
+            color={ivory}
+            end={0.02}
+            cuts={[
+              { z: -0.3, w: 1.13, h: 0.955, r: 0.4 },
+              { z: -0.21, w: 1.18, h: 1.0, r: 0.4 },
+              { z: -0.12, w: 1.18, h: 0.99, r: 0.37 },
+            ]}
+          />
+          <Mainspring />
+          <Paint position={[0, 0.415, 0.16]} size={[0.486, 0.05, 0.4]} color={ink} />
           {[0, 1, 2].map((n) => (
             <Box
               key={n}
-              position={[0, 0.428, -0.164 + n * 0.154]}
-              size={[0.423, 0.032, 0.095]}
+              position={[0, 0.442, 0.05 + n * 0.115]}
+              size={[0.423, 0.032, 0.07]}
               color={steel}
             />
           ))}

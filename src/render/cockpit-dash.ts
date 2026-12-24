@@ -42,7 +42,7 @@ export function facing(kit: CockpitKit, p: Vec, build: () => void) {
 
 export const LEFT_DIAL = seen(0.232, 0.888, 0.66),
   RIGHT_DIAL = seen(0.768, 0.888, 0.66);
-export const DIAL_RADIUS = 0.079;
+export const DIAL_RADIUS = 0.06;
 /** Printed faces are lit a little from behind, and have no grain. */
 const PRINT: Finish = [0.6, 0, 0.14];
 /** Every crew chose its own leather. */
@@ -57,17 +57,31 @@ const PADDING: Record<VehicleKind, string> = {
   mixer: '#234a52',
 };
 
-function pod(kit: CockpitKit, p: Vec, face: 'dial' | 'gauge', paint: string) {
-  facing(kit, p, () => {
-    const r = DIAL_RADIUS;
+/** Dashboards come from three makers, and each has a way with instruments. */
+type Maker = 'saddler' | 'foundry' | 'coachworks';
+const MAKERS: Record<VehicleKind, Maker> = {
+  harvester: 'saddler',
+  baler: 'saddler',
+  excavator: 'foundry',
+  crane: 'foundry',
+  bulldozer: 'foundry',
+  sprayer: 'coachworks',
+  blower: 'coachworks',
+  mixer: 'coachworks',
+};
+
+type Housing = (kit: CockpitKit, r: number, paint: string, kind: VehicleKind, side: number) => void;
+const HOUSINGS: Record<Maker, Housing> = {
+  /** A binnacle under a stuffed leather hood, with a small gauge let into its shoulder. */
+  saddler(kit, r, paint, kind, side) {
     kit.turned(
       [
         [0, 0.12],
-        [r * 0.9, 0.12],
-        [r * 1.28, 0.05],
-        [r * 1.35, -0.014],
-        [r * 1.27, -0.044],
-        [r * 1.13, -0.042],
+        [r * 1.1, 0.12],
+        [r * 1.5, 0.05],
+        [r * 1.56, -0.014],
+        [r * 1.46, -0.036],
+        [r * 1.13, -0.03],
         [r * 1.06, 0.004],
         [0, 0.01],
       ],
@@ -76,14 +90,123 @@ function pod(kit: CockpitKit, p: Vec, face: 'dial' | 'gauge', paint: string) {
       { rot: [Math.PI / 2, 0, 0], finish: SATIN },
       40,
     );
-    // A bright bezel, and a painted hood against the sun.
-    kit.ring(r * 1.12, 0.0088, [0, 0, -0.038], SILVER, { finish: CHROME });
-    kit.ring(r * 1.35, 0.0175, [0, 0.004, -0.024], paint, { rot: [0, 0, 0.12] }, Math.PI - 0.24);
+    kit.ring(
+      r * 1.62,
+      0.0165,
+      [0, 0.004, -0.026],
+      PADDING[kind],
+      { rot: [0, 0, -0.3], finish: SATIN },
+      Math.PI + 0.6,
+    );
+    kit.ring(r * 1.45, 0.0052, [0, 0, -0.037], paint, { rot: [0, 0, -0.2] }, Math.PI + 0.4);
+    // Thread that holds the hood together.
+    for (let i = 0; i < 17; i++) {
+      const a = -0.2 + (i / 16) * (Math.PI + 0.4),
+        [x, y] = [Math.cos(a), Math.sin(a)];
+      kit.bar(
+        [x * r * 1.76, y * r * 1.76 + 0.004, -0.0385],
+        [x * r * 1.6, y * r * 1.6 + 0.004, -0.0425],
+        0.0019,
+        CREAM,
+        SATIN,
+        0.0019,
+        6,
+      );
+    }
+    kit.at([side * r * 1.72, -r * 1.08, -0.02], [0, 0, 0], () => {
+      const small = r * 0.42;
+      kit.turned(
+        [
+          [0, 0.06],
+          [small * 1.3, 0.06],
+          [small * 1.36, -0.004],
+          [small * 1.1, -0.01],
+          [small, 0.002],
+          [0, 0.004],
+        ],
+        [0, 0, 0],
+        INK,
+        { rot: [Math.PI / 2, 0, 0], finish: SATIN },
+        28,
+      );
+      kit.disc('gauge', small, [0, 0, 0], { finish: PRINT });
+      kit.ring(small * 1.16, 0.0036, [0, 0, -0.008], SILVER, { finish: CHROME });
+    });
+  },
+  /** A box cast in one piece and bolted down, with a lid that keeps falling stones off the glass. */
+  foundry(kit, r, paint) {
+    const [w, h] = [r * 3.3, r * 3.5];
+    kit.block([w, h, 0.09], [0, -r * 0.2, 0.056], paint, {}, 0.022);
+    kit.block([w * 0.86, h * 0.86, 0.03], [0, -r * 0.2, 0.0195], NIGHT, { finish: SATIN }, 0.012);
+    kit.block(
+      [w * 1.06, 0.017, 0.1],
+      [0, h * 0.5 - r * 0.13, 0.012],
+      INK,
+      { rot: [-0.16, 0, 0], finish: RUBBER },
+      0.007,
+    );
+    for (const x of [-1, 1])
+      for (const y of [-1, 1])
+        kit.turned(
+          [
+            [0, 0.006],
+            [0.0098, 0.006],
+            [0.0092, -0.003],
+            [0.006, -0.0055],
+            [0, -0.0055],
+          ],
+          [x * w * 0.36, y * h * 0.36 - r * 0.2, -0.004],
+          SILVER,
+          { rot: [Math.PI / 2, 0.3 * x, 0], finish: STEEL },
+          6,
+        );
+    kit.turned(
+      [
+        [0, 0.02],
+        [r * 1.3, 0.02],
+        [r * 1.3, -0.012],
+        [r * 1.2, -0.02],
+        [r * 1.06, 0.002],
+        [0, 0.003],
+      ],
+      [0, 0, 0],
+      INK,
+      { rot: [Math.PI / 2, 0, 0], finish: SATIN },
+      36,
+    );
+  },
+  /** A polished bullet on a stalk, as they were made for the first automobiles. */
+  coachworks(kit, r, paint) {
+    kit.turned(
+      [
+        [0, 0.21],
+        [r * 0.42, 0.19],
+        [r * 0.9, 0.13],
+        [r * 1.24, 0.06],
+        [r * 1.34, 0.004],
+        [r * 1.3, -0.026],
+        [r * 1.13, -0.032],
+        [r * 1.06, 0.004],
+        [0, 0.01],
+      ],
+      [0, 0, 0],
+      paint,
+      { rot: [Math.PI / 2, 0, 0] },
+      44,
+    );
+    kit.ring(r * 1.35, 0.006, [0, 0, 0.004], SILVER, { finish: CHROME });
+    kit.bar([0, -r * 1.1, 0.05], [0, -r * 2.6, 0.075], 0.02, SILVER, CHROME, 0.03);
+    // A fin along its back, for speed.
+    kit.block([0.007, 0.016, 0.1], [0, r * 1.3, 0.034], SILVER, { finish: CHROME }, 0.003);
+  },
+};
+
+function pod(kit: CockpitKit, p: Vec, face: 'dial' | 'gauge', paint: string, kind: VehicleKind) {
+  facing(kit, p, () => {
+    const r = DIAL_RADIUS;
+    HOUSINGS[MAKERS[kind]](kit, r, paint, kind, face === 'dial' ? -1 : 1);
+    kit.ring(r * 1.12, 0.0072, [0, 0, -0.03], SILVER, { finish: CHROME });
     kit.disc(face, r * 1.055, [0, 0, 0.001], { finish: PRINT });
-    for (const a of [-0.72, Math.PI + 0.72])
-      kit.ball(0.011, [Math.cos(a) * r * 1.3, Math.sin(a) * r * 1.3, -0.02], SILVER, {
-        finish: CHROME,
-      });
   });
 }
 
@@ -101,6 +224,29 @@ function stitches(kit: CockpitKit, roll: Roll) {
           seam[i].map((v, k) => v + (seam[i + 1][k] - v) * u) as unknown as Vec;
         kit.bar(at(t), at(t + 0.2), 0.0021, hue, SATIN, 0.0021, 6);
       }
+  }
+}
+/** What holds the top down where nothing is sewn: ribs of rubber, or strips of chrome. */
+function trims(kit: CockpitKit, roll: Roll, maker: Maker) {
+  const chrome = maker === 'coachworks';
+  for (const [ahead, y] of chrome
+    ? ([
+        [0.7, -0.4885],
+        [0.672, -0.5045],
+      ] as const)
+    : ([
+        [0.8, -0.4595],
+        [0.765, -0.4595],
+        [0.73, -0.4595],
+        [0.695, -0.4635],
+      ] as const)) {
+    const strip = roll([[ahead, y]], INK).map((row) => row[0]);
+    kit.pipe(
+      strip.filter((_, i) => i % 2 === 0),
+      chrome ? 0.0034 : 0.0062,
+      chrome ? SILVER : NIGHT,
+      chrome ? CHROME : RUBBER,
+    );
   }
 }
 /** A round nozzle for cool air, its slats turned to the driver. */
@@ -190,11 +336,9 @@ function console(kit: CockpitKit, paint: string) {
   });
 }
 
-/** Dash, gauges, posts and mirrors. Built in the view frame; the eye is the origin. */
-export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrades) {
-  const kit = new CockpitKit(kind);
-  // The padded top: one long roll, bowed away from the driver in the middle.
-  const section: [number, number][] = [
+/** The top of the dash from the windscreen to the knees: distance ahead and height. */
+const SECTIONS: Record<Maker, [number, number][]> = {
+  saddler: [
     [0.875, -0.86],
     [0.872, -0.55],
     [0.86, -0.497],
@@ -205,7 +349,39 @@ export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrad
     [0.54, -0.608],
     [0.47, -0.7],
     [0.43, -0.84],
-  ];
+  ],
+  foundry: [
+    [0.875, -0.86],
+    [0.874, -0.5],
+    [0.866, -0.474],
+    [0.846, -0.464],
+    [0.68, -0.465],
+    [0.655, -0.474],
+    [0.638, -0.494],
+    [0.56, -0.64],
+    [0.5, -0.76],
+    [0.47, -0.86],
+  ],
+  coachworks: [
+    [0.875, -0.86],
+    [0.872, -0.54],
+    [0.862, -0.494],
+    [0.834, -0.472],
+    [0.77, -0.468],
+    [0.7, -0.492],
+    [0.64, -0.55],
+    [0.6, -0.63],
+    [0.575, -0.74],
+    [0.56, -0.86],
+  ],
+};
+
+/** Dash, gauges, posts and mirrors. Built in the view frame; the eye is the origin. */
+export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrades) {
+  const kit = new CockpitKit(kind);
+  // The padded top: one long roll, bowed away from the driver in the middle.
+  const maker = MAKERS[kind],
+    section = SECTIONS[maker];
   const roll: Roll = (points, _hue, grow = 0) => {
     const rows: Vec[][] = [];
     for (let i = 0; i <= 32; i++) {
@@ -217,7 +393,9 @@ export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrad
     return rows;
   };
   kit.shade = [-0.78, -0.47, 0.5];
-  kit.skin(roll(section, INK), PADDING[kind], SATIN, true);
+  // A coachbuilder paints his dashboards, the others cover them.
+  const painted = maker === 'coachworks';
+  kit.skin(roll(section, INK), painted ? paint : PADDING[kind], painted ? undefined : SATIN, true);
   kit.shade = null;
   kit.skin(
     roll(
@@ -239,16 +417,16 @@ export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrad
   kit.pipe(
     piping.filter((_, i) => i % 2 === 0),
     0.0065,
-    CREAM,
-    SATIN,
+    maker === 'saddler' ? CREAM : SILVER,
+    maker === 'saddler' ? SATIN : CHROME,
   );
-  pod(kit, LEFT_DIAL, 'dial', paint);
-  pod(kit, RIGHT_DIAL, 'gauge', paint);
+  pod(kit, LEFT_DIAL, 'dial', paint, kind);
+  pod(kit, RIGHT_DIAL, 'gauge', paint, kind);
   // One jewel per upgrade path under the right gauge; it lights up with the first tier.
   facing(kit, RIGHT_DIAL, () => {
     (['attack', 'speed', 'traction', 'unique'] as const).forEach((path, i) => {
       const a = -Math.PI / 2 + (i - 1.5) * 0.33,
-        r = DIAL_RADIUS * 1.62;
+        r = DIAL_RADIUS * (maker === 'foundry' ? 1.55 : 1.9);
       kit.ball(
         0.0115 + tiers[path] * 0.0012,
         [Math.cos(a) * r, Math.sin(a) * r, -0.016],
@@ -257,7 +435,8 @@ export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrad
       );
     });
   });
-  stitches(kit, roll);
+  if (maker === 'saddler') stitches(kit, roll);
+  else trims(kit, roll, maker);
   console(kit, paint);
   vent(kit, seen(0.354, 0.885, 0.7));
   facing(kit, seen(0.648, 0.885, 0.69), () => buildSignature(kit, kind, paint));

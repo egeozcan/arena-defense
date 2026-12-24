@@ -126,25 +126,35 @@ function way(p: Painter, half: number, at: (x: number) => number) {
       0.13,
     );
   }
-  for (let i = 0; i < 900; i++) {
+  // The banks are long and soft, broken where something has crossed them.
+  for (const side of [1, -1])
+    for (let x = p.between(-2, 0); x < w;) {
+      const long = p.between(3.5, 8),
+        high = p.between(0.6, 1),
+        steps = Math.ceil(long / 0.32);
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps,
+          swell = Math.sin(t * Math.PI) ** 0.6 * high,
+          u = x + t * long,
+          z = at(u) + side * (half + 0.16 * Math.sin(u * 0.8 + side)) + bell() * 0.05;
+        p.stain(u, z + 0.1, 0.62, 0.36 * swell + 0.08, '244,220,172', 0.24 * swell);
+        // Its back, where the sun does not reach.
+        p.stain(u, z - 0.3, 0.6, 0.2 * swell + 0.04, '104,72,46', 0.12 * swell);
+        relief?.add(() => relief.stain(u, z, 0.7, 0.46 * swell + 0.1, '255,0,0', 0.1 * swell));
+      }
+      x += long + p.between(0.6, 2.2);
+    }
+  // Crumbs that rolled off lie together in handfuls, with clean ground between them.
+  for (let heap = 0; heap < 46; heap++) {
     const x = p.rng.next() * w,
-      side = i % 2 ? 1 : -1,
-      // Here it was pushed up in a heap, there it was driven flat again.
-      heap = 0.5 + 0.5 * Math.sin(x * 0.9 + side * 2.1 + half) * Math.sin(x * 0.37 + side),
-      z = at(x) + side * half + bell() * 0.42;
-    if (p.rng.next() > 0.25 + heap * 0.75) continue;
-    const [rx, rz] = [p.between(0.25, 1), p.between(0.12, 0.34)];
-    p.stain(x, z, rx, rz, p.pick(['244,222,178', '236,208,160', '250,232,196']), 0.24);
-    relief?.add(() => relief.stain(x, z, rx * 0.8, rz * 0.9, '255,0,0', 0.1));
-  }
-  // Crumbs that rolled off it on both sides.
-  for (let i = 0; i < 2600; i++) {
-    const x = p.rng.next() * w,
-      s = p.between(0.03, 0.13) * (0.6 + p.rng.next()),
-      z = at(x) + (i % 2 ? 1 : -1) * half + bell() * 1.1;
-    p.stain(x + s * 0.5, z - s * 0.4, s * 1.3, s, '74,50,34', 0.5);
-    p.stain(x, z, s, s * 0.8, p.pick(['238,214,170', '222,192,146', '206,176,134']), 0.95);
-    if (s > 0.09) relief?.add(() => relief.stain(x, z, s * 1.2, s, '255,0,0', 0.3));
+      z = at(x) + p.pick([1, -1]) * (half + 0.25) + bell() * 0.4;
+    for (let i = 0; i < 14; i++) {
+      const s = p.between(0.03, 0.1) * (0.6 + p.rng.next()),
+        [u, v] = [x + bell() * 0.7, z + bell() * 0.34];
+      p.stain(u + s * 0.5, v - s * 0.4, s * 1.3, s, '74,50,34', 0.5);
+      p.stain(u, v, s, s * 0.8, p.pick(['238,214,170', '222,192,146', '206,176,134']), 0.95);
+      if (s > 0.08) relief?.add(() => relief.stain(u, v, s * 1.2, s, '255,0,0', 0.26));
+    }
   }
 }
 
@@ -208,16 +218,16 @@ function barnFloor(arena: Arena, scale: number, marks: number) {
   const { ctx } = p;
   const relief = (p.relief = new Relief(w, d, marks, 613));
   // Ground that has been walked on for years is nowhere flat.
-  for (let i = 0; i < 260; i++) {
+  for (let i = 0; i < 110; i++) {
     const deep = i % 2,
       draw = () =>
         relief.stain(
           relief.rng.next() * w,
           relief.rng.next() * d,
-          relief.between(0.3, 1.6),
-          relief.between(0.25, 1),
+          relief.between(1.2, 4),
+          relief.between(0.7, 2),
           deep ? '0,255,255' : '255,0,0',
-          deep ? 0.22 : 0.1,
+          deep ? 0.2 : 0.09,
           relief.between(0, 3),
         );
     if (deep) relief.sink(draw);
@@ -243,7 +253,7 @@ function barnFloor(arena: Arena, scale: number, marks: number) {
     [d * 0.62, 1.9],
   ])
     way(p, half, (x) => z + Math.sin(x * 0.36 + z) * 0.7);
-  p.speckle(['#665040', '#e4d2b2', '#846a50'], 5200, 0.03, 0.1, 0.34);
+  p.speckle(['#665040', '#e4d2b2', '#846a50'], 2200, 0.03, 0.08, 0.3);
   for (let i = 0; i < 46; i++) {
     const x = p.rng.next() * w,
       z = p.rng.next() * (d - 7);
@@ -320,8 +330,9 @@ function barnFloor(arena: Arena, scale: number, marks: number) {
 
   // Tyre tracks: long arcs through the ways and turning loops.
   const mud = '#5a3c24';
-  p.tracks([5, 13, 16, 12, 28, 15, 43, 13], mud, 0.26);
-  p.tracks([5, 22.6, 18, 25, 26, 20, 43, 23], mud, 0.24);
+  // Two of them are in use every day and have worn deep.
+  p.tracks([5, 13, 16, 12, 28, 15, 43, 13], mud, 0.34, { width: 0.46, press: 2 });
+  p.tracks([5, 22.6, 18, 25, 26, 20, 43, 23], mud, 0.32, { width: 0.46, press: 2 });
   p.tracks([6, 15.4, 20, 9, 30, 9.6, 42, 18], mud, 0.34, { gauge: 1.7, width: 0.4 });
   p.tracks([12, 27, 22, 24, 30, 29, 40, 24.4], mud, 0.28, { gauge: 1.7, width: 0.4 });
 
@@ -554,16 +565,19 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
   const relief = (p.relief = new Relief(w, d, marks, 911));
   const slab = 5.333;
   p.fill('#a99b88');
-  // Cast slabs, no two of one tone; a few were poured again later.
-  for (let x = 0; x < w; x += slab)
-    for (let z = 9; z < d; z += slab)
-      p.rect(
-        x,
-        z,
-        slab,
-        slab,
-        p.pick(['#b0a28d', '#a69882', '#ad9e88', '#b8aa94', '#a19380', '#afa08b']),
-      );
+  // The yard was poured in fields, as the money came in: each has a mix of its own, and no two
+  // slabs in it are of quite one tone.
+  const mixes = [
+    ['#b3a48c', '#ab9c85', '#b8aa92'],
+    ['#9a9a98', '#939594', '#a2a19d'],
+    ['#c2ae8b', '#bba683', '#c8b594'],
+    ['#8f8a86', '#97918b', '#8a8683'],
+  ];
+  const field = (i: number, k: number) =>
+    [0, 0, 1, 1, 1, 2, 2, 0, 0, 3, 3, 0][(i + (k > 3 ? 7 : k > 1 ? 4 : 0)) % 12];
+  for (let i = 0; i * slab < w; i++)
+    for (let k = 0; 9 + k * slab < d; k++)
+      p.rect(i * slab, 9 + k * slab, slab, slab, p.pick(mixes[field(i, k)]));
   // Every slab has settled at a height of its own.
   for (let x = 0; x < w; x += slab)
     for (let z = 9; z < d; z += slab)
@@ -641,7 +655,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
   const road = d * 0.47,
     half = 2.9;
   p.rect(0, road - half - 0.16, w, half * 2 + 0.32, '#4a4a4c', 0.7);
-  p.rect(0, road - half, w, half * 2, '#465263');
+  p.rect(0, road - half, w, half * 2, '#3f4e66');
   // Tarmac lies a little higher than the slabs, on a kerb of its own making.
   relief.rect(0, road - half - 0.1, w, half * 2 + 0.2, '#a000ff');
   for (let i = 0; i < 60; i++)
@@ -670,7 +684,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
     [45, road - 1.7, 3.4, 3],
     [52.8, road + 0.6, 4.6, 1.7],
   ]) {
-    p.rect(x, z, a, b, '#3b4554');
+    p.rect(x, z, a, b, '#34425a');
     relief.rect(x - 0.05, z - 0.05, a + 0.1, b + 0.1, '#8600ff');
     relief.rect(x, z, a, b, '#ae00ff');
     ctx.strokeStyle = '#343b43';
@@ -699,7 +713,22 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
     0.75,
     [2.6, 2],
   );
-  p.wear(0, road - half, w, half * 2, '#4d5a6b', 900, 0.5);
+  p.wear(0, road - half, w, half * 2, '#465570', 700, 0.4);
+  // Sand has blown in along both kerbs and lies in tongues over the line.
+  for (let i = 0; i < 120; i++) {
+    const s = i % 2 ? 1 : -1,
+      x = p.rng.next() * w,
+      thick = 0.5 + 0.5 * Math.sin(x * 0.42 + s * 2);
+    if (p.rng.next() > thick) continue;
+    p.stain(
+      x,
+      road + s * (half + p.between(-0.12, 0.2)),
+      p.between(0.7, 2.2),
+      p.between(0.14, 0.42) * (0.6 + thick),
+      '218,188,136',
+      0.5,
+    );
+  }
 
   // Loose gravel near the trench: slow going, and it has to look that way.
   const [gx, gw, gz] = [w * 0.38, w * 0.24, d * 0.58];
@@ -707,6 +736,18 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
   p.blob(gx + gw / 2, gz + (d - gz) / 2 + 0.5, gw / 2 + 0.3, (d - gz) / 2 + 0.8, 0.12, 34, 6);
   ctx.fillStyle = '#c4a06c';
   ctx.fill();
+  // Trodden out toward the road, until only a film of it is left on the slabs.
+  for (let i = 0; i < 70; i++) {
+    const t = p.rng.next();
+    p.stain(
+      gx + p.between(-0.06, 1.06) * gw,
+      gz + 0.6 - t * (gz - road - half),
+      p.between(0.8, 2.4),
+      p.between(0.3, 0.8),
+      '206,172,118',
+      0.42 * (1 - t * 0.6),
+    );
+  }
   // Tipped on the slabs and never spread: high at its rim, in soft waves within.
   relief.blob(
     gx + gw / 2,

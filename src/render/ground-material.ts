@@ -9,6 +9,7 @@ import {
   RGBAFormat,
 } from 'three';
 import { Random } from '../sim/data';
+import { sunlight } from './sunlight';
 import { detailTexture, grains, lattice } from './surface-paint';
 
 // The paintings of floor and land say what is where. Close to the ground they run out of detail:
@@ -149,7 +150,7 @@ const head = /* glsl */ `
   float groundRise(vec2 p) {
     vec4 h = reliefAt(p);
     float chip = texture2D(uRelief, p / 0.92 + 0.17).b;
-    float rise = h.r * 0.05 * groundKind.x + h.g * 0.012 * groundKind.y + chip * 0.009 * groundCover.y;
+    float rise = h.r * 0.026 * groundKind.x + h.g * 0.01 * groundKind.y + chip * 0.005 * groundCover.y;
     rise = mix(rise, h.b * 0.055, groundKind.z);
     rise = mix(rise, h.a * 0.05, groundKind.w);
     float stalk = texture2D(uStraw, p * 0.44).g * 0.7 + texture2D(uStraw, p.yx * 0.19 + 0.4).g * 0.3;
@@ -192,13 +193,15 @@ const matters = /* glsl */ `
     // The higher one wins where two grounds meet, so that edges crumble instead of ending.
     float stony = smoothstep(0.35, 0.6, stones + (h.b - 0.45) * 0.55 * step(0.02, stones));
     vec3 c = base;
-    c = mix(c, base * mix(vec3(0.6, 0.55, 0.52), vec3(1.2, 1.17, 1.12), smoothstep(0.16, 0.74, h.r)), earth);
+    c = mix(c, base * mix(vec3(0.6, 0.55, 0.52), vec3(1.2, 1.17, 1.12), mix(0.62, smoothstep(0.16, 0.74, h.r), isOrthographic ? 1.0 : 0.5)), earth);
     c = mix(c, base * mix(vec3(0.8, 0.81, 0.84), vec3(1.12, 1.11, 1.08), smoothstep(0.34, 0.86, h.g)), poured);
     c = mix(c, base * mix(vec3(0.52, 0.5, 0.52), vec3(1.26, 1.24, 1.2), smoothstep(0.12, 0.8, h.b)), stony);
     c = mix(c, base * mix(vec3(0.6, 0.7, 0.62), vec3(1.3, 1.26, 0.98), smoothstep(0.08, 0.6, h.a)), lawn * (isOrthographic ? 0.55 : 1.0));
     // Tarmac is a bed of small stones, worn flat and dark in between.
     vec4 chips = texture2D(uRelief, p / 0.92 + 0.17);
-    c = mix(c, base * mix(vec3(0.86, 0.88, 0.95), vec3(1.42, 1.42, 1.42), smoothstep(0.1, 0.86, chips.b)), tar);
+    c = mix(c, base * mix(vec3(0.88, 0.89, 0.93), vec3(1.22, 1.22, 1.24), smoothstep(0.1, 0.86, chips.b)), tar);
+    // A low sun would turn it brown.
+    if (!isOrthographic) c *= mix(vec3(1.0), vec3(0.78, 0.92, 1.2), tar);
     groundKind = vec4(earth, poured, stony, lawn);
     groundCover = vec2(straw, tar);
     if (straw > 0.02) {
@@ -245,7 +248,7 @@ const lay = /* glsl */ `
         float hidden = 0.0;
         for (int i = 1; i <= 7; i++) {
           float off = 0.012 + 0.0105 * float(i * i);
-          float rim = textureLod(uLay, groundUv + SUN * off / uSize, 0.0).r;
+          float rim = textureLod(uLay, groundUv + uSunFlat * off / uSize, 0.0).r;
           hidden = max(hidden, (rim - here.r) * ${DEEP.toFixed(2)} - off * 0.27);
         }
         c *= mix(vec3(1.0), vec3(0.56, 0.56, 0.68), smoothstep(0.0, 0.016, hidden) * heavy);
@@ -319,6 +322,7 @@ export function groundMaterial({ map, matter, relief, size, bed, rich, lookup }:
       uMatter: { value: matter ?? null },
       uLay: { value: relief ?? null },
       uSize: { value: size ?? [1, 1] },
+      uSunFlat: sunlight.uSunFlat,
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vPlaceW;')
@@ -331,7 +335,7 @@ export function groundMaterial({ map, matter, relief, size, bed, rich, lookup }:
         '#include <common>',
         `#include <common>
         ${rich ? '#define RICH_GROUND' : ''}
-        #define SUN vec2(-0.86, -0.5)
+        uniform vec2 uSunFlat;
         ${head}${lookup?.head ?? ''}`,
       )
       .replace(

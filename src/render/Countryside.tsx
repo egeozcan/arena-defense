@@ -81,14 +81,16 @@ function Land({ kind, width, depth }: { kind: ArenaKind; width: number; depth: n
 const RIDGES = [
   { from: 90, to: 128, rise: 7.6, seed: 0, haze: 0.06, high: '#8fc65a', low: '#5d9c50' },
   { from: 132, to: 160, rise: 23, seed: 3.1, haze: 0.2, high: '#86c060', low: '#3f7f55' },
-  { from: 168, to: 205, rise: 46, seed: 7.4, haze: 0.34, high: '#86ad9c', low: '#35658c' },
+  { from: 168, to: 205, rise: 62, seed: 7.4, haze: 0.14, high: '#c9c0b4', low: '#4f7fb4' },
 ];
 /** Beyond the town the hills lie lower, dry and hazy. */
 const PLAINS = [
   { from: 116, to: 134, rise: 3.4, seed: 5.2, haze: 0.34, high: '#a9bf6a', low: '#7d9a5c' },
   { from: 138, to: 166, rise: 9, seed: 1.7, haze: 0.4, high: '#aeb978', low: '#6b8a72' },
-  { from: 172, to: 205, rise: 34, seed: 11.3, haze: 0.48, high: '#a9b0ae', low: '#547698' },
+  { from: 172, to: 205, rise: 46, seed: 11.3, haze: 0.24, high: '#d3bda6', low: '#6f8fbc' },
 ];
+/** Snow on the peaks, in the sun and out of it. */
+const SNOW = ['#fff3dc', '#a9c6ec'];
 const FIELDS = ['#e9cf63', '#b9d65c', '#7cba4d', '#d8b456', '#a2cc5e'];
 
 /**
@@ -101,26 +103,31 @@ export function Hills({ arena: { width, depth, kind } }: { arena: Arena }) {
       paint: number[] = [];
     const haze = new Color(kind === 'barn' ? '#d2e4ea' : '#e4dfd4'),
       sun = new Vector3(-0.5, 0.75, 0.4).normalize(),
+      // The mountains are lit from the side, or they would have no form.
+      slant = new Vector3(-0.78, 0.36, -0.1).normalize(),
       color = new Color(),
       tint = new Color();
     (kind === 'barn' ? RIDGES : PLAINS).forEach((ridge, layer) => {
-      const [around, rows] = [336, [14, 18, 16][layer]];
+      // Mountains are cut in broad facets, hills are round.
+      const [around, rows] = [[336, 336, 210][layer], [14, 18, 11][layer]];
       const fine = around / 168;
       const point = (i: number, k: number) => {
         const a = ((i % around) / around) * Math.PI * 2,
           t = k / rows,
           s = ridge.seed;
+        const crest = (rate: number, at: number) => 1 - Math.abs(Math.sin(a * rate + at));
         const swell =
-          0.62 +
-          0.24 * Math.sin(a * 3 + 1 + s) +
-          0.17 * Math.sin(a * 7 + 2.4 + s * 2) +
-          (0.07 + layer * 0.035) * Math.sin(a * 17 + s * 5) +
-          layer * 0.03 * Math.sin(a * 41 + s);
+          layer === 2
+            ? 0.3 + 0.56 * crest(5.5, s) ** 1.4 + 0.3 * crest(12.5, s * 2) + 0.08 * crest(31, s)
+            : 0.62 +
+              0.24 * Math.sin(a * 3 + 1 + s) +
+              0.17 * Math.sin(a * 7 + 2.4 + s * 2) +
+              (0.07 + layer * 0.035) * Math.sin(a * 17 + s * 5) +
+              layer * 0.03 * Math.sin(a * 41 + s);
         // Water has cut the mountains into spurs and gullies, deepest half way up.
         const spur =
           layer === 2
-            ? (Math.abs(Math.sin(a * 23 + t * 1.6 + s)) - 0.6) * 0.3 +
-              (Math.abs(Math.sin(a * 51 - t * 2.4)) - 0.6) * 0.14
+            ? (crest(15, t * 2.2 + s) - 0.5) * 0.3 + (crest(38, s - t * 3) - 0.5) * 0.1
             : 0;
         const body = Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.5) - Math.max(0, t - 0.8) * 1.2;
         const roll = layer ? 1 : 1 + 0.2 * Math.sin(a * 9 + t * 6);
@@ -169,8 +176,34 @@ export function Hills({ arena: { width, depth, kind } }: { arena: Arena }) {
       };
       const plough = new Color(),
         hedges: [number, number][] = [];
+      const [e, f] = [new Vector3(), new Vector3()];
+      /** One flat facet of rock, or of snow where it is high and not too steep. */
+      const facet = (a: Vector3, b: Vector3, c: Vector3) => {
+        e.subVectors(b, a).cross(f.subVectors(c, a)).normalize();
+        if (e.y < 0) e.negate();
+        const high = (a.y + b.y + c.y) / 3 / ridge.rise,
+          light = MathUtils.smoothstep(e.dot(slant), 0.12, 0.62),
+          white = high + e.y * 0.22 > 0.78 + 0.07 * Math.sin(a.x * 0.31) * Math.sin(a.z * 0.27);
+        color.set(white ? SNOW[1] : ridge.low).lerp(tint.set(white ? SNOW[0] : ridge.high), light);
+        for (const p of [a, b, c]) {
+          const foot = Math.max(0, 1 - (p.y / ridge.rise) * 2.2) * 0.5;
+          at.push(p.x, p.y, p.z);
+          paint.push(
+            ...tint
+              .copy(color)
+              .lerp(haze, Math.min(0.94, ridge.haze + foot))
+              .toArray(),
+          );
+        }
+      };
       for (let i = 0; i < around; i++)
         for (let k = 0; k < rows; k++) {
+          if (layer === 2) {
+            const [p, q] = [grid[i], grid[(i + 1) % around]];
+            facet(p[k], p[k + 1], q[k]);
+            facet(q[k], p[k + 1], q[k + 1]);
+            continue;
+          }
           crop = null;
           if (layer < 2 && k > 0) {
             const { key, sown, furrow } = field(i, k);

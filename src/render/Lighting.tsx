@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
   Color,
@@ -15,6 +15,7 @@ import {
 import type { ArenaKind } from '../sim/data';
 import type { SimView } from '../ui/sim-client';
 import { useCalm, useQuality } from './motion';
+import { turnSun } from './sunlight';
 
 interface Mood {
   key: string;
@@ -29,10 +30,13 @@ const MOODS: Record<ArenaKind, Mood> = {
   barn: { key: '#ffe2b4', sky: '#a8cdff', bounce: '#5b6a48', power: 4.3, sun: [-24, 25, 15] },
   yard: { key: '#ffd8a2', sky: '#9cc2ff', bounce: '#86694a', power: 4.3, sun: [-25, 23, 17] },
 };
-/** From the seat of a machine the sun stands lower, and everything draws a long shadow. */
+/**
+ * From the seat of a machine the sun stands low over the southern fence, where most drives begin:
+ * long shadows run toward the player, and everything ahead has a rim of light.
+ */
 export const DRIVEN: Record<ArenaKind, Partial<Mood>> = {
-  barn: { key: '#ffe6c4', sky: '#a9cffb', power: 3.9, sun: [-25, 19, 15] },
-  yard: { key: '#ffdbae', sky: '#9dc0f4', power: 4, sun: [-27, 18, 17] },
+  barn: { key: '#ffdfa6', sky: '#cfe2ff', bounce: '#d2a062', power: 4.6, sun: [-17, 17, 26] },
+  yard: { key: '#ffd498', sky: '#c4d8ff', bounce: '#c99c68', power: 4.7, sun: [-18, 16, 26] },
 };
 const RUSH = { key: '#ffd593', sky: '#f3dcc4' };
 
@@ -123,6 +127,7 @@ export function Lighting({
     key.current.intensity = mood.power + t * (calm ? 0.15 : 0.35);
     fill.current.color.lerpColors(colors.sky[0], colors.sky[1], t);
   });
+  useLayoutEffect(() => turnSun(mood.sun), [mood]);
   // Shadow texels are spent on the arena and the trees right beside it.
   const reach = Math.hypot(width, depth) / 2 + 3;
   return (
@@ -131,7 +136,7 @@ export function Lighting({
       <hemisphereLight
         key={`${kind}${driven}`}
         ref={fill}
-        args={[mood.sky, mood.bounce, driven ? 0.95 : 0.85]}
+        args={[mood.sky, mood.bounce, driven ? 1.05 : 0.85]}
       />
       <directionalLight
         key={`${kind}${reach}${driven}`}
@@ -152,6 +157,8 @@ export function Lighting({
         shadow-radius={2}
       />
       <directionalLight position={[22, 14, -20]} intensity={0.55} color="#9fd0ff" />
+      {/* Bright ground and sky opposite the sun give form to the sides that it does not reach. */}
+      {driven && <directionalLight position={[9, 9, -16]} intensity={1.35} color="#ffe6c0" />}
     </>
   );
 }

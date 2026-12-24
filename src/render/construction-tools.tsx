@@ -393,6 +393,9 @@ function Hook({ kind, tiers, c }: VehicleToolProps) {
   );
 }
 
+/** Radians that the boom is let down on show, where its height would only push us away from it. */
+export const PARKED_BOOM = 0.36;
+
 function Crane(props: VehicleToolProps) {
   const { kind, c, tiers, tool, appearance, sim, vehicle, working, cockpit } = props;
   const swing = useRef<Group>(null),
@@ -417,12 +420,12 @@ function Crane(props: VehicleToolProps) {
     m.x += dt * m.vx;
     m.z += dt * m.vz;
     swing.current.rotation.set(
-      impulse * 0.17 + Math.tanh(m.x * 5) * 0.2 - (vehicle?.pitch ?? 0),
+      impulse * 0.17 + Math.tanh(m.x * 5) * 0.2 - (vehicle ? vehicle.pitch : PARKED_BOOM),
       0,
       Math.tanh(m.z * 6) * 0.18 - (vehicle?.roll ?? 0),
     );
     second.current?.rotation.copy(swing.current.rotation);
-    const drop = 3.44 - 0.44 * impulse;
+    const drop = (vehicle ? 3.44 : 1.9) - 0.44 * impulse;
     ropes.current.scale.y = drop;
     head.current.position.y = -drop - 0.6;
     head.current.rotation.y = -m.z * 0.9 + Math.sin(t * 1.6) * 0.13;

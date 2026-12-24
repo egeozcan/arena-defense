@@ -31,30 +31,30 @@ export interface SkyMood {
 }
 
 export const DAY: SkyMood = {
-  zenith: '#3f9bea',
-  middle: '#9bd6f7',
-  horizon: '#ffe9b8',
-  glow: '#fff3cf',
-  sun: [-0.72, 0.55, 0.43],
-  halo: 0.35,
+  zenith: '#1f7bdc',
+  middle: '#66bdf2',
+  horizon: '#ffe0a6',
+  glow: '#fff1c8',
+  sun: [-0.52, 0.34, 0.79],
+  halo: 0.62,
   rays: 0,
   cloud: '#ffffff',
-  shade: '#a9c9ea',
-  warmth: 0.16,
+  shade: '#9fc0ea',
+  warmth: 0.2,
 };
 
 /** Late afternoon over the building site: deeper blue, gold along the roofs. */
 export const LATE: SkyMood = {
-  zenith: '#2f86d8',
-  middle: '#a5d3ee',
-  horizon: '#ffd99a',
-  glow: '#fff0c4',
-  sun: [-0.74, 0.49, 0.46],
-  halo: 0.5,
+  zenith: '#2b74d0',
+  middle: '#7fbdec',
+  horizon: '#ffd08a',
+  glow: '#ffecb8',
+  sun: [-0.54, 0.31, 0.78],
+  halo: 0.72,
   rays: 0,
-  cloud: '#fff8ea',
-  shade: '#b3bfdb',
-  warmth: 0.22,
+  cloud: '#fff6e4',
+  shade: '#a9b6e0',
+  warmth: 0.26,
   clouds: 0.55,
 };
 
@@ -94,9 +94,52 @@ function cloudGeometry(turn: number) {
       parts.push(puff.rotateY(-bearing));
     }
   }
+  // Far behind the mountains stand whole ranges of cloud, one toward each of the long fences.
+  for (const [bearing, height, size] of BANKS) heap(parts, rng, bearing, height, size);
   const geometry = mergeGeometries(parts)!;
   for (const part of parts) part.dispose();
   return geometry;
+}
+
+/** Bearing, height of the flat foot and size of the great heaps, beyond everything on the ground. */
+const BANKS: [number, number, number][] = [
+  [Math.PI - 0.5, 24, 1.25],
+  [Math.PI - 0.12, 20, 0.7],
+  [Math.PI + 0.3, 22, 0.86],
+  [Math.PI + 0.78, 24, 1.15],
+  [-0.42, 24, 1.1],
+  [0.24, 22, 0.8],
+  [1.35, 22, 0.9],
+  [-1.5, 22, 0.95],
+];
+/** A thunderhead in fine weather: towers on a broad foot, each a crowd of smaller domes. */
+function heap(parts: BufferGeometry[], rng: Random, bearing: number, height: number, size: number) {
+  const towers = [
+    [-46, 18, 15],
+    [-22, 34, 20],
+    [4, 52, 25],
+    [30, 30, 19],
+    [52, 15, 13],
+  ];
+  for (const [x, high, r] of towers)
+    for (let i = 0; i < 11; i++) {
+      const up = i / 10,
+        // Narrower toward the top, and lumpier the further out it bulges.
+        wide = r * (1 - up * 0.62),
+        a = i * 2.4 + rng.next(),
+        out = i ? wide * 0.62 : 0;
+      const puff = new IcosahedronGeometry(
+        size * wide * (0.62 + rng.next() * 0.3) * (i ? 0.8 : 1.25),
+        4,
+      );
+      puff.deleteAttribute('uv');
+      const [px, py] = [size * (x + Math.cos(a) * out), size * high * up];
+      const p = puff.attributes.position;
+      // The foot of a cloud is level.
+      for (let k = 0; k < p.count; k++) p.setY(k, Math.max(p.getY(k) + py, p.getY(k) * 0.06));
+      puff.translate(px, height, -270 + Math.sin(a) * out * size * 0.6);
+      parts.push(puff.rotateY(-bearing));
+    }
 }
 
 const cloudVertex = /* glsl */ `
@@ -126,7 +169,9 @@ const cloudFragment = /* glsl */ `
     // Thin edges let the light through, most of all near the sun.
     float near = pow(max(dot(-v, sun), 0.0), 6.0);
     float edge = 1.0 - max(dot(n, v), 0.0);
-    color = mix(color, glow, smoothstep(0.35, 0.95, edge) * (0.25 + 0.75 * near));
+    color = mix(color, glow, smoothstep(0.35, 0.95, edge) * (0.25 + 0.2 * near));
+    // In front of the sun the whole of it glows, not only its outline.
+    color = mix(color, glow, near * 0.6);
     color = mix(horizon, color, smoothstep(0.02, 0.22, normalize(vP - cameraPosition).y) * 0.8 + 0.1);
     gl_FragColor = vec4(color, 1.0);
     #include <colorspace_fragment>

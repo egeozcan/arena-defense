@@ -278,7 +278,7 @@ function Spotlight({ width, depth }: { width: number; depth: number }) {
         fragmentShader={`uniform vec2 extent; varying vec2 at;
           void main() {
             float d = length(max(abs(at) - extent, 0.0));
-            gl_FragColor = vec4(0.03, 0.12, 0.16, smoothstep(6.0, 36.0, d) * 0.22);
+            gl_FragColor = vec4(0.03, 0.12, 0.16, smoothstep(10.0, 44.0, d) * 0.08);
           }`}
       />
     </mesh>

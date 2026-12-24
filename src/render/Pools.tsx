@@ -10,6 +10,7 @@ import {
 } from 'three';
 import { Random } from '../sim/data';
 import { wind } from './Foliage';
+import { sunlight } from './sunlight';
 import { SURROUND, surroundUniforms } from './Surroundings';
 
 /** A pool that fills a rectangle of ground: its middle and whole size. */
@@ -191,7 +192,6 @@ const RAIN = /* glsl */ `
     c += vec3(0.22) * smoothstep(0.05, 0.02, shore) * smoothstep(0.0, 0.02, shore);
     float a = mix(0.25, 0.86, smoothstep(0.0, 0.3, shore)) * smoothstep(0.0, 0.012, shore);`;
 
-const SUN = new Vector3(-0.49, 0.78, 0.39).normalize();
 function liquid(kind: 'oil' | 'rain') {
   const oil = kind === 'oil';
   return new ShaderMaterial({
@@ -199,7 +199,7 @@ function liquid(kind: 'oil' | 'rain') {
       ...UniformsUtils.clone(UniformsLib.fog),
       ...surroundUniforms,
       uWind: wind,
-      uSun: { value: SUN },
+      uSun: sunlight.uSun,
     },
     vertexShader,
     fragmentShader: fragmentShader.replace('BODY', oil ? OIL : RAIN),

@@ -43,7 +43,8 @@ export function cabLayout(kind: VehicleKind) {
     x: narrow ? -0.36 : 0,
     y: truck ? 1.16 : 1.23,
     // The harvester's stands further forward, before the grain tank.
-    z: truck ? 1.06 : kind === 'harvester' ? -0.2 : -0.5,
+    // The baler's makes room for its round belly.
+    z: truck ? 1.06 : kind === 'harvester' ? -0.2 : kind === 'baler' ? -0.64 : -0.5,
     width: narrow ? 0.86 : truck ? 1.25 : kind === 'harvester' ? 1.32 : 1.14,
     height: kind === 'baler' ? 0.82 : 1,
   };

@@ -19,7 +19,7 @@ const HERO_ANGLE: Record<VehicleKind, number> = {
   harvester: 0.62,
   sprayer: 0.62,
   excavator: 0.95,
-  crane: 0.9,
+  crane: 0.6,
   baler: 0.62,
   blower: 0.62,
   bulldozer: 0.66,

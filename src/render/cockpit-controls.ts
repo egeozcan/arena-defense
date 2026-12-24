@@ -116,9 +116,14 @@ function glove(kit: CockpitKit, spot: Spot, grip: number, thumb: number, guard: 
   for (const i of [-1, 0, 1]) {
     const x = i * 0.0305,
       stretch = i ? 0 : 6;
-    kit.pipe(
+    // Leather gathers in a fold at each joint, and fingers get thinner toward their tips.
+    kit.limb(
       [-4, 40, 84, 126, 168 + stretch].map((a) => curl(x, a, 0.0125)),
-      0.0146,
+      (t) =>
+        0.0158 -
+        0.0042 * t * t -
+        0.0022 * Math.exp(-(((t - 0.3) / 0.035) ** 2)) -
+        0.002 * Math.exp(-(((t - 0.62) / 0.035) ** 2)),
       GLOVE,
       LEATHER,
     );
@@ -147,14 +152,14 @@ function glove(kit: CockpitKit, spot: Spot, grip: number, thumb: number, guard: 
       LEATHER,
     );
   if (!thumb) return;
-  kit.pipe(
+  kit.limb(
     [
       [thumb * 0.03, -0.022, -grip - 0.012],
       [thumb * 0.052, -0.008, -grip - 0.0145],
       [thumb * 0.072, 0.004, -grip - 0.0115],
-      [thumb * 0.088, 0.01, -grip - 0.006],
+      [thumb * 0.084, 0.009, -grip - 0.006],
     ],
-    0.0138,
+    (t) => 0.0182 - 0.0062 * t - 0.0024 * Math.exp(-(((t - 0.56) / 0.05) ** 2)),
     GLOVE,
     LEATHER,
   );

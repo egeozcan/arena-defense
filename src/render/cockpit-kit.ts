@@ -665,6 +665,29 @@ export class CockpitKit {
       for (const p of [points[0], points[points.length - 1]]) this.ball(r, p, hue, { finish });
   }
 
+  /** A limb through the points: `thick` gives its radius from 0 at the root to 1 at the tip. */
+  limb(points: Vec[], thick: (t: number) => number, hue: string, finish: Finish) {
+    const curve = new CatmullRomCurve3(points.map((p) => new Vector3(...p))),
+      rings = 26,
+      round = 14,
+      tube = new TubeGeometry(curve, rings, 1, round, false);
+    const { position, normal } = tube.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const t = Math.floor(i / (round + 1)) / rings,
+        less = 1 - thick(t);
+      position.setXYZ(
+        i,
+        position.getX(i) - normal.getX(i) * less,
+        position.getY(i) - normal.getY(i) * less,
+        position.getZ(i) - normal.getZ(i) * less,
+      );
+    }
+    tube.computeVertexNormals();
+    this.add(tube, new Matrix4(), hue, finish);
+    const tip = points[points.length - 1];
+    this.ball(thick(1), tip, hue, { finish });
+  }
+
   ball(r: number, position: Vec, hue: string, { rot, finish = GLOSS }: Placing = {}, scale?: Vec) {
     const ball = new SphereGeometry(r, r > 0.08 ? 28 : 14, r > 0.08 ? 18 : 10);
     if (scale) ball.scale(...scale);

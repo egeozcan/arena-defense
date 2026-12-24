@@ -72,8 +72,8 @@ export const OVERVIEW: Look = {
   vibrance: 0.16,
   low: [-0.01, -0.004, 0.026],
   high: [0.026, 0.012, -0.02],
-  rim: 0.18,
-  air: 0.3,
+  rim: 0.06,
+  air: 0.62,
 };
 export const DRIVING: Look = {
   ...OVERVIEW,

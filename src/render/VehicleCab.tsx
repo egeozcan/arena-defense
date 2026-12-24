@@ -1,21 +1,25 @@
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { Group } from 'three';
 import type { VehicleKind } from '../sim/data';
 import type { SimVehicle } from '../sim/engine';
 import type { SimView } from '../ui/sim-client';
+import { cabBend } from './cab-shape';
 import { cabLayout } from './vehicle-appearance';
 import { Hull } from './bodywork';
 import { Driver } from './driver';
 import { Rod } from './construction-parts';
 import { Beacon, Lens, looking } from './lamps';
 import { Grab, Panel } from './panels';
-import { Box, Paint } from './vehicle-parts';
+import { Box, Paint, type Vec } from './vehicle-parts';
 import { fleetBadge, glassTexture } from './vehicle-finishes';
 
 const seal = '#192c37',
   ivory = '#fff1cb',
   chrome = '#c9dad9';
+
+/** Keeps its shape when the cab round it is bent. */
+const stiff = { stiff: true };
 
 type CabProps = {
   kind: VehicleKind;
@@ -77,6 +81,23 @@ function Interior({ kind, paint, vehicle }: Pick<CabProps, 'kind' | 'paint' | 'v
         </group>
       </group>
     </>
+  );
+}
+
+/** A post of the cab: stout where it grows out of the door, slender under the roof. */
+function Pillar({ at, lean = 0, paint }: { at: Vec; lean?: number; paint: string }) {
+  return (
+    <group position={at} rotation={[lean - Math.PI / 2, 0, 0]}>
+      <Hull
+        color={paint}
+        cuts={[
+          { z: -0.38, w: 0.23, h: 0.23, r: 0.06 },
+          { z: -0.24, w: 0.15, h: 0.15, r: 0.05 },
+          { z: 0.1, w: 0.1, h: 0.105, r: 0.04 },
+          { z: 0.38, w: 0.092, h: 0.1, r: 0.035 },
+        ]}
+      />
+    </group>
   );
 }
 
@@ -291,8 +312,9 @@ function Roof({ kind, paint, width }: { kind: VehicleKind; paint: string; width:
 export function VehicleCab({ kind, paint, vehicle, sim }: CabProps) {
   const { narrow, x, y, z, width, height } = cabLayout(kind);
   const half = width / 2;
+  const bend = useMemo(() => ({ bend: cabBend(kind) }), [kind]);
   return (
-    <group position={[x, y, z]} scale={[1, height, 1]}>
+    <group position={[x, y, z]} scale={[1, height, 1]} userData={bend}>
       <Hull
         color={paint}
         position={[0, 0.095, 0]}
@@ -302,7 +324,9 @@ export function VehicleCab({ kind, paint, vehicle, sim }: CabProps) {
         ]}
       />
       <Paint position={[0, 0.233, 0]} size={[width, 0.074, 0.999]} color={seal} />
-      <Interior kind={kind} paint={paint} vehicle={vehicle} />
+      <group userData={stiff}>
+        <Interior kind={kind} paint={paint} vehicle={vehicle} />
+      </group>
       <group position={[0, 0.583, 0.457]} rotation={[-0.12, 0, 0]}>
         <Window width={width - 0.094} height={0.68} />
         <Box position={[0, 0.332, 0]} size={[width - 0.06, 0.054, 0.072]} color={seal} />
@@ -326,17 +350,8 @@ export function VehicleCab({ kind, paint, vehicle, sim }: CabProps) {
       </group>
       {[-1, 1].map((side) => (
         <group key={side}>
-          <Paint
-            position={[side * (half - 0.047), 0.57, 0.428]}
-            size={[0.115, 0.735, 0.114]}
-            rotation={[-0.12, 0, 0]}
-            color={paint}
-          />
-          <Paint
-            position={[side * (half - 0.055), 0.57, -0.431]}
-            size={[0.128, 0.72, 0.125]}
-            color={paint}
-          />
+          <Pillar at={[side * (half - 0.05), 0.57, 0.428]} lean={-0.12} paint={paint} />
+          <Pillar at={[side * (half - 0.058), 0.57, -0.431]} paint={paint} />
           <group
             position={[side * (half - 0.023), 0.571, -0.01]}
             rotation={[0, (side * Math.PI) / 2, 0]}
@@ -391,7 +406,7 @@ export function VehicleCab({ kind, paint, vehicle, sim }: CabProps) {
           ))}
         </group>
       ))}
-      <group position={[0, 1.07 + ROOFS[kind].crown, -0.302]}>
+      <group position={[0, 1.07 + ROOFS[kind].crown, -0.302]} userData={stiff}>
         <Beacon sim={sim} vehicle={vehicle} />
       </group>
     </group>

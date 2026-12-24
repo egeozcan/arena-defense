@@ -429,9 +429,9 @@ function farm(k: Town, w: number, d: number, above: boolean) {
     return;
   }
   // What a driver steers by, one or two on every side.
-  k.stand([w * 0.3, d + 44, Math.PI - 0.24], 8, 8, () => crookedMill(k, 1.35));
+  k.stand([w * 0.3, d + 40, Math.PI - 0.24], 11, 11, () => crookedMill(k, 1.9));
   k.stand([w * 0.78, d + 27, Math.PI + 0.35], 6, 8, () => countyDuck(k, 1.05));
-  k.stand([w * 0.33, -40, 0.3], 8, 8, () => crookedMill(k, 1.15));
+  k.stand([w * 0.33, -42, 0.3], 10, 10, () => crookedMill(k, 1.7));
   k.stand([w + 30, d * 0.72, -1.4], 6, 6, () => waterTower(k, 1.05, '#f4ead2', '#d8432f'));
   k.stand([-34, d * 0.55, 1.4], 6, 6, () => waterTower(k, 1.1, '#8fc3c9', '#f4ead2'));
   const flags = ['#e5432f', '#ffc53d', '#6cbf4b', '#ffffff'];
@@ -549,7 +549,7 @@ const distant = new MeshBasicMaterial({ vertexColors: true, fog: false, toneMapp
 function Skyline({ arena: { width: w, depth: d } }: { arena: Arena }) {
   const geometry = useMemo(() => {
     const k = town(w / 2, d / 2, LOW);
-    k.group(w * 0.2, LOW, d + 62, 0.35, () => greatWheel(k, 13));
+    k.group(w * 0.24, LOW, d + 58, 0.35, () => greatWheel(k, 19));
     return daylight(k.build(), { haze: '#dfd6d6', from: 60, to: 150, middle: [w / 2, d / 2] });
   }, [w, d]);
   useEffect(() => () => geometry.dispose(), [geometry]);

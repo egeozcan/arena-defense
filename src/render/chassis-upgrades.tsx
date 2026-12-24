@@ -20,6 +20,7 @@ import {
   iron,
   rubber,
 } from './equipment';
+import { cabBend } from './cab-shape';
 import { cabLayout, UPGRADE_COLORS } from './vehicle-appearance';
 import { Arch, Hull } from './bodywork';
 import { Box, Paint, type Vec } from './vehicle-parts';
@@ -340,7 +341,7 @@ export function cabArmour(kind: VehicleKind, tier: number, paint: string) {
   const w = cab.width / 2,
     h = cab.height;
   return (
-    <group position={[cab.x, cab.y, cab.z]}>
+    <group position={[cab.x, cab.y, cab.z]} userData={{ bend: cabBend(kind, h) }}>
       {tier >= 3 && (
         <group name="attack-cab-armor">
           <Both>

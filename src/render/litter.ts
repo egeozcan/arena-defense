@@ -27,7 +27,7 @@ function stones(k: PropKit, arena: Arena, count: number) {
     hues = PEBBLES[arena.kind];
   for (let i = 0; i < count; i++) {
     // They lie in handfuls: most at the rim, a few out where the wheels go.
-    const rim = i % 4 !== 0,
+    const rim = arena.kind === 'barn' || i % 4 !== 0,
       [u, v] = [k.random(), k.random() ** 2 * 3.4 + 0.2];
     const [x, z] = !rim
       ? [2 + u * (w - 4), 2 + k.random() * (d - 4)]
@@ -136,7 +136,7 @@ export function litter(k: PropKit, arena: Arena, rich: boolean) {
     });
   if (!rich) return;
   windrows(k, arena);
-  stones(k, arena, barn ? 120 : 170);
+  stones(k, arena, barn ? 84 : 150);
   if (barn) {
     for (let i = 0; i < 150; i++) {
       const south = i % 3 !== 0;

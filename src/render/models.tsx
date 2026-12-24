@@ -23,7 +23,7 @@ import { Wheel, Track } from './RunningGear';
 import { VehicleCab } from './VehicleCab';
 import { groundTexture, vehicleReflections } from './vehicle-finishes';
 import { StaticBatch } from './StaticBatch';
-import { ConstructionTools } from './construction-tools';
+import { ConstructionTools, PARKED_BOOM } from './construction-tools';
 import { FarmTools } from './farm-tools';
 import { EngineDeck, Frame } from './VehicleBody';
 import { bale } from './dressing';
@@ -141,7 +141,8 @@ export const VehicleModel = memo(function VehicleModel({
         tool.current.position.z = -kick * 0.18 - (vehicle?.pressRetraction ?? 0) * returnTime;
       } else if (kind === 'mixer') tool.current.position.z = -kick * 0.18;
       else if (kind === 'excavator') tool.current.rotation.x = kick * 0.24;
-      else if (kind === 'crane') tool.current.rotation.x = -kick * 0.17;
+      else if (kind === 'crane')
+        tool.current.rotation.x = -kick * 0.17 + (vehicle ? 0 : PARKED_BOOM);
       else if (kind === 'bulldozer') tool.current.rotation.x = kick * 0.16;
       else tool.current.rotation.x = -kick * 0.12;
     }

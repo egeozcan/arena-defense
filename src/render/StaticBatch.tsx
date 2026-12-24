@@ -11,7 +11,9 @@ import {
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   type Object3D,
+  Vector3,
 } from 'three';
+import { bent, type Bend } from './bend';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 type Batchable = MeshStandardMaterial | MeshBasicMaterial | MeshLambertMaterial;
@@ -77,6 +79,15 @@ export function StaticBatch({
   return <group ref={root}>{children}</group>;
 }
 
+/** A bend that holds below some object, and the way to the space it is written for. */
+interface Bending {
+  bend: Bend;
+  space: Matrix4;
+  into: Matrix4;
+}
+
+// Everything below an object with userData.bend is bent as one, glass included. What moves by
+// itself, or has userData.stiff, keeps its shape and goes along with the place it is mounted at.
 export function batchMeshes(group: Group, articulated = false) {
   group.updateWorldMatrix(true, true);
   const buckets = new Map<
@@ -91,8 +102,29 @@ export function batchMeshes(group: Group, articulated = false) {
   >();
   const hidden = new Map<Mesh, Mesh['raycast']>();
   const skipRaycast = () => {};
-  const visit = (object: Object3D, parent: Object3D, toLocal: Matrix4) => {
+  const undo: (() => void)[] = [];
+  /** Carries something stiff to where its mount has gone. */
+  const carry = (object: Object3D, { bend, space, into }: Bending) => {
+    const from = new Vector3().setFromMatrixPosition(object.matrixWorld),
+      to = from.clone().applyMatrix4(into);
+    bend(to);
+    to.applyMatrix4(space);
+    const home = object.position.clone(),
+      mount = object.parent!;
+    object.position.add(mount.worldToLocal(to).sub(mount.worldToLocal(from)));
+    object.updateMatrixWorld(true);
+    undo.push(() => object.position.copy(home));
+  };
+  const visit = (object: Object3D, parent: Object3D, toLocal: Matrix4, bending?: Bending) => {
     if (!object.visible) return;
+    if (object.userData.bend) {
+      const space = object.matrixWorld.clone();
+      bending = { bend: object.userData.bend as Bend, space, into: space.clone().invert() };
+    }
+    if (bending && (object.userData.dynamic || object.userData.stiff)) {
+      carry(object, bending);
+      bending = undefined;
+    }
     if (object.userData.dynamic) {
       if (!articulated || !(object instanceof Group)) return;
       parent = object;
@@ -102,7 +134,15 @@ export function batchMeshes(group: Group, articulated = false) {
     if (object instanceof Mesh && !(object instanceof InstancedMesh) && batchable(material)) {
       const source: BufferGeometry = object.geometry;
       // Not `clone`, which first builds a whole rounded box with default measurements.
-      const part = source.index ? source.toNonIndexed() : new BufferGeometry().copy(source);
+      const part = bending
+        ? bent(
+            source,
+            bending.bend,
+            new Matrix4().multiplyMatrices(bending.into, object.matrixWorld),
+          )
+        : source.index
+          ? source.toNonIndexed()
+          : new BufferGeometry().copy(source);
       for (const name of Object.keys(part.attributes))
         if (name !== 'position' && name !== 'normal' && name !== 'uv') part.deleteAttribute(name);
       const count = part.attributes.position.count;
@@ -134,7 +174,17 @@ export function batchMeshes(group: Group, articulated = false) {
       object.raycast = skipRaycast;
       return;
     }
-    for (const child of object.children) visit(child, parent, toLocal);
+    if (bending && object instanceof Mesh && !(object instanceof InstancedMesh)) {
+      // Glass is drawn by itself.
+      const flat: BufferGeometry = object.geometry,
+        into = new Matrix4().multiplyMatrices(bending.into, object.matrixWorld);
+      object.geometry = bent(flat, bending.bend, into);
+      undo.push(() => {
+        object.geometry.dispose();
+        object.geometry = flat;
+      });
+    }
+    for (const child of object.children) visit(child, parent, toLocal, bending);
   };
   visit(group, group, new Matrix4().copy(group.matrixWorld).invert());
   const merged: Mesh[] = [];
@@ -161,6 +211,7 @@ export function batchMeshes(group: Group, articulated = false) {
       mesh.geometry.dispose();
       (mesh.material as Batchable).dispose();
     }
+    for (const restore of undo) restore();
     for (const [mesh, raycast] of hidden) {
       mesh.visible = true;
       mesh.raycast = raycast;

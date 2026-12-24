@@ -1,6 +1,7 @@
 import { TorusGeometry, type BufferGeometry } from 'three';
 import { VEHICLES, type VehicleKind } from '../sim/data';
 import { PRESS, SPOUT, toolExtension } from '../sim/projectiles';
+import { cabBend } from './cab-shape';
 import { Toy, type Vec } from './toy-kit';
 import { UPGRADE_COLORS, type VehicleUpgrades } from './vehicle-appearance';
 
@@ -81,7 +82,8 @@ function roofNumber(toy: Toy, x: number, y: number, z: number, digit: number) {
 }
 
 function cab(toy: Toy, kind: VehicleKind, [x, y, z]: Vec, width: number, hue: string, tall = 1) {
-  const half = width / 2;
+  const half = width / 2,
+    first = toy.count;
   toy.box([x, y + 0.1, z], [width + 0.06, 0.34, 1.1], hue);
   toy.box([x, y + 0.55 * tall, z], [width - 0.06, 0.75 * tall, 0.94], GLASS, { round: 0.05 });
   for (const side of SIDES) {
@@ -126,6 +128,8 @@ function cab(toy: Toy, kind: VehicleKind, [x, y, z]: Vec, width: number, hue: st
       side < 0 ? AMBER : INK,
       0.09,
     );
+  // From so far away a lean has to be stronger to be seen at all.
+  toy.bendFrom(first, [x, y, z], cabBend(kind, tall, 1.4));
 }
 
 function wheels(toy: Toy, hue: string, u: VehicleUpgrades, rearSteers: boolean) {
@@ -443,12 +447,23 @@ function baler(hue: string, u: VehicleUpgrades): ToyParts {
     reel = new Toy();
   const { wheel, axle } = wheels(base, hue, u, false);
   fenders(base, hue);
-  base.box([0, 1.04, 0.3], [1.42, 0.66, 2.3], hue);
-  base.box([0, 1.4, 0.86], [1.2, 0.12, 1.1], CREAM);
-  louvres(base, [0, 1.47, 1.06], [0.62, 0.42], { rx: -Math.PI / 2, count: 3 });
-  louvres(base, [0, 1.06, 1.47], [0.96, 0.42], { count: 4, hue: PALE });
+  base.box([0, 1.04, -0.1], [1.42, 0.66, 1.9], hue);
+  // The belly: a drum on its side with straw behind the spokes.
+  base.rod([-0.62, 1.27, 0.7], [0.62, 1.27, 0.7], 0.8, hue, 0.8, 26);
+  for (const side of SIDES) {
+    base.rod([side * 0.3, 1.27, 0.7], [side * 0.42, 1.27, 0.7], 0.83, CREAM, 0.83, 26);
+    base.rod([side * 0.6, 1.27, 0.7], [side * 0.7, 1.27, 0.7], 0.8, INK, 0.74, 26);
+    base.rod([side * 0.66, 1.27, 0.7], [side * 0.72, 1.27, 0.7], 0.66, STRAW, 0.66, 26);
+    base.rod([side * 0.66, 1.27, 0.7], [side * 0.78, 1.27, 0.7], 0.2, GOLD);
+    for (let i = 0; i < 3; i++)
+      base.box([side * 0.73, 1.27, 0.7], [0.06, 1.44, 0.11], hue, { rx: (i * Math.PI) / 3 });
+  }
+  // The jaw, with its teeth.
+  base.box([0, 1.0, 1.5], [1.56, 0.36, 0.5], hue, { round: 0.12 });
+  for (let i = 0; i < 5; i++)
+    base.box([(i - 2) * 0.28, 0.84, 1.74], [0.19, 0.24, 0.1], CREAM, { round: 0.03 });
   stack(base, u, 0.72, 1.16, -1.0);
-  cab(base, 'baler', [0, 1.3, -0.62], 1.2, hue, 0.86);
+  cab(base, 'baler', [0, 1.3, -0.74], 1.2, hue, 0.86);
   base.box([0, 1.85, 0.3], [0.62, 0.9, 0.52], INK);
   base.box([0, 0.42, 1.6], [1.9, 0.2, 0.62], hue);
   for (const side of SIDES) base.box([side * 0.92, 0.66, 1.6], [0.2, 0.56, 0.6], hue);
@@ -459,9 +474,23 @@ function baler(hue: string, u: VehicleUpgrades): ToyParts {
     reel.box([0, Math.sin(a) * 0.2, Math.cos(a) * 0.2], [1.6, 0.1, 0.1], GOLD, { round: 0.02 });
   }
   upper.rod([0, -0.6, 0], [0, -0.44, 0], 0.5, STEEL);
-  tool.box([0, 0, 0.02], [1.24, 0.96, 1.24], hue, { round: 0.13 });
-  tool.box([0, 0.5, -0.02], [0.66, 0.1, 0.74], INK);
-  tool.box([0, 0.545, -0.02], [0.5, 0.05, 0.12], GOLD, { round: 0.015 });
+  tool.box([0, 0, 0.16], [1.24, 0.96, 0.96], hue, { round: 0.13 });
+  tool.turned(
+    [0, 0, 0],
+    [
+      [0, -0.62],
+      [0.3, -0.6],
+      [0.52, -0.46],
+      [0.62, -0.22],
+      [0.6, 0],
+    ],
+    hue,
+  );
+  tool.box([0, 0, -0.22], [1.32, 1.04, 0.2], CREAM, { round: 0.09 });
+  tool.rod([0, 0, -0.58], [0, 0, -0.96], 0.2, PALE, 0.15);
+  tool.rod([0, 0, -0.94], [0, 0, -1.04], 0.24, GOLD);
+  tool.box([0, 0.5, 0.2], [0.66, 0.1, 0.5], INK);
+  tool.box([0, 0.545, 0.2], [0.5, 0.05, 0.12], GOLD, { round: 0.015 });
   for (const side of SIDES) {
     tool.rod([side * 0.6, 0.04, 0], [side * 0.68, 0.04, 0], 0.3, INK, 0.3, 20);
     tool.rod([side * 0.64, 0.04, 0], [side * 0.7, 0.04, 0], 0.22, GOLD, 0.22, 20);

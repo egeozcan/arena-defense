@@ -19,6 +19,7 @@ import {
   Vector3,
 } from 'three';
 import { RoundedBoxGeometry } from 'three-stdlib';
+import { bent, type Bend } from './bend';
 import { merge, paint } from './toon-props';
 
 export type Vec = [number, number, number];
@@ -59,6 +60,23 @@ export class Toy {
     part.computeBoundingSphere();
     this.balls.push(part.boundingSphere!.clone());
     this.parts.push(part);
+    return this;
+  }
+
+  /** How many solids there are so far, to bend what comes after. */
+  get count() {
+    return this.parts.length;
+  }
+  /** Bends all solids since `first`, as they lie around the point. */
+  bendFrom(first: number, [x, y, z]: Vec, bend: Bend) {
+    const into = new Matrix4().makeTranslation(-x, -y, -z);
+    for (let i = first; i < this.parts.length; i++) {
+      const straight = this.parts[i];
+      this.parts[i] = bent(straight, bend, into);
+      straight.dispose();
+      this.parts[i].computeBoundingSphere();
+      this.balls[i] = this.parts[i].boundingSphere!.clone();
+    }
     return this;
   }
 
