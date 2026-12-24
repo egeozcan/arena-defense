@@ -112,8 +112,17 @@ function straw(p: Painter, x: number, z: number, w: number, d: number, count: nu
 function damp(p: Painter, [x, z, rx, rz]: Puddle, rgb: string) {
   p.relief?.add(() => p.relief!.stain(x, z, rx * 1.75, rz * 1.8, '255,0,0', 0.12));
   p.relief?.sink(() => p.relief!.stain(x, z, rx * 1.3, rz * 1.35, '0,255,255', 0.6));
-  p.stain(x, z, rx * 1.9, rz * 2.1, rgb, 0.42);
-  p.stain(x, z, rx * 1.3, rz * 1.4, rgb, 0.4);
+  p.stain(x, z, rx * 1.8, rz * 2, rgb, 0.24);
+  // The ground has drunk its fill right up to an edge, which the sun is drying back.
+  const { ctx } = p;
+  for (const [grow, alpha] of [
+    [1.16, 0.22],
+    [0.98, 0.34],
+  ]) {
+    p.blob(x, z, rx * grow, rz * grow * 1.12, 0.4, 13, 2);
+    ctx.fillStyle = `rgba(${rgb},${alpha})`;
+    ctx.fill();
+  }
 }
 
 function grate(p: Painter, x: number, z: number, w: number, d: number, dark: string) {
@@ -150,7 +159,7 @@ function shade(p: Painter, arena: Arena, rgb: string) {
   edge(0, d, 0, d - 2.4, 0.3);
   edge(0, 0, 2.6, 0, 0.42);
   edge(w, 0, w - 2.6, 0, 0.42);
-  p.stain(w * 0.5, d * 0.5, w * 0.5, d * 0.52, '255,236,196', 0.1);
+  p.stain(w * 0.5, d * 0.5, w * 0.56, d * 0.56, '255,234,190', 0.2);
 }
 
 function barnFloor(arena: Arena, scale: number) {
@@ -174,7 +183,7 @@ function barnFloor(arena: Arena, scale: number) {
     if (deep) relief.sink(draw);
     else relief.add(draw);
   }
-  p.fill('#b39674');
+  p.fill('#bd9c74');
   // Packed earth: broad patches first, then smaller ones, then grit.
   for (let i = 0; i < 70; i++) {
     const big = i < 26;
@@ -260,13 +269,10 @@ function barnFloor(arena: Arena, scale: number) {
 
   // Tyre tracks: long arcs through the ways and turning loops.
   const mud = '#5a3c24';
-  p.tracks([5, 13, 16, 12, 28, 15, 43, 13], mud, 0.26);
-  p.tracks([5, 22.6, 18, 25, 26, 20, 43, 23], mud, 0.26);
-  p.tracks([21, 5, 20, 14, 28, 20, 40, 20], mud, 0.24);
-  p.tracks([9, 28, 12, 18, 18, 20, 16, 9], mud, 0.18, { gauge: 1.3, width: 0.26 });
-  p.tracks([39, 28, 31, 26, 33, 12, 41, 10], mud, 0.18, { gauge: 1.3, width: 0.26 });
-  p.tracks([6, 15.4, 20, 9, 30, 9.6, 42, 18], mud, 0.34, { gauge: 1.7, width: 0.4 });
-  p.tracks([12, 27, 22, 24, 30, 29, 40, 24.4], mud, 0.3, { gauge: 1.7, width: 0.4 });
+  p.tracks([5, 13, 16, 12, 28, 15, 43, 13], mud, 0.14);
+  p.tracks([5, 22.6, 18, 25, 26, 20, 43, 23], mud, 0.14);
+  p.tracks([6, 15.4, 20, 9, 30, 9.6, 42, 18], mud, 0.2, { gauge: 1.7, width: 0.4 });
+  p.tracks([12, 27, 22, 24, 30, 29, 40, 24.4], mud, 0.17, { gauge: 1.7, width: 0.4 });
 
   // A walkway along the barn, and planks where the gates open.
   const deck = ['#a57d53', '#96704a', '#b08a60', '#8b6643', '#9d7a55'];
@@ -357,22 +363,81 @@ function barnFloor(arena: Arena, scale: number) {
   return p;
 }
 
-function crack(p: Painter, x: number, z: number, turn: number, steps: number, depth = 0) {
-  const points: [number, number][] = [[x, z]];
+/**
+ * A crack that starts wide at a joint and runs out to nothing, with slivers broken from its edge.
+ * It never crosses open ground without one: that is where a slab gives way.
+ */
+function crack(p: Painter, x: number, z: number, turn: number, long: number, width = 0.11) {
+  const steps = Math.max(5, Math.round(long / 0.28)),
+    points: [number, number][] = [[x, z]];
   for (let i = 0; i < steps; i++) {
-    turn += p.between(-0.7, 0.7);
-    const long = p.between(0.25, 0.75);
-    x += Math.cos(turn) * long;
-    z += Math.sin(turn) * long;
+    turn += p.between(-0.55, 0.55);
+    x += Math.cos(turn) * (long / steps);
+    z += Math.sin(turn) * (long / steps);
     points.push([x, z]);
-    if (depth < 2 && p.rng.next() < 0.2)
-      crack(p, x, z, turn + p.pick([-1, 1]), Math.ceil(steps * 0.45), depth + 1);
+    if (i === Math.floor(steps * 0.4) && width > 0.08)
+      crack(p, x, z, turn + p.pick([-0.9, 0.9]), long * 0.42, width * 0.6);
   }
-  const shift = points.map(([a, b]): [number, number] => [a + 0.035, b + 0.045]);
-  p.line(shift, '#e6dfd0', 0.035, 0.22);
-  p.line(points, '#474b4e', 0.05 - depth * 0.012, 0.6);
-  p.relief?.add(() => p.relief!.line(points, '#00ff00', 0.13 - depth * 0.03));
-  p.relief?.sink(() => p.relief!.line(points, '#00ffff', 0.16, 0.35));
+  const wide = points.map((_, i) => width * (1 - i / steps) ** 0.8 * p.between(0.55, 1.3));
+  const cut = (dx: number, dz: number, grow: number) => {
+    p.ctx.beginPath();
+    points.forEach(([a, b], i) => p.ctx.lineTo(a + dx + wide[i] * grow, b + dz - wide[i] * grow));
+    for (let i = steps; i >= 0; i--)
+      p.ctx.lineTo(points[i][0] + dx - wide[i] * grow, points[i][1] + dz + wide[i] * grow);
+    p.ctx.closePath();
+    p.ctx.fill();
+  };
+  // Dust in a pale band, the lit far edge, then the gap itself.
+  p.ctx.fillStyle = 'rgba(226,214,190,0.3)';
+  cut(0.03, 0.05, 1.5);
+  p.ctx.fillStyle = 'rgba(58,50,46,0.72)';
+  cut(0, 0, 0.62);
+  const inner = points.slice(0, Math.ceil(steps * 0.7));
+  p.relief?.add(() => p.relief!.line(inner, '#00ff00', 0.11));
+  p.relief?.sink(() => p.relief!.line(inner, '#00ffff', 0.16, 0.35));
+}
+
+/** A corner of a slab that has broken away: rough stones lie bare a hand deep. */
+function chip(p: Painter, x: number, z: number, sx: number, sz: number, size: number) {
+  const { ctx } = p;
+  const edge: [number, number][] = [];
+  for (let i = 0; i <= 7; i++) {
+    const a = (i / 7) * (Math.PI / 2),
+      r = size * p.between(0.72, 1.15) * (1 - 0.24 * Math.sin(a * 2));
+    edge.push([x + sx * Math.cos(a) * r, z + sz * Math.sin(a) * r]);
+  }
+  const outline = (on: CanvasRenderingContext2D, dx = 0, dz = 0) => {
+    on.beginPath();
+    on.moveTo(x + dx, z + dz);
+    for (const [a, b] of edge) on.lineTo(a + dx, b + dz);
+    on.closePath();
+  };
+  ctx.fillStyle = 'rgba(236,226,204,0.6)';
+  outline(ctx, 0.05 * sx, 0.06 * sz);
+  ctx.fill();
+  ctx.save();
+  outline(ctx);
+  ctx.fillStyle = '#75695c';
+  ctx.fill();
+  ctx.clip();
+  for (let i = 0; i < 40 * size; i++) {
+    const s = p.between(0.04, 0.13);
+    const [a, b] = [x + sx * p.rng.next() * size, z + sz * p.rng.next() * size];
+    p.rect(a + 0.02, b + 0.03, s, s * 0.8, '#3f3630', 0.7);
+    p.rect(a, b, s, s * 0.8, p.pick(['#a39684', '#8c7f6f', '#b9aa93']), 0.9);
+  }
+  // The broken face on the side of the sun lies in its own shade.
+  ctx.strokeStyle = 'rgba(48,38,36,0.75)';
+  ctx.lineWidth = 0.13;
+  ctx.stroke();
+  ctx.restore();
+  const { relief } = p;
+  if (!relief) return;
+  relief.sink(() => {
+    outline(relief.ctx);
+    relief.ctx.fillStyle = '#50ffff';
+    relief.ctx.fill();
+  });
 }
 
 /** Where wheels have turned on paint: bundles of thin curved scrapes, all in one direction. */
@@ -437,7 +502,7 @@ function yardFloor(arena: Arena, scale: number) {
   const { ctx } = p;
   const relief = (p.relief = new Relief(w, d, RELIEF, 911));
   const slab = 5.333;
-  p.fill('#a0958a');
+  p.fill('#a99b88');
   // Cast slabs, no two of one tone; a few were poured again later.
   for (let x = 0; x < w; x += slab)
     for (let z = 9; z < d; z += slab)
@@ -446,7 +511,7 @@ function yardFloor(arena: Arena, scale: number) {
         z,
         slab,
         slab,
-        p.pick(['#a69b8b', '#968d80', '#a39785', '#b1a694', '#8e867b', '#a59a88']),
+        p.pick(['#b0a28d', '#a69882', '#ad9e88', '#b8aa94', '#a19380', '#afa08b']),
       );
   // Every slab has settled at a height of its own.
   for (let x = 0; x < w; x += slab)
@@ -458,8 +523,8 @@ function yardFloor(arena: Arena, scale: number) {
       p.rng.next() * d,
       p.between(1.4, 6),
       p.between(0.9, 3.4),
-      p.pick(['84,78,78', '226,216,196', '116,102,88', '202,194,180']),
-      0.22,
+      p.pick(['104,92,84', '232,218,192', '128,110,92', '212,200,180']),
+      0.17,
       p.between(0, 3),
     );
   p.speckle(['#6b6258', '#e6dcc6', '#938874'], 5600, 0.03, 0.09, 0.32);
@@ -693,11 +758,21 @@ function yardFloor(arena: Arena, scale: number) {
   p.wear(w - 9, from, 3, to - from, '#a4947a', 100, 0.5);
 
   // Slabs crack in the open; under the heap of sand nobody would see it.
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 26; i++) {
     let [x, z] = [0, 0];
-    do [x, z] = [p.rng.next() * w, p.between(10, d - 1)];
-    while (x > gx - 4 && x < gx + gw + 4 && z > gz - 4);
-    crack(p, x, z, p.between(0, 6), 5 + Math.floor(p.between(0, 5)));
+    do
+      [x, z] = [
+        slab * (1 + Math.floor(p.rng.next() * 11)),
+        9 + slab * (1 + Math.floor(p.rng.next() * 6)),
+      ];
+    while (
+      (x > gx - 4 && x < gx + gw + 4 && z > gz - 4) ||
+      Math.abs(z - road) < half + 1.2 ||
+      z > d - 1
+    );
+    const [sx, sz] = [p.pick([-1, 1]), p.pick([-1, 1])];
+    if (i < 17) chip(p, x, z, sx, sz, p.between(0.35, 0.95));
+    if (i % 3 === 0) crack(p, x, z, Math.atan2(sz, sx) + p.between(-0.3, 0.3), p.between(1.7, 3));
   }
   const rubber = '#33383c';
   p.tracks([4, 21, 18, 21, 24, 26, 20, 38], rubber, 0.24);

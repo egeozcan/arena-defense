@@ -318,23 +318,28 @@ const fragmentShader = /* glsl */ `
       + smoothstep(0.6, 0.85, patchy) * smoothstep(0.7, 1.0, n.y) * 0.13;
     base = mix(base, vec3(0.76, 0.62, 0.46) * (0.45 + 0.75 * dot(base, vec3(0.3, 0.59, 0.11))), dust);
     base *= 0.93 + 0.14 * patchy;
-    float sun = dot(n, normalize(vec3(-0.5, 0.78, 0.39)));
+    vec3 way = normalize(vec3(-0.5, 0.78, 0.39));
+    float sun = dot(n, way);
     // What stands in the shade of its own boom, or of the barn, is darker for it.
     float open = getShadowMask();
-    vec3 deep = pow(base, vec3(1.4)) * vec3(0.74, 0.7, 0.86);
-    vec3 color = mix(deep, base, smoothstep(-0.55, 0.36, sun) * mix(0.22, 1.0, open));
-    color = mix(color, min(base * 1.12 + 0.06, vec3(1.0)), smoothstep(0.5, 0.95, sun) * 0.75 * open);
+    float lit = smoothstep(-0.35, 0.95, sun) * mix(0.3, 1.0, open);
+    // The shade is lit by the sky from above and by the warm floor from below.
+    vec3 around = mix(vec3(0.86, 0.72, 0.66), vec3(0.72, 0.8, 1.02), n.y * 0.5 + 0.5);
+    vec3 deep = pow(base, vec3(1.32)) * around * 0.86;
+    vec3 color = mix(deep, base * vec3(1.13, 1.09, 1.0) + 0.02, lit);
     // Weight: what is near the floor sinks into its own shade.
-    color *= mix(vec3(0.62, 0.6, 0.76), vec3(1.0), smoothstep(0.0, 1.05, vHeight));
-    // Clear coat: the sky lies on what faces up, the sun glances off every round rim.
-    vec3 half0 = normalize(normalize(vec3(-0.5, 0.78, 0.39)) + normalize(cameraWay));
-    float glance = pow(max(dot(n, half0), 0.0), 48.0);
-    float coat = smoothstep(0.02, 0.16, dot(base, vec3(0.3, 0.55, 0.15)));
-    color += vec3(1.0, 0.96, 0.86) * glance * 0.42 * coat * open;
-    color = mix(color, color * vec3(0.94, 0.99, 1.08) + vec3(0.015, 0.03, 0.05), max(0.0, n.y) * 0.5 * coat);
-    // Light runs along the rounded edges that turn toward the sky.
-    float edge = smoothstep(0.55, 0.1, v.z) * smoothstep(0.1, 0.7, v.y - v.x * 0.4);
-    color += (vec3(1.0, 0.97, 0.88) - color) * edge * 0.45;
+    color *= mix(vec3(0.6, 0.57, 0.7), vec3(1.0), smoothstep(-0.1, 1.15, vHeight));
+    // Clear coat: a broad sheen and a small hot spot from the sun, the sky on what faces up.
+    vec3 half0 = normalize(way + normalize(cameraWay));
+    float facing = max(dot(n, half0), 0.0);
+    float light = dot(base, vec3(0.3, 0.55, 0.15));
+    float coat = smoothstep(0.02, 0.2, light);
+    color += vec3(1.0, 0.95, 0.84) * (pow(facing, 14.0) * 0.16 + pow(facing, 90.0) * 0.5) * coat * open;
+    color = mix(color, color * vec3(0.95, 0.99, 1.05) + vec3(0.02, 0.035, 0.05), max(0.0, n.y) * 0.4 * coat);
+    // A rim of sky light all along the upper outline lifts the vehicle off the floor.
+    float graze = pow(1.0 - clamp(v.z, 0.0, 1.0), 2.4);
+    color += (vec3(0.96, 0.98, 1.0) - color) * graze * smoothstep(-0.15, 0.6, v.y) * 0.62;
+    color = min(color, vec3(1.0));
     gl_FragColor = vec4(color, 1.0);
   }`;
 

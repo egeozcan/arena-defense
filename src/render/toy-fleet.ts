@@ -30,8 +30,8 @@ export interface ToyParts {
   loadAt: Vec;
 }
 
-const INK = '#27304c',
-  RUBBER = '#2d3348',
+const INK = '#333c59',
+  RUBBER = '#343a50',
   STEEL = '#8c9bb3',
   PALE = '#dbe3ec',
   CREAM = '#fff1d6',
@@ -145,15 +145,10 @@ function wheels(toy: Toy, hue: string, u: VehicleUpgrades, rearSteers: boolean) 
 
 function fenders(toy: Toy, hue: string, front = 1.27, back = 1.08) {
   for (const side of SIDES) {
-    toy.box([side * 0.92, front, 0.78], [0.56, 0.18, 1.02], hue);
-    toy.box([side * 0.92, back, -0.78], [0.54, 0.16, 0.92], hue);
-    // A rubber lip, a cream stripe, lamps fore and aft and a tread plate to climb on.
-    toy.box([side * 1.17, front - 0.03, 0.78], [0.09, 0.14, 1.06], INK, { round: 0.03 });
-    toy.box([side * 1.16, back - 0.03, -0.78], [0.09, 0.13, 0.96], INK, { round: 0.03 });
-    toy.box([side * 0.8, front + 0.09, 0.78], [0.1, 0.03, 0.9], CREAM, { round: 0.01 });
-    toy.box([side * 0.98, front + 0.09, 0.62], [0.2, 0.05, 0.4], STEEL, { round: 0.02 });
-    toy.box([side * 0.98, front, 1.3], [0.27, 0.17, 0.09], LAMP, { round: 0.03 });
-    toy.box([side * 0.98, back, -1.26], [0.24, 0.13, 0.08], RED_LAMP, { round: 0.03 });
+    toy.box([side * 0.94, front, 0.78], [0.62, 0.24, 1.1], hue, { round: 0.11 });
+    toy.box([side * 0.94, back, -0.78], [0.6, 0.22, 1.0], hue, { round: 0.1 });
+    toy.box([side * 0.98, front, 1.29], [0.34, 0.2, 0.12], LAMP, { round: 0.05 });
+    toy.box([side * 0.98, back, -1.26], [0.3, 0.16, 0.1], RED_LAMP, { round: 0.04 });
   }
 }
 /** Dark slats set into a panel that faces up or forward. */
@@ -915,7 +910,10 @@ function mixer(hue: string, u: VehicleUpgrades): ToyParts {
   tool.rod([0, 0, 0.7], [0, 0, 0.96], 0.42, u.attack ? RED : INK);
   tool.rod([0, 0, 0.9], [0, 0, 1.0], 0.28, '#131a2e');
   tool.hoop([0, 0, 0.96], 0.36, 0.08, PALE);
-  if (u.unique >= 3) tool.box([0, 0.36, 0.1], [0.6, 0.2, 0.7], CYAN);
+  tool.rod([0, 0.28, 0], [0, 0.46, 0], 0.22, hue, 0.34);
+  tool.rod([0, 0.44, 0], [0, 0.5, 0], 0.37, INK);
+  tool.rod([0, 0.48, 0], [0, 0.53, 0], 0.29, '#c4c0b4');
+  if (u.unique >= 3) tool.box([0, 0.34, 0.42], [0.6, 0.16, 0.36], CYAN);
   for (const side of SIDES) {
     tool.rod([side * 0.38, 0, 0.1], [side * 0.48, 0, 0.1], 0.2, INK);
     tool.rod([side * 0.44, 0, 0.1], [side * 0.5, 0, 0.1], 0.12, GOLD);

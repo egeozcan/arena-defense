@@ -27,7 +27,14 @@ const RINGS = [0, 0.4, 0.7, 0.84, 0.92, 0.97, 1];
  * One uneven pool and a few drops thrown clear of it, never past the edges of its rectangle.
  * Every corner knows how far the shore is and which way it lies.
  */
-function pour(place: PoolPlace, rng: Random, square: number, at: number[], shore: number[]) {
+function pour(
+  place: PoolPlace,
+  rng: Random,
+  square: number,
+  uneven: number,
+  at: number[],
+  shore: number[],
+) {
   const spill = (cx: number, cz: number, rx: number, rz: number, wobble: number) => {
     const waves = [2, 3, 5, 8].map((n) => ({ n, shift: rng.next() * 6.28, size: rng.next() / n }));
     const total = waves.reduce((sum, wave) => sum + wave.size, 0) || 1;
@@ -69,7 +76,7 @@ function pour(place: PoolPlace, rng: Random, square: number, at: number[], shore
       }
   };
   const { x, z, w, d } = place;
-  spill(x, z, w / 2, d / 2, 0.2);
+  spill(x, z, w / 2, d / 2, uneven);
   // The corners that the rounding leaves free catch the splashes.
   for (let n = 0; n < 9; n++) {
     const r = 0.05 + rng.next() * 0.13,
@@ -159,6 +166,13 @@ const RAIN = /* glsl */ `
     float deep = smoothstep(0.0, 0.55, shore);
     vec3 c = mix(vec3(0.3, 0.27, 0.25), vec3(0.2, 0.25, 0.29), deep);
     float mirror = clamp(0.4 + 0.7 * fresnel + bend * 0.12, 0.0, 0.92);
+    if (isOrthographic) {
+      // From overhead a pool is a piece of the sky: deep blue, a hard edged cloud, a wet rim.
+      float cloud = puff(p * 0.9 + uWind * 0.05) * 0.7 + puff(p * 2.4 - uWind * 0.04) * 0.3;
+      sky = mix(vec3(0.24, 0.5, 0.72), vec3(0.55, 0.78, 0.9), smoothstep(0.0, 1.0, puff(p * 0.5)));
+      sky = mix(sky, vec3(0.97, 0.98, 0.96), smoothstep(0.52, 0.6, cloud) * 0.85);
+      mirror = 0.82 * smoothstep(0.03, 0.22, shore);
+    }
     c = mix(c, sky, mirror) + vec3(1.0, 0.95, 0.84) * (pow(sun, 420.0) * 1.8 + pow(sun, 30.0) * 0.2);
     // A bright line where the water clings to the ground.
     c += vec3(0.22) * smoothstep(0.05, 0.02, shore) * smoothstep(0.0, 0.02, shore);
@@ -204,7 +218,8 @@ export function Pools({
       pour(
         place,
         new Random(Math.round(place.x * 13 + place.z * 101) + 7),
-        kind === 'oil' ? 3 : 2.1,
+        kind === 'oil' ? 3 : 2.3,
+        kind === 'oil' ? 0.2 : 0.36,
         at,
         shore,
       );

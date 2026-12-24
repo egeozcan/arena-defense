@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { PlaneGeometry, Vector2, type Group } from 'three';
+import { DoubleSide, PlaneGeometry, Vector2, type Group } from 'three';
 import { SPOUT } from '../sim/projectiles';
 import { Bezel, Hull } from './bodywork';
-import { Box, Paint } from './vehicle-parts';
+import { Box, Coat, Paint } from './vehicle-parts';
 import {
   Alloy,
   Hose,
@@ -993,10 +993,36 @@ function Mixer({ kind, c, tool, reel, upper, tiers }: VehicleToolProps) {
             width={0.49}
             height={0.147}
           />
+          {/* The hopper on its back, that the drum fills, and what has set around its lip. */}
+          <group position={[0, 0.27, 0.02]}>
+            <mesh position={[0, 0.09, 0]} castShadow receiveShadow>
+              <cylinderGeometry args={[0.3, 0.21, 0.18, 24, 1, true]} />
+              <Coat color={c} side={DoubleSide} />
+            </mesh>
+            <mesh position={[0, 0.18, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+              <torusGeometry args={[0.3, 0.042, 10, 28]} />
+              <Coat color={ink} />
+            </mesh>
+            <mesh position={[0, 0.165, 0]} scale={[1, 0.22, 1]}>
+              <sphereGeometry args={[0.285, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
+              <Coat color="#c2beb2" finish="trim" />
+            </mesh>
+          </group>
           <mesh position={[0, 0, 0.83]} rotation={[Math.PI / 2, 0, 0]} castShadow receiveShadow>
-            <cylinderGeometry args={[0.336, 0.336, 0.181, 24, 1, true]} />
+            <cylinderGeometry args={[0.3, 0.336, 0.181, 24, 1, true]} />
             <Alloy color={ink} />
           </mesh>
+          {/* A tongue of it hangs from the mouth. */}
+          {[
+            [-0.07, 0.05, 1.5],
+            [0.03, 0.065, 2.2],
+            [0.12, 0.045, 1.3],
+          ].map(([x, r, long]) => (
+            <mesh key={x} position={[x, -0.27 - r, SPOUT.reach - 0.03]} scale={[1, long, 0.8]}>
+              <sphereGeometry args={[r, 12, 10]} />
+              <Coat color="#c2beb2" finish="trim" />
+            </mesh>
+          ))}
           <mesh position={[0, 0, 0.83]} rotation={[-Math.PI / 2, 0, 0]}>
             <cylinderGeometry args={[0.189, 0.246, 0.176, 24, 1, true]} />
             <Alloy color={steel} />

@@ -18,6 +18,7 @@ import {
   Vector3,
 } from 'three';
 import type { BalloonKind } from '../sim/data';
+import { SKIN } from './balloon-skin';
 import { balloonPaint, type BalloonDrawer, type BalloonLook } from './balloon-look';
 import { merge, paint, PropBatch } from './toon-props';
 import { rgb } from './sprites';
@@ -93,9 +94,9 @@ const shared = /* glsl */ `
     float kind = aInner.a, skin = 1.0 - step(0.5, aPart);
     if (skin > 0.5 && kind > 3.5) {
       // Plates press the rubber into a box with round edges.
-      vec3 q = position / max(length(position), 1e-4), q2 = q * q, q6 = q2 * q2 * q2;
-      at *= 0.93 / pow(q6.x + q6.y + q6.z, 1.0 / 6.0);
-      turned = normalize(mix(normal, q2 * q2 * q, 0.8));
+      vec3 q = position / max(length(position), 1e-4), q2 = q * q, q4 = q2 * q2;
+      at *= 0.95 / pow(q4.x + q4.y + q4.z, 0.25);
+      turned = normalize(mix(normal, q2 * q, 0.8));
     } else if (kind > 1.5 && kind < 2.5) {
       // A high-flyer runs to a point.
       float rise = max(0.0, at.y) * skin;
@@ -152,6 +153,7 @@ const fragmentShader = /* glsl */ `
     vec3 lit = min(base * 1.22 + 0.03, vec3(1.0));
     return mix(color, mix(lit, vec3(1.0, 0.95, 0.8), 0.16), smoothstep(0.3, 1.2, height * 0.55 + sun * 0.75));
   }
+  ${SKIN}
   float arrow(vec2 p) {
     vec2 q = vec2(abs(p.x), p.y);
     float head = max(dot(q - vec2(0.0, 0.78), normalize(vec2(1.0, 0.86))), 0.02 - q.y);
@@ -175,7 +177,15 @@ const fragmentShader = /* glsl */ `
       color = rubber(vBody, n.y, sun) * 0.9;
     } else {
       color = rubber(vBody, n.y, sun);
-      float mark = vInner.a;
+      float mark = vInner.a, turn = vState.w;
+      vec3 around = bounced(v, eye);
+      if (mark > 3.5) {
+        // Foil, not rubber: it mirrors far more, and puckers along its seams.
+        vec2 seam = abs(fract(p * vec2(9.0, 7.0)) - 0.5);
+        float pucker = smoothstep(0.55, 0.95, r) * (seam.x + seam.y - 0.5);
+        vec3 foil = mirrored(normalize(around + vec3(pucker * 0.5)), turn);
+        color = mix(color, foil * mix(vBody * 1.7, vec3(1.0), 0.35), 0.62);
+      }
       // In a crowd a balloon is small on the screen, so its mark fills more of it.
       float grown = vCrowd.w;
       if (mark > 0.5 && mark < 1.5) {
@@ -207,6 +217,7 @@ const fragmentShader = /* glsl */ `
         color = mix(color, inkwell, inside(max(length(q - vec2(0.26, 0.11)) - 0.095, brow)));
         color = mix(color, inkwell, inside(min(lid, frown)));
       }
+      color = latex(color, vBody, p, facing, around, turn, 1.0 - vCrowd.y * 0.6);
       // A deep edge on the shaded side separates balloons of one colour in a crowd.
       color = mix(color, pow(vBody, vec3(2.0)) * vec3(0.5, 0.46, 0.6),
         smoothstep(0.42, 0.1, facing) * smoothstep(0.45, -0.35, p.y - p.x * 0.5) * 0.72);
@@ -217,12 +228,9 @@ const fragmentShader = /* glsl */ `
       // Ink gathers where balloons press together, and light no longer reaches the rims.
       color = mix(color, pow(vBody, vec3(1.7)) * vec3(0.5, 0.44, 0.6),
         smoothstep(0.62, 0.3, facing) * vCrowd.x * 0.6);
-      // A crisp window highlight and its small echo.
-      vec2 h = p - vec2(-0.4, 0.5);
-      h = mat2(0.79, -0.61, 0.61, 0.79) * h;
-      float spot = inside(length(h / vec2(0.25, 0.135)) - 1.0);
-      float dotLight = inside(length((p - vec2(-0.66, 0.16)) / vec2(0.06, 0.075)) - 1.0);
-      color = mix(color, vec3(1.0), max(spot * 0.94, dotLight * 0.8) * (1.0 - vState.y * 0.8) * (1.0 - vCrowd.y * 0.75));
+      // The sun lies on it like a window.
+      float window = pane(p, 0.0, (fract(turn * 0.37) - 0.5) * 0.3);
+      color = mix(color, vec3(1.0, 0.995, 0.97), window * (1.0 - vState.y * 0.8) * (1.0 - vCrowd.y * 0.75));
       float under = smoothstep(0.045, 0.0, abs(r - 0.82)) * smoothstep(0.62, 0.95, dot(p / max(r, 0.01), vec2(0.66, -0.75)));
       color += under * 0.2 * (vec3(1.0) - color);
       // Regenerating balloons breathe with a pale green edge.
@@ -295,7 +303,7 @@ function harnessGeometry() {
   return harness;
 }
 /** How far the plated body reaches, as a multiple of the sphere's radius. */
-const squared = (x: number, y: number, z: number) => 0.93 / (x ** 6 + y ** 6 + z ** 6) ** (1 / 6);
+const squared = (x: number, y: number, z: number) => 0.95 / (x ** 4 + y ** 4 + z ** 4) ** 0.25;
 
 /** Hay crate slung below a carrier; the origin is the balloon's knot. */
 function crateGeometry() {

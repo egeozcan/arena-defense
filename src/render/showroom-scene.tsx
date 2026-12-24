@@ -133,7 +133,7 @@ function Lights({ stage }: { stage: RefObject<Stage> }) {
   }, -1);
   return (
     <>
-      <hemisphereLight args={['#dce6ff', '#d9b58e', 0.95]} />
+      <hemisphereLight args={['#d3e0ff', '#e0a878', 0.95]} />
       <group ref={lights}>
         <spotLight
           position={[8.2, 21, 17]}
@@ -150,18 +150,18 @@ function Lights({ stage }: { stage: RefObject<Stage> }) {
           shadow-camera-far={40}
         />
         <spotLight
-          position={[-9.5, 6.4, -8.6]}
+          position={[-9.5, 7.2, -8.6]}
           penumbra={0.7}
           decay={0}
-          intensity={11}
-          color="#a9d2ff"
+          intensity={19}
+          color="#9ccbff"
         />
         <spotLight
-          position={[9.5, 5.4, -7.4]}
+          position={[9.5, 6.2, -7.4]}
           penumbra={0.7}
           decay={0}
-          intensity={7}
-          color="#ffe0b4"
+          intensity={13}
+          color="#ffd39a"
         />
       </group>
     </>

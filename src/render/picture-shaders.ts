@@ -189,8 +189,9 @@ export const DEVELOP = /* glsl */ `
       float away = length(max(abs(w.xz) - uSharp, 0.0));
       float air = (smoothstep(3.2, 7.0, away) * 0.45 + smoothstep(4.0, 26.0, away) * 0.55) * uAir;
       float tone = dot(c, vec3(0.3, 0.59, 0.11));
-      c = mix(c, mix(vec3(tone), c, 0.76), air);
-      c = mix(c, vec3(0.5, 0.62, 0.68), air * 0.21);
+      // Cooler and flatter, but never grey: the hue stays and the lights come down.
+      c = mix(c, mix(vec3(tone), c, 0.94), air);
+      c = mix(c, (c * 0.78 + vec3(0.05, 0.085, 0.115)) * vec3(0.94, 1.0, 1.05), air);
     }
     vec3 glow = texture2D(uGlow, at).rgb * uBloom;
     c = 1.0 - (1.0 - c) * (1.0 - min(glow, 1.0));

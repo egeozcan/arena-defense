@@ -41,10 +41,11 @@ function shaft(color: string, strength: number, cone: boolean) {
       varying vec2 vUv;
       varying float vEdge;
       void main() {
-        float fall = pow(vUv.y, 2.2) * smoothstep(1.0, 0.9, vUv.y);
+        // Thickest under the shade, gone long before the floor, and no edge anywhere.
+        float fall = pow(vUv.y, 2.6) * smoothstep(1.0, 0.78, vUv.y);
         float side = ${
           cone
-            ? 'pow(smoothstep(0.12, 1.0, vEdge), 2.2)'
+            ? 'pow(smoothstep(0.25, 1.0, vEdge), 3.4)'
             : 'smoothstep(0.0, 0.3, vUv.x) * smoothstep(1.0, 0.7, vUv.x)'
         };
         gl_FragColor = vec4(color * strength * fall * side, 1.0);
@@ -94,7 +95,6 @@ export function LightShafts({ glow }: { glow: Texture }) {
   const parts = useMemo(
     () => ({
       lamp: shaft('#ffca8c', 0.13, true),
-      key: shaft('#ffdca6', 0.07, true),
       sun: shaft('#ffb96a', 0.035, false),
       beams: sunbeams(),
     }),
@@ -131,9 +131,6 @@ export function LightShafts({ glow }: { glow: Texture }) {
           opacity={0.2}
         />
       ))}
-      <mesh position={[0, 5.1, 0]} material={parts.key}>
-        <cylinderGeometry args={[0.8, 3.4, 9.6, 40, 1, true]} />
-      </mesh>
     </>
   );
 }

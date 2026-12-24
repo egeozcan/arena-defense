@@ -92,7 +92,7 @@ export const GARAGE: Look = {
   vibrance: 0.12,
   low: [-0.004, -0.002, 0.016],
   high: [0.02, 0.008, -0.014],
-  rim: 0.3,
+  rim: 0.36,
 };
 export const STAGE: Look = {
   ...OVERVIEW,

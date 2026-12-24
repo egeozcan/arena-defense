@@ -14,12 +14,12 @@ import {
   silver,
   steel,
 } from './farm-parts';
-import { Hose } from './construction-parts';
+import { Hose, Rod, Stripes } from './construction-parts';
 import { Arch, Ball, Hull } from './bodywork';
 import { Box, Coat, Enamel, Paint } from './vehicle-parts';
 import { knifeSection } from './vehicle-shapes';
 import type { VehicleToolProps } from './vehicle-tool-props';
-import { Nozzle, TurbineWheel } from './equipment';
+import { Bolts, Nozzle, Ram, TurbineWheel } from './equipment';
 import { THRESHER } from './farm-upgrades';
 import { UPGRADE_COLORS } from './vehicle-appearance';
 import { ToolUpgrades } from './vehicle-upgrades';
@@ -40,6 +40,35 @@ export function FarmTools(props: VehicleToolProps) {
     default:
       return null;
   }
+}
+
+/** The lid over the reel drive: a pressed panel with louvres, on four bolts, and a tie-down. */
+function CheekCover({ s }: { s: number }) {
+  return (
+    <group position={[s * 0.117, 0.0, 0.14]}>
+      <Paint size={[0.05, 0.27, 0.5]} color={ivory} />
+      <Paint position={[s * 0.012, 0, 0]} size={[0.05, 0.2, 0.42]} color={ink} />
+      {[-0.13, -0.065, 0, 0.065, 0.13].map((z) => (
+        <Box
+          key={z}
+          position={[s * 0.038, 0, z]}
+          rotation={[0, s * 0.5, 0]}
+          size={[0.02, 0.15, 0.04]}
+          color={steel}
+        />
+      ))}
+      <Bolts
+        way={s > 0 ? 'x' : '-x'}
+        r={0.017}
+        at={[
+          [s * 0.026, 0.115, -0.225],
+          [s * 0.026, 0.115, 0.225],
+          [s * 0.026, -0.115, -0.225],
+          [s * 0.026, -0.115, 0.225],
+        ]}
+      />
+    </group>
+  );
 }
 
 function Harvester({ c, tiers, appearance, tool, reel, cockpit }: VehicleToolProps) {
@@ -150,6 +179,7 @@ function Harvester({ c, tiers, appearance, tool, reel, cockpit }: VehicleToolPro
               ]}
             />
             <Paint position={[0, -0.19, 0.4]} size={[0.2, 0.07, 1.1]} color={ink} />
+            <CheekCover s={s} />
             <Shaft at={[0, 0.34, 0.36]} axis="x" r={0.19} length={0.21} color={c} facets={20} />
             <Shaft
               at={[s * 0.11, 0.34, 0.36]}
@@ -250,6 +280,41 @@ function Harvester({ c, tiers, appearance, tool, reel, cockpit }: VehicleToolPro
   );
 }
 
+/** What lifts the boom: two pairs of arms from the frame to a mast, and a ram that lifts them. */
+function BoomCarrier({ c }: { c: string }) {
+  return (
+    <>
+      <Paint position={[0, 0.66, 1.0]} size={[1.02, 0.2, 0.16]} color={ink} />
+      {sides.map((s) => (
+        <group key={s}>
+          <Paint position={[s * 0.44, 0.74, 1.07]} size={[0.13, 0.42, 0.12]} color={ink} />
+          <Rod from={[s * 0.44, 0.6, 1.08]} to={[s * 0.44, 0.82, 1.48]} radius={0.045} color={c} />
+          <Rod from={[s * 0.44, 0.88, 1.08]} to={[s * 0.44, 1.1, 1.48]} radius={0.045} color={c} />
+          <Paint position={[s * 0.44, 1.08, 1.49]} size={[0.12, 0.72, 0.07]} color={c} />
+          {[
+            [0.6, 1.08],
+            [0.88, 1.08],
+            [0.82, 1.48],
+            [1.1, 1.48],
+          ].map(([y, z]) => (
+            <Shaft
+              key={`${y}${z}`}
+              at={[s * 0.505, y, z]}
+              axis="x"
+              r={0.035}
+              length={0.05}
+              facets={6}
+              color={silver}
+            />
+          ))}
+        </group>
+      ))}
+      <Paint position={[0, 0.78, 1.49]} size={[0.98, 0.1, 0.09]} color={ink} />
+      <Ram from={[0, 0.62, 1.09]} to={[0, 1.04, 1.47]} r={0.055} accent={gold} />
+    </>
+  );
+}
+
 function Sprayer({ c, tiers, appearance, tool, cockpit, sim, vehicle, working }: VehicleToolProps) {
   const needle = useRef<Group>(null);
   const valves = useRef<Group>(null);
@@ -335,6 +400,7 @@ function Sprayer({ c, tiers, appearance, tool, cockpit, sim, vehicle, working }:
           <Paint position={[s * 0.327, 1.11, 1.297]} size={[0.093, 0.125, 0.578]} color={steel} />
         </group>
       ))}
+      {!cockpit && <BoomCarrier c={c} />}
       {/* Only the boom grows with its reach. The round tank keeps its shape. */}
       <group scale={[appearance.reach, 1, 1]}>
         {!cockpit && <ToolUpgrades kind="sprayer" upgrades={tiers} mount="boom" paint={c} />}
@@ -503,7 +569,13 @@ function Baler({
   return (
     <>
       <RollingChamber c={c} />
-      <Paint position={[0, 0.384, 1.56]} size={[1.682, 0.123, 0.58]} color={c} />
+      {/* A tray of bare steel with a painted lip, where the straw has rubbed it. */}
+      <mesh position={[0, 0.39, 1.55]} castShadow receiveShadow>
+        <boxGeometry args={[1.6, 0.1, 0.56]} />
+        <Coat color="#aab4ba" finish="metal" />
+      </mesh>
+      <Paint position={[0, 0.375, 1.835]} size={[1.7, 0.15, 0.075]} color={ink} />
+      <Stripes position={[0, 0.378, 1.876]} width={1.5} height={0.09} />
       <group ref={reel} userData={moving} position={[0, 0.713, 1.573]}>
         <Pickup compact />
       </group>
@@ -513,7 +585,7 @@ function Baler({
             position={[s * 0.743, 0.57, 1.567]}
             size={[0.16, 0.376, 0.453]}
             rotation={[-0.31, 0, 0]}
-            color={c}
+            color={ink}
           />
           <Shaft at={[s * 0.754, 0.713, 1.573]} axis="x" r={0.145} length={0.171} color={ink} />
           <Shaft

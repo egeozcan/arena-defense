@@ -440,6 +440,52 @@ export class PropKit {
     this.solid(geometry, part);
   }
 
+  /**
+   * A low bank along a line on the floor, which has the inside on its right. `high` says how
+   * high it stands at a point; it falls away softly on the inside and steeply on the outside.
+   */
+  bank(
+    line: [number, number][],
+    [inside, outside]: [number, number],
+    high: (x: number, z: number) => number,
+    part: Part,
+  ) {
+    this.enter(0, 0, 0, part);
+    const across = [
+        -outside,
+        -outside * 0.55,
+        -outside * 0.15,
+        inside * 0.2,
+        inside * 0.55,
+        inside,
+      ],
+      swell = [0, 0.55, 0.98, 0.9, 0.36, 0];
+    const at: number[] = [],
+      index: number[] = [];
+    line.forEach(([x, z], i) => {
+      const [a, b] = [line[Math.max(0, i - 1)], line[Math.min(line.length - 1, i + 1)]],
+        [dx, dz] = [b[0] - a[0], b[1] - a[1]],
+        long = Math.hypot(dx, dz) || 1,
+        h = high(x, z);
+      across.forEach((out, k) => {
+        const loose = k && k < 5 ? (this.rng.next() - 0.5) * 0.1 : 0;
+        at.push(
+          x - (dz / long) * (out + loose),
+          swell[k] * h * (0.86 + this.rng.next() * 0.28) + (k % 5 ? 0.006 : -0.012),
+          z + (dx / long) * (out + loose),
+        );
+        if (!i || !k) return;
+        const [c, n] = [i * 6 + k, 6];
+        index.push(c, c - 1, c - n, c - 1, c - n - 1, c - n);
+      });
+    });
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    this.solid(geometry, part);
+  }
+
   /** An upright cylinder or cone centred on the point; turn it with rx or rz. */
   tube(
     x: number,

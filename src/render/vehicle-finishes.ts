@@ -3,8 +3,10 @@ import {
   DataTexture,
   EquirectangularReflectionMapping,
   HalfFloatType,
+  LinearFilter,
   NoColorSpace,
   DataUtils,
+  RepeatWrapping,
   RGBAFormat,
   SRGBColorSpace,
 } from 'three';
@@ -38,8 +40,8 @@ function finish(
 let sky: DataTexture | undefined;
 export function vehicleReflections() {
   if (sky) return sky;
-  const w = 256,
-    h = 128;
+  const w = 512,
+    h = 256;
   const pixels = new Float32Array(w * h * 4);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -66,6 +68,9 @@ export function vehicleReflections() {
     HalfFloatType,
   );
   sky.mapping = EquirectangularReflectionMapping;
+  // Read smoothly, or bare metal shows the squares it is made of.
+  sky.minFilter = sky.magFilter = LinearFilter;
+  sky.wrapS = RepeatWrapping;
   sky.needsUpdate = true;
   return sky;
 }

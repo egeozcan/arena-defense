@@ -125,19 +125,29 @@ export function wheelGeometry(radius: number, chains: boolean) {
     );
   }
   if (chains) {
-    // Steel links across the tread, hooked into a ring on either side.
-    const link = tint(new TorusGeometry(0.036, 0.0115, 6, 10), '#c9d2d4');
-    const hook = tint(new BoxGeometry(0.05, 0.034, 0.062), UPGRADE_COLORS.traction);
-    for (const matrix of straps) {
-      for (let n = -3; n <= 3; n++)
+    // One chain runs in a zigzag right round the tread, hooked into a ring on either side.
+    const link = tint(new TorusGeometry(0.041, 0.0135, 5, 9), '#c9d2d4');
+    const hook = tint(new BoxGeometry(0.06, 0.034, 0.075), UPGRADE_COLORS.traction);
+    const step = (Math.PI * 2) / straps.length,
+      slope = Math.atan2(r * step, 0.42);
+    straps.forEach((matrix, i) => {
+      const way = i % 2 ? 1 : -1;
+      for (let n = 0; n < 9; n++) {
+        const t = n / 8,
+          across = t * 2 - 1;
         parts.push(
           link
             .clone()
-            .scale(1, 1.25, 1)
-            .rotateY(n % 2 ? 0 : Math.PI / 2)
-            .translate(0.012 - Math.abs(n) * 0.007, n * 0.064, 0)
+            .scale(1, 1.3, 1)
+            .rotateY(n % 2 ? 0.35 : Math.PI / 2 - 0.35)
+            .rotateX(-way * slope)
+            // Tight over the shoulders of the tyre, proud of the lugs between them.
+            .translate(r + 0.022 - across ** 4 * r * 0.1, way * across * 0.21, 0)
+            .rotateY(t * step)
+            .translate(-r, 0, 0)
             .applyMatrix4(matrix),
         );
+      }
       for (const side of [-1, 1])
         parts.push(
           hook
@@ -145,7 +155,7 @@ export function wheelGeometry(radius: number, chains: boolean) {
             .translate(-r * 0.115, side * 0.216, 0)
             .applyMatrix4(matrix),
         );
-    }
+    });
     for (const side of [-1, 1])
       parts.push(
         tint(
@@ -181,10 +191,10 @@ export function trackShoeGeometry(wide: boolean) {
     '#bec3b3',
   );
   if (!wide) return mergeGeometries([plate, band, pin]);
-  // Each grouser is capped at its ends, where the colour of the upgrade shows.
+  // Each shoe is clasped at both ends, so that the colour of the upgrade runs along the belt.
   const caps = [-1, 1].map((side) =>
     tint(
-      new BoxGeometry(0.045, 0.07, 0.07).translate(side * 0.325, 0.036, 0),
+      new BoxGeometry(0.075, 0.115, 0.128).translate(side * 0.288, 0.012, 0),
       UPGRADE_COLORS.traction,
     ),
   );

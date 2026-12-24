@@ -1053,7 +1053,8 @@ export function plateTexture(gl: WebGLRenderer) {
 function paintPlate(ctx: Draw) {
   const rng = new Random(31);
   const TAU = Math.PI * 2;
-  ctx.fillStyle = '#a6abb6';
+  // Dark and rubbed dull: the stand is there to show something else.
+  ctx.fillStyle = '#5b5c66';
   ctx.fillRect(0, 0, 1024, 1024);
   ctx.lineCap = 'round';
   for (let row = 0; row < 44; row++)
@@ -1062,13 +1063,13 @@ function paintPlate(ctx: Draw) {
         y = row * 24 + 6;
       const lean = (row + column) % 2 ? 6 : -6;
       ctx.lineWidth = 6;
-      ctx.strokeStyle = 'rgba(38,42,62,.55)';
+      ctx.strokeStyle = 'rgba(28,31,50,.55)';
       ctx.beginPath();
       ctx.moveTo(x - 6, y + lean + 2);
       ctx.lineTo(x + 6, y - lean + 2);
       ctx.stroke();
       ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(224,228,238,.85)';
+      ctx.strokeStyle = 'rgba(150,158,180,.6)';
       ctx.beginPath();
       ctx.moveTo(x - 6, y + lean);
       ctx.lineTo(x + 6, y - lean);
@@ -1081,14 +1082,14 @@ function paintPlate(ctx: Draw) {
     ctx.arc(512, 512, radius, 0, TAU);
     ctx.stroke();
   };
-  ring(486, 52, '#5a6072');
-  ring(462, 4, 'rgba(255,255,255,.35)');
-  ring(436, 18, '#e6ab30');
+  ring(486, 52, '#3d4358');
+  ring(462, 4, 'rgba(255,255,255,.2)');
+  ring(436, 14, '#c98f2c');
   for (let i = 0; i < 72; i++) {
     const a = (i / 72) * TAU;
     const long = i % 6 === 0;
     ctx.lineWidth = long ? 9 : 4;
-    ctx.strokeStyle = long ? '#f1e4c4' : 'rgba(241,228,196,.7)';
+    ctx.strokeStyle = long ? '#cfc3a8' : 'rgba(207,195,168,.5)';
     ctx.beginPath();
     ctx.moveTo(512 + Math.cos(a) * 474, 512 + Math.sin(a) * 474);
     ctx.lineTo(512 + Math.cos(a) * (long ? 498 : 490), 512 + Math.sin(a) * (long ? 498 : 490));

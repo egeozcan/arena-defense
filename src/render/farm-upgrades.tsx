@@ -516,14 +516,42 @@ export function sprayerTank(u: VehicleUpgrades, paint: string) {
       )}
       {u.unique >= 4 && (
         <group name="specialist-acid-canister" position={[0, 1.93, 0.86]}>
-          {/* A glass vessel in a cage. The acid glows. */}
-          <mesh position={[0, 0.3, 0]}>
-            <cylinderGeometry args={[0.17, 0.17, 0.42, 24]} />
+          {/* A glass vessel in a cage, two thirds full. The acid glows from below. */}
+          <mesh position={[0, 0.24, 0]}>
+            <cylinderGeometry args={[0.145, 0.145, 0.3, 24]} />
             <meshStandardMaterial
-              color="#b9f03a"
-              emissive="#8edb16"
-              emissiveIntensity={0.7}
-              roughness={0.15}
+              color="#7fc31c"
+              emissive="#5fa80c"
+              emissiveIntensity={0.55}
+              roughness={0.3}
+            />
+          </mesh>
+          <mesh position={[0, 0.392, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <circleGeometry args={[0.146, 24]} />
+            <meshStandardMaterial color="#e4ff8c" emissive="#b4e63a" emissiveIntensity={0.7} />
+          </mesh>
+          {[
+            [0.06, 0.41, 0.07, 0.034],
+            [-0.05, 0.405, 0.09, 0.026],
+            [0.02, 0.402, -0.04, 0.04],
+            [0.1, 0.21, 0.1, 0.022],
+            [-0.09, 0.3, 0.108, 0.017],
+            [0.0, 0.16, 0.143, 0.02],
+          ].map(([x, y, z, r]) => (
+            <mesh key={x} position={[x, y, z]}>
+              <sphereGeometry args={[r, 10, 8]} />
+              <meshStandardMaterial color="#dcff7a" emissive="#a6dc2c" roughness={0.15} />
+            </mesh>
+          ))}
+          <mesh position={[0, 0.31, 0]} renderOrder={2}>
+            <cylinderGeometry args={[0.175, 0.175, 0.44, 24, 1, true]} />
+            <meshPhysicalMaterial
+              color="#dff7e4"
+              transparent
+              opacity={0.24}
+              roughness={0.04}
+              clearcoat={1}
+              depthWrite={false}
             />
           </mesh>
           {[0.04, 0.55].map((y) => (

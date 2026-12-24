@@ -425,6 +425,46 @@ function towerCrane(k: PropKit, x: number, z: number, turn: number) {
     k.ring(8, y - 4.4, 0, 0.24, 0.07, { color: STEEL, arc: 4.4 });
   });
 }
+/** Low granite along both sides of the road, that every wheel gets over. */
+function kerbs(k: PropKit, w: number, road: number, oily: (x: number, z: number) => boolean) {
+  for (const side of [-1, 1])
+    for (let x = 0; x < w; x += 1.28) {
+      // A stone has gone here and there, and another has sunk.
+      const luck = k.random();
+      if (luck < 0.05 || oily(x + 0.64, road + side * 3.06)) continue;
+      k.box(x + 0.64, luck < 0.16 ? 0.005 : 0.03, road + side * 3.06, 1.24, 0.09, 0.34, {
+        color: luck > 0.7 ? '#c3b7a2' : '#b3a792',
+        bevel: 0.03,
+        vary: 0.16,
+        made: 'stone',
+      });
+    }
+}
+/** The sand was tipped on the slabs, and its rim still stands where no wheel has crossed it. */
+function sandbank(k: PropKit, w: number, d: number) {
+  const [half, deep] = [w * 0.12, d * 0.21],
+    [cx, cz] = [w * 0.5, d * 0.79 + 0.5];
+  const line: [number, number][] = [];
+  for (let i = 0; i <= 150; i++) {
+    const a = Math.PI * (0.94 + (i / 150) * 1.12),
+      [c, s] = [Math.cos(a), Math.sin(a)],
+      r = (Math.abs(c) ** 10 + Math.abs(s) ** 10) ** -0.1;
+    const wave = 1 + 0.012 * Math.sin(i * 0.41) + 0.01 * Math.sin(i * 0.97 + 2);
+    line.push([cx + c * r * (half + 0.05) * wave, cz + s * r * (deep + 0.45) * wave]);
+  }
+  const crossed = [cx - half + 3, cx - half + 13];
+  k.bank(
+    line,
+    [1.5, 0.75],
+    (x, z) => {
+      const wheel = z < cz - deep + 1 ? Math.min(...crossed.map((at) => Math.abs(x - at))) : 9;
+      const heave = 0.22 + 0.07 * Math.sin(x * 1.3 + z * 0.9) + 0.05 * Math.sin(x * 3.1 - z * 2.3);
+      return heave * Math.min(1, Math.max(0.12, (wheel - 0.9) / 1.2));
+    },
+    { color: '#d2ab6c', made: 'stone' },
+  );
+}
+
 const always: Builder = (d) => {
   const { solid: k, arena, rich } = d;
   const { width: w, depth: z } = arena;
@@ -482,6 +522,20 @@ const always: Builder = (d) => {
   ])
     pine(k, x, y, s);
   for (const x of [-1.6, w + 1.6]) for (const s of [15, 33]) cone(k, x, LOW, s, 1.15);
+  kerbs(k, w, z * 0.47, (x, y) =>
+    (arena.surfaces ?? []).some(
+      (s) => Math.abs(x - s.x) < s.w / 2 + 0.7 && Math.abs(y - s.z) < s.d / 2 + 0.3,
+    ),
+  );
+  sandbank(k, w, z);
+  // A stop for the wheels at the head of every bay.
+  for (const x of [12, 20, 28, 44, 52])
+    for (let i = 0; i < 4; i++)
+      k.box(x - 1.65 + i * 1.1, 0.1, 2.62, 1.08, 0.2, 0.3, {
+        color: i % 2 ? '#5a6070' : '#f2b53e',
+        bevel: 0.07,
+        made: 'stone',
+      });
   for (let i = 0; i < 7; i++) cone(k, 7 + i * 8.4, LOW, z + 2.6, 1.1);
   // Precast rings and pipes waiting beside the road.
   for (const [x, y, h] of [
