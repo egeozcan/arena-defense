@@ -553,7 +553,7 @@ export function gripKit(kind: VehicleKind, tier: number, paint: string) {
             {(s) =>
               tracked ? (
                 <>
-                  {/* A beam ties the rollers together, with a cap over each hub. */}
+                  {/* A beam ties the great wheels together, with a cap over each hub. */}
                   <Hull
                     color={paint}
                     position={[s * 1.135, 0.375, 0]}
@@ -564,7 +564,7 @@ export function gripKit(kind: VehicleKind, tier: number, paint: string) {
                       { z: 0.86, w: 0.05, h: 0.09, r: 0.024 },
                     ]}
                   />
-                  {[-1, -1 / 3, 1 / 3, 1].map((t) => (
+                  {(kind === 'excavator' ? [-1, -1 / 3, 1 / 3, 1] : [-1, 1]).map((t) => (
                     <group key={t} position={[s * 1.15, 0.375, t * 0.85]}>
                       <Spun
                         way={s > 0 ? 'x' : '-x'}

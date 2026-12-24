@@ -427,31 +427,52 @@ export function carrierGeometry(paint: string, style: TrackStyle = 'wheels') {
     ]);
   }
   if (style === 'plated') {
-    // A bulldozer's: a beam that tapers to the front idler, plated over the rollers it runs on.
+    // A bulldozer's: a deep beam with a shelf along it, plated over the rollers it runs on, and
+    // two small rollers on posts that carry the upper run of the belt.
     const parts = [
-      core,
-      tint(new BoxGeometry(0.1, 0.19, 1.02).translate(0.232, 0.3, 0.08), paint),
-      tint(new BoxGeometry(0.02, 0.05, 1.04).translate(0.284, 0.226, 0.08), '#26323b'),
-      tint(new BoxGeometry(0.02, 0.032, 0.94).translate(0.284, 0.372, 0.08), '#26323b'),
-      // Ribs brace the frame above it, and between them you look at steel, not into the dark.
-      ...[-0.34, -0.12, 0.1, 0.32, 0.54].map((z) =>
-        tint(new BoxGeometry(0.05, 0.2, 0.05).translate(0.215, 0.49, z), '#55656f'),
+      tint(new BoxGeometry(0.3, 0.55, 1.8).translate(-0.05, 0.39, 0), '#2c3942'),
+      tint(new BoxGeometry(0.14, 0.2, 1.06).translate(0.212, 0.31, 0), paint),
+      tint(new BoxGeometry(0.17, 0.03, 1.1).translate(0.212, 0.42, 0), paint),
+      tint(new BoxGeometry(0.02, 0.05, 1.0).translate(0.284, 0.236, 0), '#26323b'),
+      ...[-0.42, 0.42].map((z) =>
+        tint(
+          new BoxGeometry(0.12, 0.12, 0.2)
+            .rotateX(Math.sign(z) * 0.5)
+            .translate(0.2, 0.36, z * 1.33),
+          paint,
+        ),
       ),
-      tint(new BoxGeometry(0.075, 0.05, 1.2).translate(0.215, 0.6, 0.08), paint),
+      ...[-0.27, 0.27].flatMap((z) => [
+        tint(new BoxGeometry(0.06, 0.16, 0.1).translate(0.2, 0.48, z), '#62727c'),
+        tint(
+          new CylinderGeometry(0.082, 0.082, 0.16, 20)
+            .rotateZ(-Math.PI / 2)
+            .translate(0.2, 0.59, z),
+          '#4a565d',
+        ),
+        tint(
+          new CylinderGeometry(0.064, 0.064, 0.02, 20)
+            .rotateZ(-Math.PI / 2)
+            .translate(0.285, 0.59, z),
+          '#aab4b6',
+        ),
+        tint(
+          new CylinderGeometry(0.03, 0.034, 0.03, 6).rotateZ(-Math.PI / 2).translate(0.3, 0.59, z),
+          '#e1ddc6',
+        ),
+      ]),
       // The rod that keeps the belt taut, in its guide.
       tint(
-        new CylinderGeometry(0.032, 0.032, 0.42, 14)
-          .rotateX(Math.PI / 2)
-          .translate(0.25, 0.44, 0.36),
+        new CylinderGeometry(0.03, 0.03, 0.34, 14).rotateX(Math.PI / 2).translate(0.25, 0.475, 0.5),
         '#c4ced1',
       ),
-      tint(new BoxGeometry(0.1, 0.1, 0.12).translate(0.25, 0.44, 0.16), '#354452'),
+      tint(new BoxGeometry(0.1, 0.1, 0.12).translate(0.25, 0.475, 0.4), '#354452'),
     ];
     return mergeGeometries([
       ...parts,
       ...heads(
-        [-0.36, -0.14, 0.08, 0.3, 0.52].map((z) => [0.3, z]),
-        0.288,
+        [-0.42, -0.21, 0, 0.21, 0.42].map((z) => [0.33, z]),
+        0.286,
       ),
     ]);
   }

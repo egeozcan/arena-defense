@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { LatheGeometry, Vector2, type Group } from 'three';
+import { LatheGeometry, MathUtils, Vector2, Vector3, type Group } from 'three';
 import type { VehicleKind } from '../sim/data';
 import type { SimVehicle } from '../sim/engine';
 import { Ball } from './bodywork';
@@ -13,8 +13,9 @@ const DOWN = '#ffc002',
   NIGHT = '#15202a',
   CREAM = '#fff1cb',
   /** The roof keeps the sun off. */
-  LIT = 0.3;
-const sides = [-1, 1];
+  LIT = 0.42;
+const sides = [-1, 1],
+  looker = new Vector3();
 
 interface Character {
   scarf: string;
@@ -204,10 +205,19 @@ export function Driver({
 }) {
   const head = useRef<Group>(null);
   const { scarf, brow, lid, Hat } = CREW[kind];
-  useFrame(({ clock, frameloop }) => {
+  useFrame(({ clock, camera, frameloop }) => {
     if (!head.current) return;
-    const idle = frameloop === 'demand' ? 0 : clock.elapsedTime + (vehicle?.id ?? 0) * 1.7;
-    const steer = vehicle?.steer ?? Math.sin(idle * 0.7) * Math.max(0, Math.sin(idle * 0.31)) * 0.6;
+    if (!vehicle) {
+      // Nobody to fight and nowhere to go: it looks whoever looks at it in the eye.
+      const eye = head.current.parent!.worldToLocal(looker.copy(camera.position)),
+        wander = frameloop === 'demand' ? 0 : Math.sin(clock.elapsedTime * 0.9) * 0.05;
+      const turn = MathUtils.clamp(Math.atan2(eye.x, eye.z), -1.35, 1.35) * 0.9;
+      const lift = Math.atan2(eye.y - 0.5, Math.hypot(eye.x, eye.z));
+      head.current.rotation.set(-lift * 0.6, turn + wander, 0.07 * Math.sign(turn), 'YXZ');
+      return;
+    }
+    const idle = frameloop === 'demand' ? 0 : clock.elapsedTime + vehicle.id * 1.7;
+    const { steer } = vehicle;
     head.current.rotation.set(Math.sin(idle * 1.3) * 0.03, steer * 0.8, steer * -0.12);
   });
   return (

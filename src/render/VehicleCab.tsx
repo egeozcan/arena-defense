@@ -113,15 +113,16 @@ function Pillar({ at, lean = 0, paint }: { at: Vec; lean?: number; paint: string
 /** A small round one on a bent wire. */
 function RoundMirror({ side, x }: { side: number; x: number }) {
   return (
-    <group position={[x, 0.62, 0.4]}>
-      <Rod from={[0, 0, 0]} to={[side * 0.13, 0.02, 0.05]} radius={0.016} color={chrome} />
+    // On a stalk at the foot of the pillar, where it hides nobody's face.
+    <group position={[x, 0.2, 0.46]}>
+      <Rod from={[0, 0, 0]} to={[side * 0.13, 0.02, 0.1]} radius={0.016} color={chrome} />
       <Rod
-        from={[side * 0.13, 0.02, 0.05]}
-        to={[side * 0.2, 0.1, 0.05]}
+        from={[side * 0.13, 0.02, 0.1]}
+        to={[side * 0.2, 0.06, 0.13]}
         radius={0.016}
         color={chrome}
       />
-      <group position={[side * 0.22, 0.17, 0.05]} rotation={[0, side * 0.24, 0]}>
+      <group position={[side * 0.22, 0.13, 0.13]} rotation={[0, side * 0.24, 0]}>
         <Rod from={[0, 0, -0.028]} to={[0, 0, 0.018]} radius={0.095} color={chrome} segments={22} />
         <Rod from={[0, 0, 0.01]} to={[0, 0, 0.045]} radius={0.06} color={chrome} segments={18} />
         <Rod from={[0, 0, -0.034]} to={[0, 0, -0.02]} radius={0.08} color="#8cb7c5" segments={22} />
@@ -167,7 +168,7 @@ function Mirror({ kind, side, x }: { kind: VehicleKind; side: number; x: number 
   if (kind === 'blower' || kind === 'sprayer' || kind === 'baler')
     return <RoundMirror side={side} x={x} />;
   return (
-    <group position={[x, 0.74, 0.36]}>
+    <group position={[x, kind === 'bulldozer' ? 0.34 : 0.74, 0.36]}>
       <Box
         position={[side * 0.107, 0.059, 0]}
         size={[0.25, 0.04, 0.044]}

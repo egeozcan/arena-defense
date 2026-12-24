@@ -17,12 +17,12 @@ const PITCH = 0.19;
 // The three-quarter view that shows each vehicle's tool best.
 const HERO_ANGLE: Record<VehicleKind, number> = {
   harvester: 0.62,
-  sprayer: 0.86,
+  sprayer: 1.06,
   excavator: 0.95,
-  // Its boom swings out over the door, not across the sign.
-  crane: -0.72,
-  baler: 0.62,
-  blower: 0.62,
+  crane: 0.56,
+  // These two carry their cab behind the tool: from further round one sees who drives.
+  baler: 1.22,
+  blower: 0.98,
   bulldozer: 0.66,
   mixer: 0.7,
 };

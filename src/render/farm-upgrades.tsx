@@ -461,20 +461,21 @@ export function harvesterTools(u: VehicleUpgrades, paint: string, turning: boole
                   ]}
                 />
                 <Plate width={0.15} bevel={0.045} color={paint} outline={TALL_KNIFE.beam} />
+                {/* The rail that the blade runs in, clamped over the front edge from both sides. */}
                 <Plate
-                  width={0.17}
+                  width={0.24}
                   bevel={0.012}
                   color={gun}
-                  outline={TALL_KNIFE.rail(-0.012, 0.045)}
+                  outline={TALL_KNIFE.rail(-0.03, 0.062)}
                 />
                 <Plate width={0.036} bevel={0.014} color="#b4c4cd" outline={TALL_KNIFE.saw} />
                 {TALL_KNIFE.windows.map((outline, i) => (
-                  <Plate key={i} width={0.156} bevel={0.004} color={gun} outline={outline} />
+                  <Plate key={i} width={0.236} bevel={0.006} color={gun} outline={outline} />
                 ))}
                 <Bolts
                   way={s > 0 ? 'x' : '-x'}
                   r={0.017}
-                  at={TALL_KNIFE.bolts.map(([z, y]): Vec => [s * 0.085, y, z - 0.012])}
+                  at={TALL_KNIFE.bolts.map(([z, y]): Vec => [s * 0.13, y, z - 0.012])}
                 />
                 {/* It folds up on a pin as thick as an arm, in a fork of the table. */}
                 <Spun
