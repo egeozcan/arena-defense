@@ -773,18 +773,27 @@ export function bulldozerBlade(u: VehicleUpgrades, paint: string) {
                   r={0.085}
                   accent={attack}
                 />
-                <Housing
-                  at={[s * 0.62, 0.7, 0.03]}
-                  size={[0.44, 0.22, 0.24]}
-                  color={paint}
+                {/* Two more lie along the top of the blade and set the angle of its wings. */}
+                <Ram
+                  from={[s * 0.2, 0.7, 0.03]}
+                  to={[s * 1.02, 0.7, 0.03]}
+                  r={0.075}
                   accent={attack}
                 />
+                {[0.2, 1.02].map((x) => (
+                  <Paint
+                    key={x}
+                    position={[s * x, 0.66, 0.03]}
+                    size={[0.1, 0.18, 0.2]}
+                    color={gun}
+                  />
+                ))}
                 <Line
                   points={[
-                    [s * 0.84, 0.68, 0.03],
-                    [s * 1.0, 0.7, 0.0],
-                    [s * 1.1, 0.6, -0.1],
-                    [s * 1.08, 0.36, -0.2],
+                    [s * 0.32, 0.77, 0.03],
+                    [s * 0.36, 0.86, -0.04],
+                    [s * 0.5, 0.78, -0.2],
+                    [s * 0.56, 0.5, -0.3],
                   ]}
                   r={0.03}
                   fitting={attack}

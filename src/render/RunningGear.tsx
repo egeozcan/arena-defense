@@ -21,7 +21,9 @@ import {
   type RimStyle,
   rollerGeometry,
   tireGeometry,
+  TRACK_WHEELS,
   trackShoeGeometry,
+  type TrackStyle,
   wheelGeometry,
 } from './gear-geometry';
 
@@ -192,14 +194,16 @@ export function Wheel({
   );
 }
 
-const rollers = rollerGeometry();
+const TRACKS: Partial<Record<VehicleKind, TrackStyle>> = { crane: 'girder', bulldozer: 'plated' };
 const shoes = trackShoeGeometry(false);
 const wideShoes = trackShoeGeometry(true);
 const beltBounds = new Sphere(new Vector3(0, 0.39, 0), 1.5);
 
 export function Track({ x, vehicle, interpolation, traction = 0, paint, kind }: RunningGearProps) {
   const color = traction >= 1 ? UPGRADE_COLORS.traction : paint;
-  const carrier = useMemo(() => carrierGeometry(color), [color]);
+  const style = TRACKS[kind] ?? 'wheels',
+    stand = TRACK_WHEELS[style];
+  const carrier = useMemo(() => carrierGeometry(color, style), [color, style]);
   useEffect(() => () => carrier.dispose(), [carrier]);
   const links = useRef<InstancedMesh>(null),
     wheels = useRef<InstancedMesh>(null);
@@ -217,11 +221,10 @@ export function Track({ x, vehicle, interpolation, traction = 0, paint, kind }: 
       object.updateMatrix();
       links.current.setMatrixAt(i, object.matrix);
     }
-    for (let i = 0; i < 4; i++) {
-      const radius = i === 0 || i === 3 ? 0.292 : 0.249;
-      object.position.set(0, 0.098 + radius, TRACK_HALF_LENGTH * (i / 1.5 - 1));
-      object.scale.set(1, radius, radius);
-      object.rotation.x = travel / radius;
+    for (const [i, { z, r }] of stand.entries()) {
+      object.position.set(0, 0.098 + r, TRACK_HALF_LENGTH * z);
+      object.scale.set(1, r, r);
+      object.rotation.x = travel / r;
       object.updateMatrix();
       wheels.current.setMatrixAt(i, object.matrix);
     }
@@ -235,7 +238,7 @@ export function Track({ x, vehicle, interpolation, traction = 0, paint, kind }: 
       </mesh>
       <instancedMesh
         ref={wheels}
-        args={[rollers, undefined, 4]}
+        args={[shared(`roller${style}`, () => rollerGeometry(style)), undefined, stand.length]}
         boundingSphere={beltBounds}
         receiveShadow
       >

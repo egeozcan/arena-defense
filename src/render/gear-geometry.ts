@@ -232,8 +232,12 @@ export function wheelGeometry(radius: number, chains: boolean, style: RimStyle =
             .scale(1, 1.3, 1)
             .rotateY(n % 2 ? 0.35 : Math.PI / 2 - 0.35)
             .rotateX(-way * slope)
-            // Tight over the shoulders of the tyre, proud of the lugs between them.
-            .translate(r + 0.022 - across ** 4 * r * 0.1, way * across * 0.21, 0)
+            // It lies on the lugs, and falls with them over the shoulders of the tyre.
+            .translate(
+              r * (1 - 1.42 * Math.max(0, Math.abs(across) * 0.21 - 0.12)) + 0.012,
+              way * across * 0.21,
+              0,
+            )
             .rotateY(t * step)
             .translate(-r, 0, 0)
             .applyMatrix4(matrix),
@@ -342,9 +346,78 @@ export function trackShoeGeometry(wide: boolean) {
   return mergeGeometries([plate, band, pin, spur, ...caps]);
 }
 
-export function carrierGeometry(paint: string) {
+/** How a crawler stands on its belt: on road wheels, on a deep girder, or on a plated beam. */
+export type TrackStyle = 'wheels' | 'girder' | 'plated';
+
+/** Bolt heads on the outer face of a track frame. */
+const heads = (at: [number, number][], x: number) =>
+  at.map(([y, z]) =>
+    tint(
+      new CylinderGeometry(0.02, 0.024, 0.02, 6).rotateZ(-Math.PI / 2).translate(x, y, z),
+      '#e1ddc6',
+    ),
+  );
+
+export function carrierGeometry(paint: string, style: TrackStyle = 'wheels') {
+  const core = tint(new BoxGeometry(0.4, 0.55, 1.8).translate(0, 0.39, 0), '#1c2a2e');
+  if (style === 'girder') {
+    // A crane's: two flanges and the web between them, pierced to save weight.
+    const parts = [
+      core,
+      tint(new BoxGeometry(0.07, 0.2, 1.16).translate(0.225, 0.46, 0), paint),
+      tint(new BoxGeometry(0.12, 0.036, 1.2).translate(0.232, 0.575, 0), paint),
+      tint(new BoxGeometry(0.12, 0.036, 1.2).translate(0.232, 0.35, 0), paint),
+    ];
+    for (const z of [-0.4, -0.135, 0.135, 0.4])
+      parts.push(
+        tint(
+          new CylinderGeometry(0.066, 0.066, 0.012, 20)
+            .rotateZ(-Math.PI / 2)
+            .translate(0.258, 0.463, z),
+          '#17242b',
+        ),
+        tint(
+          new TorusGeometry(0.068, 0.011, 6, 20).rotateY(Math.PI / 2).translate(0.261, 0.463, z),
+          paint,
+        ),
+      );
+    for (const z of [-0.27, 0, 0.27])
+      parts.push(tint(new BoxGeometry(0.05, 0.19, 0.026).translate(0.262, 0.463, z), paint));
+    return mergeGeometries([
+      ...parts,
+      ...heads(
+        [-0.53, 0.53].map((z) => [0.463, z]),
+        0.268,
+      ),
+    ]);
+  }
+  if (style === 'plated') {
+    // A bulldozer's: a beam that tapers to the front idler, plated over the rollers it runs on.
+    const parts = [
+      core,
+      tint(new BoxGeometry(0.1, 0.19, 1.02).translate(0.232, 0.3, 0.08), paint),
+      tint(new BoxGeometry(0.02, 0.05, 1.04).translate(0.284, 0.226, 0.08), '#26323b'),
+      tint(new BoxGeometry(0.02, 0.032, 0.94).translate(0.284, 0.372, 0.08), '#26323b'),
+      tint(new BoxGeometry(0.11, 0.1, 0.36).translate(0.215, 0.62, 0), '#354452'),
+      // The rod that keeps the belt taut, in its guide.
+      tint(
+        new CylinderGeometry(0.032, 0.032, 0.42, 14)
+          .rotateX(Math.PI / 2)
+          .translate(0.25, 0.44, 0.36),
+        '#c4ced1',
+      ),
+      tint(new BoxGeometry(0.1, 0.1, 0.12).translate(0.25, 0.44, 0.16), '#354452'),
+    ];
+    return mergeGeometries([
+      ...parts,
+      ...heads(
+        [-0.36, -0.14, 0.08, 0.3, 0.52].map((z) => [0.3, z]),
+        0.288,
+      ),
+    ]);
+  }
   const carrier = [
-    tint(new BoxGeometry(0.4, 0.55, 1.8).translate(0, 0.39, 0), '#1c2a2e'),
+    core,
     tint(new BoxGeometry(0.104, 0.103, 1.06).translate(0.21, 0.614, 0), paint),
     tint(new BoxGeometry(0.044, 0.072, 1.08).translate(0.21, 0.576, 0), '#354452'),
   ];
@@ -367,7 +440,55 @@ export function carrierGeometry(paint: string) {
   return mergeGeometries(carrier);
 }
 
-export function rollerGeometry() {
+/** The wheels in each belt, from back to front: where they stand and how big they are. */
+export const TRACK_WHEELS: Record<TrackStyle, { z: number; r: number }[]> = {
+  wheels: [-1, -1 / 3, 1 / 3, 1].map((z) => ({ z, r: Math.abs(z) === 1 ? 0.292 : 0.249 })),
+  girder: [-1, -0.6, -0.3, 0, 0.3, 0.6, 1].map((z) => ({
+    z,
+    r: Math.abs(z) === 1 ? 0.292 : 0.115,
+  })),
+  plated: [-1, -0.42, 0, 0.42, 1].map((z) => ({ z, r: Math.abs(z) === 1 ? 0.292 : 0.135 })),
+};
+
+/** A cast disc with round holes, or a toothed wheel with a ring of bolts. */
+function castRoller(style: 'girder' | 'plated') {
+  const toothed = style === 'plated';
+  const parts = [
+    turned(28, [
+      [1, -0.224, '#28363b'],
+      [1, 0.2, '#273740'],
+      [0.94, 0.236, '#a2afa9'],
+      [0.78, 0.236, '#8f9b98'],
+      [0.74, 0.216, '#4c5a60'],
+      [0.44, 0.216, '#5a686d'],
+      [0.4, 0.25, '#98a4a4'],
+      [0.27, 0.25, '#b4bfbf'],
+      [0.25, 0.272, toothed ? '#ffc23c' : '#f7d494'],
+      [0, 0.272, toothed ? '#f0a22a' : '#d58a28'],
+    ]),
+  ];
+  for (let i = 0; i < 8; i++)
+    parts.push(
+      (toothed
+        ? tint(new CylinderGeometry(0.052, 0.06, 0.03, 6).translate(0.59, 0.226, 0), '#dfe5e2')
+        : tint(new CylinderGeometry(0.115, 0.115, 0.012, 14).translate(0.59, 0.215, 0), '#131d22')
+      ).rotateY((Math.PI * i) / 4),
+    );
+  if (toothed)
+    for (let i = 0; i < 14; i++)
+      parts.push(
+        tint(new CylinderGeometry(0.035, 0.1, 0.11, 4), '#8f9b98')
+          .rotateY(Math.PI / 4)
+          .scale(0.7, 1, 1)
+          .rotateZ(-Math.PI / 2)
+          .translate(1.03, 0.19, 0)
+          .rotateY((Math.PI * i) / 7),
+      );
+  return mergeGeometries(parts).rotateZ(-Math.PI / 2);
+}
+
+export function rollerGeometry(style: TrackStyle = 'wheels') {
+  if (style !== 'wheels') return castRoller(style);
   const drum = turned(16, [
     [1, -0.224, '#28363b'],
     [1, 0.224, '#273740'],

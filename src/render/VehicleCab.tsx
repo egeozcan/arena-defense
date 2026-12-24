@@ -9,6 +9,7 @@ import { Hull } from './bodywork';
 import { Driver } from './driver';
 import { Rod } from './construction-parts';
 import { Beacon, Lens, looking } from './lamps';
+import { Grab, Panel } from './panels';
 import { Box, Paint } from './vehicle-parts';
 import { fleetBadge, glassTexture } from './vehicle-finishes';
 
@@ -161,6 +162,72 @@ function Roof({ kind, paint, width }: { kind: VehicleKind; paint: string; width:
             color="#ff9d1e"
           />
         ))}
+      {kind === 'mixer' &&
+        [-1, 1].map((side) => (
+          <group key={side} position={[side * (half - 0.1), top + 0.075, -0.2]}>
+            {/* Air horns: this one wants the road to itself. */}
+            <Rod from={[0, 0, -0.26]} to={[0, 0, 0.16]} radius={0.028} color={chrome} />
+            <Hull
+              color={chrome}
+              cuts={[
+                { z: 0.1, w: 0.06, h: 0.06, r: 0.03 },
+                { z: 0.24, w: 0.09, h: 0.09, r: 0.045 },
+                { z: 0.33, w: 0.16, h: 0.16, r: 0.08 },
+              ]}
+              end={0.01}
+            />
+            {[-0.18, 0.08].map((z) => (
+              <Rod key={z} from={[0, -0.09, z]} to={[0, 0.01, z]} radius={0.022} color={seal} />
+            ))}
+          </group>
+        ))}
+      {kind === 'harvester' &&
+        [-1, 1].map((side) => (
+          <group key={side} position={[side * (half - 0.08), top + 0.05, 0.42]}>
+            {/* The harvest goes on after dark. */}
+            <Box position={[0, -0.05, 0]} size={[0.05, 0.08, 0.05]} color={seal} />
+            <Paint size={[0.24, 0.15, 0.11]} color={seal} />
+            <group position={[0, 0, 0.058]}>
+              <Lens r={0.058} glow={0.7} />
+            </group>
+          </group>
+        ))}
+      {kind === 'crane' && (
+        <group position={[0, 1.02, 0.68]} rotation={[0.24, 0, 0]}>
+          {/* A cage over the windscreen for what may come off the hook. */}
+          {[-0.36, -0.18, 0, 0.18, 0.36].map((x) => (
+            <Rod
+              key={x}
+              from={[x * width * 1.2, 0.08, -0.12]}
+              to={[x * width * 1.2, -0.12, 0.09]}
+              radius={0.015}
+              color={paint}
+            />
+          ))}
+          {[
+            [0.08, -0.12],
+            [-0.12, 0.09],
+          ].map(([y, z]) => (
+            <Rod
+              key={y}
+              from={[-width * 0.47, y, z]}
+              to={[width * 0.47, y, z]}
+              radius={0.024}
+              color={paint}
+            />
+          ))}
+        </group>
+      )}
+      {kind === 'baler' &&
+        [-1, 1].map((side) => (
+          <Rod
+            key={side}
+            from={[side * (half - 0.04), top + 0.03, -0.46]}
+            to={[side * (half - 0.04), top + 0.02, 0.5]}
+            radius={0.03}
+            color={paint}
+          />
+        ))}
       {kind === 'blower' && (
         <>
           {/* A ram scoop: this one lives on air. */}
@@ -278,13 +345,28 @@ export function VehicleCab({ kind, paint, vehicle, sim }: CabProps) {
             <Box position={[side * 0.207, 0, 0.007]} size={[0.049, 0.683, 0.04]} color={seal} />
             <Box position={[side * 0.207, 0, 0.032]} size={[0.02, 0.68, 0.013]} color={chrome} />
           </group>
+          {/* The foot of the door, hung at its front edge, and a rail to pull oneself up by. */}
+          <Panel
+            at={[side * (half + 0.026), 0.088, 0.095]}
+            turn={[0, (side * Math.PI) / 2, 0]}
+            w={0.66}
+            h={0.21}
+            color={paint}
+            hinge={-side}
+            latch={false}
+          />
+          <Grab
+            at={[side * (half + 0.008), 0.55, -0.431]}
+            turn={[0, (side * Math.PI) / 2, 0]}
+            long={0.44}
+          />
           <Paint
-            position={[side * (half + 0.024), 0.138, -0.18]}
+            position={[side * (half + 0.042), 0.138, -0.13]}
             size={[0.054, 0.056, 0.205]}
             color={seal}
           />
           <Box
-            position={[side * (half + 0.057), 0.144, -0.18]}
+            position={[side * (half + 0.075), 0.144, -0.13]}
             size={[0.021, 0.022, 0.155]}
             color={chrome}
           />

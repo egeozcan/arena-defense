@@ -22,6 +22,7 @@ export function Shaft({
   color,
   end = r,
   facets = roundness(Math.max(r, end)),
+  cast = true,
 }: {
   at: Vec;
   axis: keyof typeof axes;
@@ -30,13 +31,15 @@ export function Shaft({
   color: string;
   end?: number;
   facets?: number;
+  /** Off for what is barely proud of its ground: a shadow that thin only comes out ragged. */
+  cast?: boolean;
 }) {
   return (
     <mesh
       geometry={turned(end, r, length, facets, Math.min(0.014, Math.min(r, end) * 0.18))}
       position={at}
       rotation={axes[axis]}
-      castShadow
+      castShadow={cast}
       receiveShadow
     >
       <Enamel color={color} />

@@ -384,7 +384,7 @@ export function TurbineWheel({
           castShadow
           receiveShadow
         >
-          <Coat color="#efe6d2" side={DoubleSide} />
+          <Coat color="#e6edef" side={DoubleSide} finish="enamel" />
         </mesh>
       ))}
       <Spun

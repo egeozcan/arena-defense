@@ -24,6 +24,7 @@ import { finish } from './construction-finish';
 import { Bolts } from './equipment';
 import { Flanges, Nipples, Weld } from './fabrication';
 import { Lens } from './lamps';
+import { Ladder, Panel, Seam } from './panels';
 import { fleetBadge, grilleTexture } from './vehicle-finishes';
 import type { VehicleToolProps } from './vehicle-tool-props';
 import { ToolUpgrades } from './vehicle-upgrades';
@@ -872,6 +873,49 @@ function Mixer({ kind, c, tool, reel, upper, tiers }: VehicleToolProps) {
           </group>
           <Box position={[side * 0.49, 0.815, 1.685]} size={[0.16, 0.05, 0.05]} color={gold} />
           <Stripes position={[side * 0.46, 0.66, 1.803]} width={0.42} height={0.11} />
+          {/* A flap in the flank, and rubber catches on the lid in front. */}
+          <Panel
+            at={[side * 0.682, 1.0, 1.42]}
+            turn={[0, (side * Math.PI) / 2, 0]}
+            w={0.2}
+            h={0.3}
+            color={c}
+            hinge={-side}
+          />
+          <group position={[side * 0.3, 1.172, 1.703]}>
+            <Box size={[0.07, 0.085, 0.024]} color={ink} />
+            <Box position={[0, -0.016, 0.016]} size={[0.036, 0.034, 0.02]} color={chrome} />
+          </group>
+          {/* Shackles to be pulled out by. */}
+          <mesh position={[side * 0.16, 0.655, 1.83]} rotation={[0.25, 0, 0]} castShadow>
+            <torusGeometry args={[0.055, 0.019, 8, 18]} />
+            <Coat color="#e8452c" />
+          </mesh>
+          {/* Lockers hang under the bed, with marker lamps along its edge. */}
+          <Paint position={[side * 0.72, 1.16, -1.22]} size={[0.24, 0.2, 0.56]} color={ink} />
+          <Panel
+            at={[side * 0.842, 1.16, -1.22]}
+            turn={[0, (side * Math.PI) / 2, 0]}
+            w={0.46}
+            h={0.13}
+            color={c}
+            hinge={-side}
+          />
+          {[-1.48, -1.12, -0.5, 0.1].map((z) => (
+            <Box
+              key={z}
+              position={[side * 0.83, 1.352, z]}
+              size={[0.024, 0.05, 0.09]}
+              color="#ff9d1e"
+            />
+          ))}
+          <Bolts
+            way={side > 0 ? 'x' : '-x'}
+            r={0.018}
+            at={[-1.3, -0.94, -0.76, -0.3, -0.1].map(
+              (z) => [side * 0.828, 1.35, z] as [number, number, number],
+            )}
+          />
         </group>
       ))}
       <Paint position={[0, 1.333, -0.56]} size={[1.653, 0.188, 2.079]} color={steel} />
@@ -959,6 +1003,9 @@ function Mixer({ kind, c, tool, reel, upper, tiers }: VehicleToolProps) {
         </group>
       ))}
       <Pin position={[0, 2.326, -1.451]} width={1.036} radius={0.136} />
+      <Seam at={[0, 1.13, 1.7]} long={1.02} />
+      {/* The way up to wash out the drum. */}
+      <Ladder at={[0.5, 2.5, -1.6]} turn={[0.12, Math.PI, 0]} w={0.3} h={1.2} rungs={5} />
       <group ref={upper} userData={{ dynamic: true }} position={[0, SPOUT.height, 0]}>
         <Rod from={[0, -0.42, 0]} to={[0, -0.164, 0]} radius={0.32} color={steel} segments={24} />
         <Rod from={[0, -0.381, 0]} to={[0, -0.302, 0]} radius={0.371} color={gold} segments={24} />

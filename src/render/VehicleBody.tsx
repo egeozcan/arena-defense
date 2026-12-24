@@ -9,6 +9,8 @@ import { Lens } from './lamps';
 import { Badge, farmTexture } from './farm-parts';
 import { Box, Paint, type Vec } from './vehicle-parts';
 import { fleetBadge, grilleTexture } from './vehicle-finishes';
+import { Bolts } from './equipment';
+import { Ladder, Panel, Slots } from './panels';
 import { Rod, Stripes, sides, ink, chrome, steel } from './construction-parts';
 
 function Lamp({
@@ -297,6 +299,13 @@ export function Frame({
                 color={chrome}
               />
             ))}
+            <Ladder
+              at={[side * 0.9, 0.65, -0.06]}
+              turn={[0, (side * Math.PI) / 2, 0]}
+              w={0.25}
+              h={0.27}
+              rungs={2}
+            />
           </group>
         ))}
     </>
@@ -409,6 +418,10 @@ function GrainTank({ paint, stack }: { paint: string; stack: boolean }) {
               </group>
             </group>
           </group>
+          <Bolts
+            r={0.015}
+            at={[-0.34, -0.12, 0.1, 0.32].map((z) => [side * 0.835, 0.803, z - 0.03] as Vec)}
+          />
           {/* Ribs stiffen the sheet. */}
           {[-0.36, 0.3].map((z) => (
             <Rod
@@ -421,6 +434,16 @@ function GrainTank({ paint, stack }: { paint: string; stack: boolean }) {
           ))}
         </group>
       ))}
+      {/* Behind, the hatch to clean it out by, over the slots the fan blows through. */}
+      <Panel
+        at={[0, 0.4, -0.455]}
+        turn={[0.1, Math.PI, 0]}
+        w={0.82}
+        h={0.36}
+        color={paint}
+        hinge={1}
+      />
+      <Slots at={[0, 0.08, -0.44]} turn={[0, Math.PI, 0]} count={3} w={0.8} color={paint} />
       {stack && <Rod from={[0.3, 0.4, -0.5]} to={[0.3, 0.5, -0.5]} radius={0.1} color={steel} />}
     </group>
   );
@@ -570,6 +593,16 @@ export function EngineDeck({
               <meshStandardMaterial map={fleetBadge(kind)} roughness={0.55} />
             </mesh>
           </group>
+          {tracked && (
+            <Panel
+              at={[side * (wide + 0.012), 1.03, 0.36]}
+              turn={[0, (side * Math.PI) / 2, 0]}
+              w={0.44}
+              h={0.25}
+              color={paint}
+              hinge={-side}
+            />
+          )}
           <group position={[side * 0.584, tracked ? 1.071 : 0.884, rear]}>
             <Paint size={[0.353, 0.181, 0.127]} color={ink} />
             <Lamp position={[side * 0.056, 0, -0.065]} role="brake" vehicle={vehicle} sim={sim} />

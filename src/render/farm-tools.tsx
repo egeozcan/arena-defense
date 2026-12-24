@@ -20,7 +20,8 @@ import { Box, Coat, Enamel, Paint } from './vehicle-parts';
 import { knifeSection } from './vehicle-shapes';
 import type { VehicleToolProps } from './vehicle-tool-props';
 import { Bolts, Nozzle, Ram, TurbineWheel } from './equipment';
-import { THRESHER } from './farm-upgrades';
+import { THRESHER, THRESHER_R } from './farm-upgrades';
+import { Panel, Seam } from './panels';
 import { UPGRADE_COLORS } from './vehicle-appearance';
 import { ToolUpgrades } from './vehicle-upgrades';
 
@@ -107,8 +108,20 @@ function Harvester({ c, tiers, appearance, tool, reel, cockpit }: VehicleToolPro
           />
         ))}
         {sides.map((s) => (
-          <Box key={s} position={[s * 0.49, 0.183, 0]} size={[0.058, 0.015, 0.92]} color={ivory} />
+          <group key={s}>
+            <Box position={[s * 0.49, 0.183, 0]} size={[0.058, 0.015, 0.92]} color={ivory} />
+            {/* The lid is held down by a rubber strap on each side. */}
+            <group position={[s * 0.45, 0.19, 0.24]}>
+              <Box size={[0.13, 0.03, 0.05]} color={ink} />
+              <Box position={[s * 0.05, 0.018, 0]} size={[0.05, 0.022, 0.07]} color={silver} />
+            </group>
+          </group>
         ))}
+        <Seam at={[0, 0.186, 0.455]} turn={[-Math.PI / 2, 0, 0]} long={1.02} />
+        <Bolts
+          r={0.018}
+          at={[-0.4, -0.13, 0.13, 0.4].map((x) => [x, 0.182, 0.505] as [number, number, number])}
+        />
       </group>
       {sides.map((s) => (
         <Hose
@@ -144,7 +157,7 @@ function Harvester({ c, tiers, appearance, tool, reel, cockpit }: VehicleToolPro
               ref={s < 0 ? leftRotor : rightRotor}
               userData={moving}
             >
-              <TurbineWheel r={0.36} accent={UPGRADE_COLORS.unique} />
+              <TurbineWheel r={THRESHER_R} accent={UPGRADE_COLORS.unique} />
             </group>
           ))}
         {/* A trough of sheet metal, its upper lip rolled forward over the reel. */}
@@ -472,8 +485,46 @@ function RollingChamber({ c }: { c: string }) {
     <group position={[0, 1.21, 0.8]}>
       <Shaft at={[0, 0, 0]} axis="x" r={0.64} length={1.14} color={c} facets={44} />
       {[-0.36, 0.36].map((x) => (
-        <Shaft key={x} at={[x, 0, 0]} axis="x" r={0.66} length={0.07} color={ivory} facets={44} />
+        <group key={x}>
+          <Shaft
+            at={[x, 0, 0]}
+            axis="x"
+            r={0.647}
+            length={0.104}
+            color={ink}
+            facets={44}
+            cast={false}
+          />
+          <Shaft
+            at={[x, 0, 0]}
+            axis="x"
+            r={0.66}
+            length={0.07}
+            color={ivory}
+            facets={44}
+            cast={false}
+          />
+        </group>
       ))}
+      {/* Below the window a hatch to clear a jam by, and rivets where the sheet is lapped. */}
+      <group rotation={[-0.1, 0, 0]}>
+        <Panel at={[0, 0, 0.638]} w={0.56} h={0.2} color={c} />
+      </group>
+      {sides.map((s) =>
+        [0.05, 0.3, 0.55, 0.8, 1.05, 1.3, 1.55].map((a) => (
+          <group key={`${s}${a}`} rotation={[-a, 0, 0]}>
+            <Shaft
+              at={[s * 0.47, 0, 0.643]}
+              axis="z"
+              r={0.021}
+              length={0.022}
+              color={silver}
+              facets={12}
+              cast={false}
+            />
+          </group>
+        )),
+      )}
       {/* A window in the gate: rubber belts roll the straw into a bale behind it. */}
       <mesh rotation={[0, 0, Math.PI / 2]}>
         <cylinderGeometry args={[0.648, 0.648, 0.58, 18, 1, true, 0.34, 1.06]} />
@@ -625,12 +676,6 @@ function Baler({
       <Shaft at={[0, 2.1, 0.02]} axis="y" r={0.6} length={0.07} color={ink} facets={40} />
       {sides.map((s) => (
         <group key={s}>
-          <Paint
-            position={[s * 0.3, 1.83, 0.795]}
-            rotation={[-0.16, 0, 0]}
-            size={[0.06, 0.42, 0.03]}
-            color={ivory}
-          />
           <Paint position={[s * 0.47, 1.68, 0.42]} size={[0.05, 0.2, 0.3]} color={ink} />
         </group>
       ))}
@@ -899,13 +944,13 @@ function Blower({ c, tiers, tool, upper, reel, cockpit }: VehicleToolProps) {
             </mesh>
             <Bead at={[0, 0, -0.201]} r={0.666} wire={0.052} color={steel} />
             <Bead at={[0, 0, 0.269]} r={0.797} wire={0.04} color={ink} />
-            <Bead at={[0, 0, 0.399]} r={0.812} wire={0.077} color={ivory} />
+            <Bead at={[0, 0, 0.399]} r={0.812} wire={0.077} color={silver} />
             <group ref={reel} userData={moving} position={[0, 0, 0.285]}>
               {Array.from({ length: 5 }, (_, i) => (
                 <group key={i} rotation={[0, 0, i * Math.PI * 0.4]}>
                   <mesh rotation={[0, 0.39, 0]} castShadow receiveShadow>
                     <extrudeGeometry args={[blade, bladeProfile]} />
-                    <Enamel color={ivory} />
+                    <Coat color="#e6edef" finish="enamel" />
                   </mesh>
                 </group>
               ))}
