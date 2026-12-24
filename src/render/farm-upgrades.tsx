@@ -286,6 +286,51 @@ export function harvesterTools(u: VehicleUpgrades, paint: string, turning: boole
                   ]}
                 />
                 <Paint position={[s * 2.2, -0.2, 0.42]} size={[0.2, 0.06, 1.3]} color={gun} />
+                {/* Two hoops of cream like those on the inner snout, and a bolted wear plate. */}
+                <Hull
+                  color="#f3e6c8"
+                  position={[s * 2.2, 0, 0]}
+                  end={0.02}
+                  cuts={[
+                    { z: 0.74, y: 0.036, w: 0.284, h: 0.486, r: 0.13 },
+                    { z: 0.83, y: 0.009, w: 0.272, h: 0.436, r: 0.125 },
+                  ]}
+                />
+                <Hull
+                  color="#f3e6c8"
+                  position={[s * 2.2, 0, 0]}
+                  end={0.02}
+                  cuts={[
+                    { z: 0.92, y: -0.012, w: 0.262, h: 0.382, r: 0.12 },
+                    { z: 0.99, y: -0.033, w: 0.25, h: 0.345, r: 0.115 },
+                  ]}
+                />
+                <Plate
+                  position={[s * 2.333, 0, 0]}
+                  width={0.034}
+                  bevel={0.01}
+                  color={gun}
+                  outline={[
+                    [-0.18, -0.12],
+                    [-0.18, 0.26],
+                    [0.1, 0.36],
+                    [0.5, 0.26],
+                    [0.58, -0.12],
+                  ]}
+                />
+                <group position={[s * 2.352, 0.08, 0.18]} rotation={[0, (s * Math.PI) / 2, 0]}>
+                  <Stripes position={[0, 0, 0]} width={0.5} height={0.13} />
+                </group>
+                <Bolts
+                  way={s > 0 ? 'x' : '-x'}
+                  r={0.024}
+                  at={[
+                    [s * 2.35, -0.07, -0.13],
+                    [s * 2.35, 0.21, -0.13],
+                    [s * 2.35, 0.21, 0.45],
+                    [s * 2.35, -0.07, 0.51],
+                  ]}
+                />
               </>
             )}
           </Both>
@@ -328,6 +373,21 @@ export function harvesterTools(u: VehicleUpgrades, paint: string, turning: boole
                   ]}
                 />
                 <Paint position={[0, 0.72, 0.1]} size={[0.07, 1.42, 0.05]} color={gun} />
+                {/* A spine of holes keeps the mast light, straps hold the knives to it. */}
+                <Paint position={[s * 0.062, 0.62, -0.01]} size={[0.03, 0.98, 0.075]} color={gun} />
+                <Bolts
+                  way={s > 0 ? 'x' : '-x'}
+                  r={0.021}
+                  at={[0.2, 0.41, 0.62, 0.83, 1.04].map((y) => [s * 0.076, y, -0.01])}
+                />
+                {[0.36, 0.82, 1.2].map((y) => (
+                  <Paint
+                    key={y}
+                    position={[0, y, 0.01]}
+                    size={[0.17, 0.075, 0.2]}
+                    color={y > 1 ? unique : iron}
+                  />
+                ))}
                 {Array.from({ length: 9 }, (_, i) => (
                   <Plate
                     key={i}
@@ -428,6 +488,33 @@ export function harvesterTools(u: VehicleUpgrades, paint: string, turning: boole
                     </>
                   )}
                 </Both>
+                {/* The arm that carries it from the end of the table, for all to see. */}
+                <Plate
+                  position={[s * 1.75, 0, 0]}
+                  width={0.075}
+                  color={unique}
+                  outline={[
+                    [-0.2, 0.86],
+                    [-0.13, 0.96],
+                    [-0.05, 0.96],
+                    [0.02, 0.86],
+                    [0.02, 0.62],
+                    [0.14, 0.32],
+                    [-0.26, 0.32],
+                    [-0.18, 0.6],
+                  ]}
+                />
+                <Spun
+                  at={[s * 1.68, 0.86, -0.1]}
+                  way={s > 0 ? 'x' : '-x'}
+                  color={gun}
+                  outline={[
+                    [0.1, 0],
+                    [0.1, 0.13],
+                    [0.06, 0.155],
+                    [0, 0.155],
+                  ]}
+                />
                 <Line
                   points={[
                     [s * 1.33, 0.86, -0.36],

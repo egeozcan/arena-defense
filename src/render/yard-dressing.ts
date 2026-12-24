@@ -458,10 +458,13 @@ function sandbank(k: PropKit, w: number, d: number) {
     [1.5, 0.75],
     (x, z) => {
       const wheel = z < cz - deep + 1 ? Math.min(...crossed.map((at) => Math.abs(x - at))) : 9;
-      const heave = 0.22 + 0.07 * Math.sin(x * 1.3 + z * 0.9) + 0.05 * Math.sin(x * 3.1 - z * 2.3);
-      return heave * Math.min(1, Math.max(0.12, (wheel - 0.9) / 1.2));
+      // It runs out to nothing at both ends, where the bed meets the edge of the yard.
+      const end = Math.min(1, Math.max(0, (cz + deep * 0.75 - z) / 3.5));
+      const heave = 0.23 + 0.08 * Math.sin(x * 1.3 + z * 0.9) + 0.06 * Math.sin(x * 3.1 - z * 2.3);
+      const gap = Math.min(1, Math.max(0, (wheel - 0.7) / 1.8));
+      return heave * end * gap * gap * (3 - 2 * gap);
     },
-    { color: '#d2ab6c', made: 'stone' },
+    { color: '#c9a067', made: 'stone' },
   );
 }
 

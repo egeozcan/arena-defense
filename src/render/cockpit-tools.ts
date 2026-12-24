@@ -405,9 +405,33 @@ function bulldozer(paint: string, tiers: VehicleUpgrades): CockpitTool {
     const up = Math.asin((y - 0.02) / 0.7);
     return [up, y, 0.62 - Math.cos(up) * 0.815];
   };
+  // Between the ribs the sheet is lined with steel plates, scraped bright along the lower edge.
+  for (const [x, wide] of [
+    [-0.735, 0.5],
+    [0, 0.7],
+    [0.735, 0.5],
+  ]) {
+    const [lean, y, z] = back(0.3);
+    const flat = { rot: [lean, 0, 0] as Vec };
+    kit.block([wide, 0.33, 0.026], [x, y, z + 0.006], INK, { ...flat, finish: SATIN }, 0.012);
+    kit.block([wide - 0.05, 0.28, 0.03], [x, y, z], '#7f8c94', { ...flat, finish: STEEL }, 0.012);
+    kit.block([wide - 0.05, 0.05, 0.034], [x, y + 0.075, z], paint, flat, 0.01);
+  }
   for (let i = -6; i <= 6; i++) {
     if (i === 0) continue;
     const [lean, y, z] = back(0.415);
+    kit.turned(
+      [
+        [0, 0.007],
+        [0.047, 0.006],
+        [0.05, 0],
+        [0, 0],
+      ],
+      [i * 0.2 - Math.sign(i) * 0.02, y, z + 0.001],
+      NIGHT,
+      { rot: [-Math.PI / 2 + lean, 0, 0], finish: RUBBER },
+      18,
+    );
     kit.turned(
       [
         [0, 0.024],

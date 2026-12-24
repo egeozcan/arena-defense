@@ -142,7 +142,7 @@ const balloonFragment = /* glsl */ `
     color = mix(color, mix(base, vec3(0.75, 0.9, 1.0), 0.6), smoothstep(0.72, 1.0, edge) * smoothstep(0.2, 0.9, -side) * 0.4);
     // The farm and its sky lie in it, and the sun as a window, on each a little differently.
     float turn = dot(base, vec3(3.1, 5.7, 9.3));
-    float gleam = 0.06 + 0.6 * pow(edge, 2.6);
+    float gleam = 0.022 + 0.62 * pow(edge, 2.1);
     color = mix(color, mirrored(bounced(n, eye), turn), min(gleam, 0.62) * (1.0 - soft * 0.6));
     color = mix(color, vec3(1.0, 0.995, 0.97), pane(p, soft, (fract(turn) - 0.5) * 0.36));
     if (vPart > 0.5) color = mix(base, deep, 0.35);

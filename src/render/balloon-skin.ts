@@ -22,7 +22,7 @@ export const SKIN = /* glsl */ `
     // Sun that has gone in above comes out again at the far side, and pools there.
     color = mix(color, thin, smoothstep(0.62, 0.0, length(p - vec2(0.38, -0.42))) * 0.5);
     color = mix(color, pow(base, vec3(1.6)) * vec3(0.86, 0.8, 0.88), smoothstep(0.3, 0.8, thick) * 0.5);
-    float gleam = (0.05 + 0.62 * pow(thick, 2.6)) * shine;
+    float gleam = (0.022 + 0.62 * pow(thick, 2.1)) * shine;
     return mix(color, mirrored(r, turn), min(gleam, 0.7));
   }
   /** The sun on it: a window that bends with the skin, sharp outside and melting inward, and a spark. */

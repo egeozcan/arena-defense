@@ -119,18 +119,21 @@ const fragmentShader = /* glsl */ `
       vec2 p = abs(vP);
       a = inside(pow(p.x, 0.5) + pow(p.y, 0.5) - 0.98);
     } else if (shape == 3) {
-      float angle = atan(vP.y, vP.x);
-      float spikes = abs(fract(angle * 1.4324 + param) - 0.5) * 2.0;
-      float edge = mix(0.46, 0.94, spikes * spikes);
-      // White hot in the middle, its own colour toward the points, and a glow beyond them.
-      float heat = r / edge;
+      // A paper star of three sheets, no two points alike: the colour, a flame, a white heart.
+      float turn = atan(vP.y, vP.x) * 0.1591549 * 9.0 + param;
+      float point = mod(floor(turn), 9.0);
+      float tall = 0.7 + 0.27 * fract(sin(point * 12.9 + vColor.g * 7.0) * 43758.5);
+      float way = 1.0 - abs(fract(turn) - 0.5) * 2.0;
+      float edge = mix(0.4, tall, pow(way, 1.5));
       a = inside(r - edge);
-      vec3 deep = color * color * 0.9;
-      color = mix(vec3(1.0, 0.995, 0.93), color, smoothstep(0.3, 0.78, heat));
-      color = mix(color, deep, smoothstep(0.8, 1.0, heat) * 0.55);
-      float halo = 1.0 - smoothstep(0.35, 1.0, r);
-      color = mix(vColor.rgb, color, a);
-      a = max(a, halo * 0.5);
+      vec3 flame = mix(vec3(1.0, 0.78, 0.2), vColor.rgb, 0.18);
+      vec3 star = mix(color * color * 0.9, color, smoothstep(1.0, 0.7, r / edge));
+      star = mix(star, flame, inside(r - edge * 0.76));
+      star = mix(star, vec3(1.0, 0.995, 0.93), smoothstep(0.62, 0.46, r / edge));
+      // The air around it lights up, brightest close by.
+      float halo = max(0.0, 1.0 - r);
+      color = mix(mix(vColor.rgb, flame, 0.4), star, a);
+      a = max(a, halo * halo * 0.75);
     } else if (shape == 4) {
       a = 1.0 - smoothstep(0.45, 1.0, r);
     } else if (shape == 5) {

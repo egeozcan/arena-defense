@@ -1,4 +1,4 @@
-import { Euler, Group, Matrix4, Vector3 } from 'three';
+import { Euler, Group, Matrix4, Quaternion, Vector3 } from 'three';
 import type { VehicleKind } from '../sim/data';
 import {
   CHROME,
@@ -22,12 +22,26 @@ import type { Vec } from './vehicle-parts';
 // What the driver holds. Wheels steer with a wheel, tracks with two levers, and either way it
 // is a duck that does it. Built in the view frame: x to the left, y up, z ahead.
 
-const DOWN = '#ffbf0a',
-  FEATHER = '#ffb000',
-  TIP = '#ff9a00',
-  SHINGLES = ['#ffc51a', '#ffb504', '#ffa800'],
+const DOWN = '#f2a200',
+  FEATHER = '#ffb400',
+  TIP = '#ff9300',
+  SHINGLES = ['#ffd034', '#ffb90a', '#ffa200'],
   /** Feathers are neither lacquer nor padding, and the roof keeps the sun off them. */
-  PLUMAGE: Finish = [0.7, 0, 0.09];
+  PLUMAGE: Finish = [0.7, 0, 0.09],
+  CLOTH: Finish = [0.92, 0, 0.03];
+
+/** What the driver wears: the cloth, its turned up cuff and a band sewn round it. */
+type Sleeve = [cloth: string, cuff: string, band: string];
+const SLEEVES: Record<VehicleKind, Sleeve> = {
+  harvester: ['#3f6da6', '#86aed8', '#e8bb62'],
+  sprayer: ['#f0ead8', '#4fae4a', '#4fae4a'],
+  excavator: ['#ff6a1f', '#ff8a45', '#e4ecec'],
+  crane: ['#2f8f9a', '#e9f3ee', '#ffc53d'],
+  baler: ['#c23a33', '#e8d9bd', '#5b1f24'],
+  blower: ['#6d4a34', '#e9dcc4', '#4c3226'],
+  bulldozer: ['#35588c', '#5f8cc4', '#ff7a2a'],
+  mixer: ['#dfe6ea', '#f07a2c', '#f07a2c'],
+};
 
 /** Where the hands are and what they do, from full left or back (-1) to full right or ahead (1). */
 export interface Hold {
@@ -43,7 +57,7 @@ export interface Controls {
  * A wing around a grip at the origin: the grip runs along x, the arm comes from `elbow` and the
  * feathers close over the far side.
  */
-function wing(kit: CockpitKit, elbow: Vec) {
+function wing(kit: CockpitKit, elbow: Vec, [cloth, cuff, band]: Sleeve) {
   const wrist = new Vector3(0, -0.014, -0.034),
     arm = new Vector3(...elbow).sub(wrist),
     along = arm.clone().normalize();
@@ -52,11 +66,11 @@ function wing(kit: CockpitKit, elbow: Vec) {
   // Coverts lie over the arm like shingles, the lower ones tucked under the upper.
   const facing = new Vector3(0, 0, -1).addScaledVector(along, along.z).normalize(),
     across = new Vector3().crossVectors(along, facing);
-  for (let row = 0; row < 6; row++)
-    for (let i = -1; i <= 1; i++) {
-      const t = 0.05 + (row + (i ? 0.45 : 0)) * 0.13,
-        thick = 0.03 + 0.02 * t,
-        a = i * 0.95;
+  for (let row = 0; row < 3; row++)
+    for (let i = -2; i <= 2; i++) {
+      const t = 0.04 + (row + (i % 2 ? 0.5 : 0)) * 0.085,
+        thick = 0.031 + 0.022 * t,
+        a = i * 0.62;
       const out = facing.clone().multiplyScalar(Math.cos(a)).addScaledVector(across, Math.sin(a));
       const at = wrist
         .clone()
@@ -65,18 +79,47 @@ function wing(kit: CockpitKit, elbow: Vec) {
       const turn = new Euler().setFromRotationMatrix(
         new Matrix4().makeBasis(
           new Vector3().crossVectors(along, out),
-          along.clone().addScaledVector(out, 0.2).normalize(),
+          along.clone().addScaledVector(out, 0.42).normalize(),
           out,
         ),
       );
       kit.ball(
         0.027,
         at.toArray(),
-        SHINGLES[(row + (i ? 1 : 0)) % 3],
+        SHINGLES[(row * 2 + Math.abs(i)) % 3],
         { rot: [turn.x, turn.y, turn.z], finish: PLUMAGE },
-        [0.82, 1.25, 0.26],
+        [0.72, 1.3, 0.24],
       );
     }
+  // The sleeve is rolled up to the elbow and falls into folds behind the cuff.
+  const long = arm.length(),
+    upright = new Euler().setFromQuaternion(
+      new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), along),
+    );
+  const worn = { rot: [upright.x, upright.y, upright.z] as Vec, finish: CLOTH };
+  const start = wrist.clone().addScaledVector(arm, 0.16).toArray();
+  const folds: [number, number][] = [[0.036, 0.004]];
+  for (let i = 0; i <= 14; i++) {
+    const t = i / 14;
+    folds.push([0.05 + 0.022 * t + 0.0026 * Math.sin(i * 1.9), 0.004 + t * long * 0.84]);
+  }
+  kit.turned(folds, start, cloth, worn);
+  const turned = (y: number, r: number, wide: number, hue: string) =>
+    kit.turned(
+      [
+        [r - 0.012, y],
+        [r - 0.002, y + 0.001],
+        [r, y + wide * 0.25],
+        [r, y + wide * 0.75],
+        [r - 0.002, y + wide - 0.001],
+        [r - 0.012, y + wide],
+      ],
+      start,
+      hue,
+      worn,
+    );
+  turned(-0.004, 0.0585, 0.034, cuff);
+  turned(0.054, 0.0575, 0.017, band);
   for (const [i, long] of [
     [-1, 0.9],
     [0, 1.1],
@@ -101,11 +144,11 @@ function wing(kit: CockpitKit, elbow: Vec) {
   }
 }
 /** The wing at a grip that is turned by `lean` around z; its elbow is given in the outer frame. */
-function hold(kit: CockpitKit, at: Vec, lean: number, elbow: Vec) {
+function hold(kit: CockpitKit, at: Vec, lean: number, elbow: Vec, sleeve: Sleeve) {
   const local = new Vector3(...elbow)
     .sub(new Vector3(...at))
     .applyAxisAngle(new Vector3(0, 0, 1), -lean);
-  kit.at(at, [0, 0, lean], () => wing(kit, local.toArray()));
+  kit.at(at, [0, 0, lean], () => wing(kit, local.toArray(), sleeve));
 }
 
 const HUB = seen(0.5, 1.085, 0.57),
@@ -168,11 +211,13 @@ function steeringWheel(kind: VehicleKind, paint: string): Controls {
   kit.ring(0.046, 0.004, [0, 0, -0.027], SILVER, { finish: CHROME });
   kit.bar([0, 0, 0.02], [0, -0.02, 0.3], 0.03, INK, SATIN);
   for (const s of [-1, 1])
-    hold(kit, [-s * Math.sin(0.86) * RIM, Math.cos(0.86) * RIM, 0], s * 0.86, [
-      -s * 0.34,
-      -0.16,
-      -0.2,
-    ]);
+    hold(
+      kit,
+      [-s * Math.sin(0.86) * RIM, Math.cos(0.86) * RIM, 0],
+      s * 0.86,
+      [-s * 0.34, -0.16, -0.2],
+      SLEEVES[kind],
+    );
   const wheel = new Group(),
     turn = new Group();
   wheel.position.set(...HUB);
@@ -234,7 +279,7 @@ function trackLevers(kind: VehicleKind, paint: string): Controls {
       { finish: LAMP },
     );
     // The grip stands up, so the wing lies on its side around it.
-    hold(kit, [0, 0.168, -0.002], s * 1.2, [s * 0.13, -0.13, -0.17]);
+    hold(kit, [0, 0.168, -0.002], s * 1.2, [s * 0.13, -0.13, -0.17], SLEEVES[kind]);
     lever.position.set(...seen(0.5 - s * 0.128, 1.06, 0.6));
     lever.rotation.order = 'YXZ';
     lever.add(kit.build());

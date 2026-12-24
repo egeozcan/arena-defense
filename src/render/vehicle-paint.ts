@@ -28,7 +28,7 @@ const wear: Record<Finish, string> = {
   enamel: /* glsl */ `
     base *= mix(0.95, 1.04, wide4.b);
     // Paint is deep and a little cooler low down, bleached by the sun on top.
-    base *= mix(vec3(0.74, 0.7, 0.84), vec3(1.05, 1.03, 0.98), smoothstep(0.25, 2.1, vHeight));
+    base *= mix(vec3(0.78, 0.76, 0.86), vec3(1.05, 1.04, 0.98), smoothstep(0.25, 2.1, vHeight));
     // Edges wear where something rubs, not evenly all round.
     float rubbed = rim * smoothstep(0.42, 0.62, wide4.b * 0.7 + wide4.a * 0.3);
     base = mix(base, min(base * 1.2 + 0.02, vec3(1.0)), rim * 0.22 + rubbed * 0.25);

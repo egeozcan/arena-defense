@@ -140,6 +140,8 @@ const fragmentHead = /* glsl */ `
   flat varying float vSurface;
   flat varying float vSeed;
   float surfaceRelief = 0.0;
+  // Bumps as fine as a pixel need their slope pixel by pixel, not by blocks of four.
+  vec2 surfaceSlope = vec2(0.0);
   float surfaceGloss = 0.0;
   bool isSurface(float id) { return abs(vSurface - id) < 0.5; }
   vec4 reliefMask() {
@@ -183,11 +185,18 @@ const tint = /* glsl */ `
       surfaceRelief = grain * 0.012 - flake * 0.012;
       surfaceGloss = 0.22 * (1.0 - flake);
     } else if (isSurface(3.0)) {
-      vec3 under = base * vec3(0.36, 0.28, 0.2);
-      base = mix(under, base * vec3(1.2, 1.17, 1.02), smoothstep(0.1, 0.8, grain));
+      // Stalks over tufts of stalks, so it is straw from across the yard as well.
+      vec2 along = dFdx(at), down = dFdy(at);
+      float tuft = textureGrad(uDetail, at * 0.4 + 0.21, along * 0.4, down * 0.4).g;
+      float stalks = grain * 0.6 + tuft * 0.4;
+      vec3 under = base * vec3(0.4, 0.31, 0.22);
+      base = mix(under, base * vec3(1.2, 1.17, 1.02), smoothstep(0.16, 0.66, stalks));
+      base *= mix(0.9, 1.08, smoothstep(0.35, 0.7, tuft));
       base = mix(base, base * vec3(0.9, 1.0, 0.72), smoothstep(0.6, 0.8, broad) * 0.5);
       base = mix(base, min(base * 1.25 + 0.03, vec3(1.0)), worn * 0.4);
-      surfaceRelief = grain * 0.06;
+      surfaceSlope = 0.03 * vec2(
+        textureGrad(uDetail, at + along, along, down).g - grain,
+        textureGrad(uDetail, at + down, along, down).g - grain);
     } else if (isSurface(4.0)) {
       base *= mix(0.74, 1.14, smoothstep(0.18, 0.72, grain));
       base *= mix(vec3(0.84, 0.87, 0.9), vec3(1.07, 1.05, 1.0), broad);
@@ -225,7 +234,7 @@ const relief = /* glsl */ `
     float pixel = max(length(px), length(py));
     float keep = 1.0 - smoothstep(0.012, 0.075, pixel);
     if (keep > 0.0) {
-      vec2 lean = vec2(dFdx(surfaceRelief), dFdy(surfaceRelief)) * keep;
+      vec2 lean = (vec2(dFdx(surfaceRelief), dFdy(surfaceRelief)) + surfaceSlope) * keep;
       vec3 across = cross(-py, normal), down = cross(normal, -px);
       float det = dot(-px, across);
       vec3 pull = sign(det) * (lean.x * across + lean.y * down);

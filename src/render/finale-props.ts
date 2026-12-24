@@ -15,6 +15,7 @@ import {
   TILE,
 } from './buildings';
 import { bale } from './dressing';
+import { countyDuck, crookedMill } from './landmarks';
 import { PropKit } from './prop-kit';
 import { rollBale } from './roadside';
 import { container } from './yard-dressing';
@@ -627,7 +628,16 @@ export function buildStage(
       on(-74, edge - 124, 0.7, () =>
         house(k, { w: 9, d: 7.5, h: 3.2, wall: '#f3e7cb', roof: '#5a6f80' }),
       );
+      // The mill on its rise, and the pride of the county parked behind the fence.
+      on(-41, edge - 74, 0.5, () => crookedMill(k, 1.25));
+      on(-20, edge - 15, 0.42, () => countyDuck(k, 0.62));
       ranchFence(k, -52, 44, edge);
+      for (const [x, y, z, turn] of [
+        [-10.2, 0, -8.2, -0.2],
+        [-12.1, 0, -8.7, 0.12],
+        [-11.2, 0.86, -8.4, -0.05],
+      ])
+        bale(k, x, y, z, 1.7, 0.86, 0.95, turn);
       for (const [x, z, turn] of [
         [-31, -26, 0.5],
         [-24.5, -33, 1.2],

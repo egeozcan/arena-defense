@@ -64,9 +64,9 @@ function Land({ kind, width, depth }: { kind: ArenaKind; width: number; depth: n
 
 /** The bands of land behind the arena: distance, height, and how far the haze has taken it. */
 const RIDGES = [
-  { from: 90, to: 128, rise: 5.2, seed: 0, haze: 0.08, high: '#8fc65a', low: '#5d9c50' },
-  { from: 132, to: 160, rise: 13, seed: 3.1, haze: 0.42, high: '#7fb565', low: '#4c8a5c' },
-  { from: 168, to: 205, rise: 26, seed: 7.4, haze: 0.74, high: '#7ea78c', low: '#5d8c8e' },
+  { from: 90, to: 128, rise: 7.6, seed: 0, haze: 0.06, high: '#8fc65a', low: '#5d9c50' },
+  { from: 132, to: 160, rise: 23, seed: 3.1, haze: 0.36, high: '#7fb565', low: '#4c8a5c' },
+  { from: 168, to: 205, rise: 46, seed: 7.4, haze: 0.66, high: '#7ea78c', low: '#5d8c8e' },
 ];
 /** Beyond the town the hills lie lower, dry and hazy. */
 const PLAINS = [

@@ -157,6 +157,33 @@ export function turned(top: number, foot: number, length: number, sides: number,
   });
 }
 
+/** A forged bar along a curve, as thick at every point as `radii` says, with round ends. */
+export function forged(points: [number, number, number][], radii: number[]) {
+  return keep(`forged${points.flat().join()},${radii.join()}`, () => {
+    const path = new CatmullRomCurve3(points.map((p) => new Vector3(...p)));
+    const [steps, around] = [points.length * 5, 14];
+    const tube = new TubeGeometry(path, steps, 1, around, false);
+    const at = tube.attributes.position,
+      middle = new Vector3(),
+      v = new Vector3();
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps,
+        k = path.getUtoTmapping(t, 0) * (radii.length - 1),
+        j = Math.min(radii.length - 2, Math.floor(k));
+      const round = Math.sqrt(Math.max(0, 1 - Math.max(0, 1 - Math.min(t, 1 - t) * 14) ** 2));
+      const r = (radii[j] + (radii[j + 1] - radii[j]) * (k - j)) * Math.max(0.02, round);
+      path.getPointAt(t, middle);
+      for (let a = 0; a <= around; a++) {
+        const n = i * (around + 1) + a;
+        v.fromBufferAttribute(at, n).sub(middle).multiplyScalar(r).add(middle);
+        at.setXYZ(n, v.x, v.y, v.z);
+      }
+    }
+    tube.computeVertexNormals();
+    return tube;
+  });
+}
+
 /** Enough corners that the outline looks round in the garage, and no more. */
 export const roundness = (r: number) =>
   r < 0.03 ? 8 : r < 0.06 ? 12 : r < 0.12 ? 18 : r < 0.25 ? 24 : 36;

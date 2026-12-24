@@ -346,8 +346,8 @@ export function cabArmour(kind: VehicleKind, tier: number, paint: string) {
           <Both>
             {(s) => (
               <Armour
-                at={[s * (w + 0.1), 0.13 * h, 0.06]}
-                size={[0.84, 0.34 * h]}
+                at={[s * (w + 0.1), 0.24 * h, 0.06]}
+                size={[0.84, 0.3 * h]}
                 turn={[0, (s * Math.PI) / 2, 0]}
                 color={paint}
                 accent={attack}

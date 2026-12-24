@@ -466,9 +466,12 @@ export class PropKit {
       const [a, b] = [line[Math.max(0, i - 1)], line[Math.min(line.length - 1, i + 1)]],
         [dx, dz] = [b[0] - a[0], b[1] - a[1]],
         long = Math.hypot(dx, dz) || 1,
-        h = high(x, z);
-      across.forEach((out, k) => {
-        const loose = k && k < 5 ? (this.rng.next() - 0.5) * 0.1 : 0;
+        h = high(x, z),
+        // Where it is low it has spread less, too, and ends in a tongue instead of a cut.
+        spread = Math.min(1, 0.15 + h * 5);
+      across.forEach((wide, k) => {
+        const out = wide * spread,
+          loose = k && k < 5 ? (this.rng.next() - 0.5) * 0.1 * spread : 0;
         at.push(
           x - (dz / long) * (out + loose),
           swell[k] * h * (0.86 + this.rng.next() * 0.28) + (k % 5 ? 0.006 : -0.012),

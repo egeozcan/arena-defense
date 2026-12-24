@@ -167,11 +167,11 @@ const RAIN = /* glsl */ `
     vec3 c = mix(vec3(0.3, 0.27, 0.25), vec3(0.2, 0.25, 0.29), deep);
     float mirror = clamp(0.4 + 0.7 * fresnel + bend * 0.12, 0.0, 0.92);
     if (isOrthographic) {
-      // From overhead a pool is a piece of the sky: deep blue, a hard edged cloud, a wet rim.
+      // From overhead a pool is a faint piece of the sky, and shallow mud all round it.
       float cloud = puff(p * 0.9 + uWind * 0.05) * 0.7 + puff(p * 2.4 - uWind * 0.04) * 0.3;
-      sky = mix(vec3(0.24, 0.5, 0.72), vec3(0.55, 0.78, 0.9), smoothstep(0.0, 1.0, puff(p * 0.5)));
-      sky = mix(sky, vec3(0.97, 0.98, 0.96), smoothstep(0.52, 0.6, cloud) * 0.85);
-      mirror = 0.82 * smoothstep(0.03, 0.22, shore);
+      sky = mix(vec3(0.27, 0.42, 0.52), vec3(0.5, 0.66, 0.73), smoothstep(0.0, 1.0, puff(p * 0.5)));
+      sky = mix(sky, vec3(0.93, 0.93, 0.88), smoothstep(0.42, 0.68, cloud) * 0.75);
+      mirror = 0.86 * smoothstep(0.02, 0.5, shore);
     }
     c = mix(c, sky, mirror) + vec3(1.0, 0.95, 0.84) * (pow(sun, 420.0) * 1.8 + pow(sun, 30.0) * 0.2);
     // A bright line where the water clings to the ground.

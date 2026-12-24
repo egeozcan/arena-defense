@@ -191,14 +191,28 @@ export function trackShoeGeometry(wide: boolean) {
     '#bec3b3',
   );
   if (!wide) return mergeGeometries([plate, band, pin]);
-  // Each shoe is clasped at both ends, so that the colour of the upgrade runs along the belt.
-  const caps = [-1, 1].map((side) =>
+  // A bar with a slanting crown grips across the shoe. Steel does the work, and the colour of
+  // the upgrade runs along both edges of the belt as a neat line of pads.
+  const spur = tint(
+    new CylinderGeometry(0.02, 0.05, 0.58, 4)
+      .rotateY(Math.PI / 4)
+      .rotateZ(Math.PI / 2)
+      .scale(1, 1.1, 1)
+      .translate(0, 0.075, 0),
+    '#c3cbca',
+  );
+  const caps = [-1, 1].flatMap((side) => [
+    tint(new BoxGeometry(0.05, 0.075, 0.147).translate(side * 0.29, 0.006, 0), '#2f3c44'),
     tint(
-      new BoxGeometry(0.075, 0.115, 0.128).translate(side * 0.288, 0.012, 0),
+      new BoxGeometry(0.02, 0.05, 0.112).translate(side * 0.32, 0.008, 0),
       UPGRADE_COLORS.traction,
     ),
-  );
-  return mergeGeometries([plate, band, pin, ...caps]);
+    tint(
+      new BoxGeometry(0.085, 0.024, 0.112).translate(side * 0.268, 0.052, 0),
+      UPGRADE_COLORS.traction,
+    ),
+  ]);
+  return mergeGeometries([plate, band, pin, spur, ...caps]);
 }
 
 export function carrierGeometry(paint: string) {

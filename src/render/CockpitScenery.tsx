@@ -22,6 +22,7 @@ import {
 import { bunting, LOW } from './dressing';
 import { Plants } from './Foliage';
 import { Grandstands } from './Grandstand';
+import { countyDuck, crookedMill, waterTower } from './landmarks';
 import { useCalm, useQuality } from './motion';
 import { PropKit } from './prop-kit';
 import { daylight, greatWheel, town } from './skyline';
@@ -357,6 +358,12 @@ function farm(k: Town, w: number, d: number, above: boolean) {
         });
   }
   if (above) return;
+  // What a driver steers by, one or two on every side.
+  k.stand([w * 0.3, d + 44, Math.PI - 0.24], 8, 8, () => crookedMill(k, 1.35));
+  k.stand([w * 0.78, d + 27, Math.PI + 0.35], 6, 8, () => countyDuck(k, 1.05));
+  k.stand([w * 0.33, -40, 0.3], 8, 8, () => crookedMill(k, 1.15));
+  k.stand([w + 30, d * 0.72, -1.4], 6, 6, () => waterTower(k, 1.05, '#f4ead2', '#d8432f'));
+  k.stand([-34, d * 0.55, 1.4], 6, 6, () => waterTower(k, 1.1, '#8fc3c9', '#f4ead2'));
   const flags = ['#e5432f', '#ffc53d', '#6cbf4b', '#ffffff'];
   for (let i = 0; i < 4; i++) {
     const [x0, x1] = [2 + (i * (w - 4)) / 4, 2 + ((i + 1) * (w - 4)) / 4];
