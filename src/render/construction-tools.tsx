@@ -1122,17 +1122,13 @@ function Mixer({ kind, c, tool, reel, upper, tiers }: VehicleToolProps) {
             <cylinderGeometry args={[0.3, 0.336, 0.181, 24, 1, true]} />
             <Alloy color={ink} />
           </mesh>
-          {/* A tongue of it hangs from the mouth. */}
-          {[
-            [-0.07, 0.05, 1.5],
-            [0.03, 0.065, 2.2],
-            [0.12, 0.045, 1.3],
-          ].map(([x, r, long]) => (
-            <mesh key={x} position={[x, -0.27 - r, SPOUT.reach - 0.03]} scale={[1, long, 0.8]}>
-              <sphereGeometry args={[r, 12, 10]} />
-              <Coat color="#c2beb2" finish="trim" />
-            </mesh>
-          ))}
+          {/* The clamp that holds the mouth on, with a lever to throw it open. */}
+          <mesh position={[0, 0, 0.768]} castShadow receiveShadow>
+            <torusGeometry args={[0.332, 0.03, 8, 30]} />
+            <Alloy color={gold} />
+          </mesh>
+          <Paint position={[0, -0.36, 0.768]} size={[0.12, 0.075, 0.1]} color={ink} />
+          <Rod from={[0, -0.36, 0.77]} to={[0.2, -0.41, 0.8]} radius={0.022} color={chrome} />
           <mesh position={[0, 0, 0.83]} rotation={[-Math.PI / 2, 0, 0]}>
             <cylinderGeometry args={[0.189, 0.246, 0.176, 24, 1, true]} />
             <Alloy color={steel} />

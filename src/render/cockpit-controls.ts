@@ -28,14 +28,15 @@ const DOWN = '#f2a200',
   /** Feathers are neither lacquer nor padding, and the roof keeps the sun off them. */
   PLUMAGE: Finish = [0.77, 0, 0.09],
   CLOTH: Finish = [0.92, 0, 0.03],
-  GLOVE = '#c98a4b',
-  STRAP = '#8a5328',
+  GLOVE = '#b98a5a',
+  STRAP = '#74502f',
   SEAM = '#6e4524',
   /** Gloves are held in the light, and shine through a little as skin does. */
   WORN: Finish = [0.7, 0, 0.06];
 
-/** The colour of a machine, dyed into cloth: a shade deeper than the paint. */
-const canvas = (paint: string) => `#${new Color(paint).multiplyScalar(0.5).getHexString()}`;
+/** The colour of a machine, dyed into cloth and washed often: far deeper and duller than paint. */
+const canvas = (paint: string) =>
+  `#${new Color(paint).multiplyScalar(0.42).lerp(new Color('#1c2836'), 0.42).getHexString()}`;
 
 /** What the driver wears: the cloth, its turned up cuff and a band sewn round it. */
 type Sleeve = [cloth: string, cuff: string, band: string];
@@ -134,6 +135,20 @@ function glove(kit: CockpitKit, spot: Spot, grip: number, thumb: number, guard: 
   };
   kit.skin(shell(0, Math.PI * 2, 0, 0, 8), GLOVE, WORN, true);
   kit.skin(shell(0.42, Math.PI - 0.42, 0.0032, 2, 8), guard, CLOTH, true);
+  // Piping runs round the canvas, where it is sewn to the leather.
+  for (const a of [0.42, Math.PI - 0.42]) {
+    const round = (v: number) => Math.sign(v) * Math.abs(v) ** 0.78;
+    kit.pipe(
+      shape
+        .slice(3)
+        .map(([down, wide, thick]) =>
+          spot(down, round(Math.cos(a)) * (wide + 0.0024), round(Math.sin(a)) * thick + 0.0018),
+        ),
+      0.0024,
+      SEAM,
+      WORN,
+    );
+  }
   // A broad strap guards the knuckles.
   kit.skin(shell(0.1, Math.PI - 0.1, 0.0058, 1, 4), STRAP, WORN, true);
   // Around the grip, by angle: from behind it over the top and down on the far side.

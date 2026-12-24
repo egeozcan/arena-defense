@@ -61,7 +61,7 @@ function Interior({ kind, paint, vehicle }: Pick<CabProps, 'kind' | 'paint' | 'v
         color="#c77938"
       />
       <Box position={[0, 0.33, 0.32]} size={[0.67, 0.17, 0.18]} color={seal} />
-      <group position={[0, 0.1, -0.09]}>
+      <group position={[0, 0.1, -0.06]} scale={1.13}>
         <Driver kind={kind} livery={paint} vehicle={vehicle} />
       </group>
       <Box

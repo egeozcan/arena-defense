@@ -499,8 +499,8 @@ export function cockpitMaterial(kind: VehicleKind) {
         diffuseColor.rgb *= mix(1.0, 0.84 + 0.32 * tone.b, soft);
         float leather = soft * smoothstep(0.6, 0.66, vSurf.x) * smoothstep(0.75, 0.72, vSurf.x);
         if (leather > 0.0) {
-          float high = hide(uLeather, vPart, faces, 3.3, 1.2 * leather, slope).b;
-          diffuseColor.rgb *= mix(1.0, 0.8 + 0.24 * high, leather);
+          float high = hide(uLeather, vPart, faces, 6.2, 0.7 * leather, slope).b;
+          diffuseColor.rgb *= mix(1.0, 0.88 + 0.14 * high, leather);
         }
         float coarse = soft * smoothstep(0.88, 0.94, vSurf.x);
         if (coarse > 0.0) {
