@@ -154,7 +154,7 @@ export function deckMaterial(map: Texture, deck: Deck) {
           // The treads break the picture up a little, and it runs towards the eye.
           at += (tread - 0.12) * vec2(0.002, 0.004);
           // What is reflected further from its foot stood higher, and is blurred more and fainter.
-          float away = smoothstep(0.45, 1.0, open);
+          float away = smoothstep(0.25, 0.8, open);
           vec4 seen = vec4(0.0);
           for (int i = 0; i < 9; i++) {
             float a = float(i) * 2.39996, d = sqrt(float(i) / 9.0) * (0.006 + 0.024 * away);
@@ -241,7 +241,7 @@ const openness = () =>
           vec4 part = texture2D(uLow, vUv + vec2(cos(a), sin(a)) * d / ${(SPAN * 2).toFixed(1)});
           seam += part.a * exp(-part.r * part.r * 60.0) / 18.0;
         }
-        gl_FragColor = vec4(vec3(pow(clamp(1.0 - kept, 0.0, 1.0), 2.7) * (1.0 - 0.94 * min(seam * 1.5, 1.0))), 1.0);
+        gl_FragColor = vec4(vec3(pow(clamp(1.0 - kept, 0.0, 1.0), 2.7) * (1.0 - 0.96 * min(seam * 2.4, 1.0))), 1.0);
       }`,
   });
 

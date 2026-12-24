@@ -49,9 +49,12 @@ export const SHAPE = {
    */
   powder: 22,
 } as const;
-/** Which of many clouds it is, a whole number, and its age from 0 to 1, as one parameter. */
+/**
+ * Which of many clouds it is, a whole number, and its age from 0 to 1, as one parameter. It is never
+ * quite whole itself: on its way through the shader it could end up as the number before.
+ */
 export const smoke = (seed: number, age: number) =>
-  (Math.abs(Math.floor(seed)) % 61) + Math.min(0.99, Math.max(0, age));
+  (Math.abs(Math.floor(seed)) % 61) + Math.min(0.99, Math.max(0.01, age));
 /**
  * How a sprite is placed: facing the camera, flat on the floor, hanging down from its point,
  * or facing the camera behind whatever is round the point, as shade on the things beyond.
@@ -122,6 +125,11 @@ const fragmentShader = /* glsl */ `
   float chevron(vec2 p) {
     p.x = abs(p.x);
     return max(abs(p.y + p.x * 0.6) - 0.15, p.x - 0.74);
+  }
+  /** A splat: round in the middle, with tongues that were thrown out further than the rest. */
+  float splatReach(vec2 p, float seed) {
+    vec2 way = p / max(length(p), 1e-3);
+    return 0.46 + 0.2 * cloudy(way * 1.7 + seed) + 0.34 * smoothstep(0.52, 0.78, cloudy(way * 3.6 - seed));
   }
   void main() {
     int shape = int(vStyle.x + 0.5);
@@ -296,21 +304,21 @@ const fragmentShader = /* glsl */ `
     } else if (shape == 22) {
       float seed = floor(param) * 1.37, dry = smoothstep(0.0, 0.9, fract(param));
       vec2 way = vP / max(r, 1e-3);
-      // A splat: round in the middle, with tongues that were thrown out further than the rest.
-      float reach = 0.46 + 0.2 * cloudy(way * 1.7 + seed);
-      reach += 0.34 * smoothstep(0.52, 0.78, cloudy(way * 3.6 - seed));
+      float reach = splatReach(vP, seed);
       float grain = cloudy(vP * 4.2 + seed * 3.0);
       float away = r + (grain - 0.5) * 0.09;
       float thick = smoothstep(reach - 0.13, reach - 0.19, away + (grain - 0.5) * 0.3);
       // How far in from the rim: paint swells up right behind it.
       float body = reach - away;
-      a = smoothstep(-0.012, 0.012, body);
+      // At a flat angle one pixel spans a hand's breadth of it, and the edge has to be as soft.
+      float blur = clamp(fwidth(vP.x) + fwidth(vP.y), 0.012, 0.3), crisp = 1.0 - smoothstep(0.03, 0.1, blur);
+      a = smoothstep(-blur, blur, body);
       // Drops lie around it, each round and whole.
       vec2 cell = floor(vP * 4.6 + seed), near = fract(vP * 4.6 + seed) - 0.5;
       vec2 drift = vec2(luck(cell + 1.7), luck(cell + 5.1)) - 0.5;
       float drop = 0.1 + 0.2 * luck(cell + 3.0);
       float spat = step(0.62, luck(cell)) * step(length(cell + 0.5 - seed), 4.0);
-      a = max(a, spat * smoothstep(drop, drop - 0.07, length(near - drift * 0.4)));
+      a = max(a, crisp * spat * smoothstep(drop, drop - 0.07, length(near - drift * 0.4)));
       // Wet paint: a dark foot all round, and light that runs along the rim that looks at the sun.
       vec3 foot = color * color * vec3(0.8, 0.74, 0.8);
       color = mix(foot, color * (0.94 + 0.14 * thick), smoothstep(0.0, 0.07, body));
@@ -320,7 +328,7 @@ const fragmentShader = /* glsl */ `
       float sunny = max(0.0, dot(way, normalize(vec2(-0.79, 0.61))) + 0.15);
       float gleam = smoothstep(0.06, 0.085, body) * smoothstep(0.15, 0.11, body) * sunny;
       gleam += smoothstep(0.74, 0.8, grain) * smoothstep(0.12, 0.2, body) * 0.6;
-      color = mix(color, vec3(1.0, 0.985, 0.94), min(0.8, gleam * 0.85) * (1.0 - dry));
+      color = mix(color, vec3(1.0, 0.985, 0.94), min(0.8, gleam * 0.85) * (1.0 - dry) * crisp);
       // Dry it is a shade deeper, without its shine, and worn off the highest grains of the floor.
       color = mix(color, color * vec3(0.9, 0.86, 0.9), dry);
       a *= 1.0 - dry * 0.45 * smoothstep(0.5, 0.3, grain);

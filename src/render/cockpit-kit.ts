@@ -22,6 +22,7 @@ import {
   TubeGeometry,
   Vector2,
   Vector3,
+  Vector4,
 } from 'three';
 import { RoundedBoxGeometry } from 'three-stdlib';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -449,6 +450,8 @@ function decalSheet(kind: VehicleKind) {
 export const cabinSun = {
   uCab: { value: new Matrix4() },
   uSunAt: { value: new Vector3(0, 1, 0) },
+  /** What stands on the dash, as balls: middle and radius. Each takes light from what is by it. */
+  uStands: { value: Array.from({ length: 8 }, () => new Vector4(0, -9, 0, 0)) },
   /** The driver's arms in the seat's own space, each from its knuckles to its elbow. */
   uArms: { value: Array.from({ length: 4 }, () => new Vector3(0, -9, 0)) },
 };
@@ -460,6 +463,7 @@ export const cabinSun = {
 const cabin = /* glsl */ `
   uniform vec3 uSunAt;
   uniform vec3 uArms[4];
+  uniform vec4 uStands[8];
   varying vec3 vCab;
   /** What the arms take from a place: x of the sky above it, y of the sun. They spare themselves. */
   vec2 underArms(vec3 p, vec3 n, vec3 toSun) {
@@ -475,6 +479,17 @@ const cabin = /* glsl */ `
         float ahead = dot(ball, toSun), off = length(ball - toSun * ahead);
         left.y = min(left.y, 1.0 - other * step(0.0, ahead) * smoothstep(0.074, 0.046, off));
       }
+    }
+    return left;
+  }
+  /** Where a dial or a mug meets the dash hardly any light gets in between. */
+  float besideStands(vec3 p, vec3 n) {
+    float left = 1.0;
+    for (int i = 0; i < 8; i++) {
+      vec3 over = uStands[i].xyz - p;
+      float r = uStands[i].w, far = length(over);
+      float other = smoothstep(r * 1.0, r * 1.06, far);
+      left *= 1.0 - other * 0.92 * pow(min(1.0, r / far), 3.2) * clamp(dot(n, over / far) + 0.45, 0.0, 1.0);
     }
     return left;
   }
@@ -591,7 +606,9 @@ export function cockpitMaterial(kind: VehicleKind) {
         // The windscreen is where the light comes in: down in the footwell little of it is left,
         // and the eye is led up and out.
         float deep = within * smoothstep(-0.2, -0.62, -vViewPosition.y / vViewPosition.z);
-        float room = arms.x * (1.0 - 0.62 * deep * (1.0 - vSurf.z));
+        float beside = mix(1.0, besideStands(vCab, aside), within * (1.0 - vSurf.z));
+        reflectedLight.directDiffuse *= 0.35 + 0.65 * beside;
+        float room = arms.x * beside * (1.0 - 0.62 * deep * (1.0 - vSurf.z));
         reflectedLight.indirectDiffuse *= room;
         reflectedLight.indirectSpecular *= room;
         reflectedLight.directDiffuse *= 1.0 - 0.35 * deep;
@@ -603,6 +620,10 @@ export function cockpitMaterial(kind: VehicleKind) {
         // The bright ground outside shines up under the windscreen.
         reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.1, 0.075, 0.05)
           * within * smoothstep(0.35, 0.95, vCab.z);
+        // Posts and roof stand against the sky, and it creeps round their edges.
+        float edge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.6);
+        reflectedLight.indirectDiffuse += (diffuseColor.rgb * 0.8 + 0.05) * vec3(0.8, 0.88, 1.0) * edge
+          * within * smoothstep(0.84, 0.96, vCab.z) * smoothstep(-0.35, 0.1, vCab.y);
         // Bare metal shows the sky over a dark horizon and the warm ground under it, or it would
         // pass for white plastic.
         float bare = smoothstep(0.4, 0.55, vSurf.y);

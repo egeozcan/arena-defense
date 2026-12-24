@@ -21,6 +21,8 @@ import {
   INK,
   LAMP,
   LEATHER,
+  cabinSun,
+  type Decal,
   NIGHT,
   RUBBER,
   SATIN,
@@ -102,20 +104,18 @@ const HOUSINGS: Record<Maker, Housing> = {
       Math.PI + 0.6,
     );
     kit.ring(r * 1.45, 0.0052, [0, 0, -0.037], paint, { rot: [0, 0, -0.2] }, Math.PI + 0.4);
-    // Thread that holds the hood together.
-    for (let i = 0; i < 17; i++) {
-      const a = -0.2 + (i / 16) * (Math.PI + 0.4),
-        [x, y] = [Math.cos(a), Math.sin(a)];
-      kit.bar(
-        [x * r * 1.76, y * r * 1.76 + 0.004, -0.0385],
-        [x * r * 1.6, y * r * 1.6 + 0.004, -0.0425],
-        0.0019,
-        CREAM,
-        SATIN,
-        0.0019,
-        6,
-      );
-    }
+    // Two seams run round the hood on either side of its crown.
+    for (const [out, ahead] of [
+      [1.55, -0.0418],
+      [1.75, -0.0392],
+    ])
+      for (let i = 0; i < 26; i++) {
+        const at = (n: number): Vec => {
+          const a = -0.24 + (n / 26) * (Math.PI + 0.48);
+          return [Math.cos(a) * r * out, Math.sin(a) * r * out + 0.004, ahead];
+        };
+        kit.bar(at(i), at(i + 0.58), 0.0015, CREAM, SATIN, 0.0015, 6);
+      }
     kit.at([side * r * 1.72, -r * 1.08, -0.02], [0, 0, 0], () => {
       const small = r * 0.42;
       kit.turned(
@@ -293,6 +293,31 @@ function trims(kit: CockpitKit, roll: Roll, maker: Maker) {
     );
   }
 }
+/** A pressed plate on a bed of rubber, a screw in every corner, none of them turned like another. */
+function riveted(kit: CockpitKit, print: Decal, wide: number, high: number, lean: number) {
+  kit.at([0, 0, 0], [0, 0, lean], () => {
+    const [x, y] = [wide / 2 + 0.0065, high / 2 + 0.0065];
+    kit.block(
+      [x * 2 + 0.012, y * 2 + 0.012, 0.014],
+      [0, 0, 0.0085],
+      NIGHT,
+      { finish: RUBBER },
+      0.006,
+    );
+    kit.block([x * 2, y * 2, 0.009], [0, 0, 0.0005], SILVER, { finish: STEEL }, 0.004);
+    kit.decal(print, wide, high, [0, 0, -0.0044]);
+    for (const [u, v] of [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ])
+      kit.at([u * (x - 0.0035), v * (y - 0.0035), -0.0045], [0, 0, u * 0.7 + v * 1.9], () => {
+        kit.ball(0.0034, [0, 0, 0], SILVER, { finish: CHROME }, [1, 1, 0.5]);
+        kit.block([0.0052, 0.0009, 0.001], [0, 0, -0.0015], NIGHT, { finish: RUBBER });
+      });
+  });
+}
 /** A round nozzle for cool air, its slats turned to the driver. */
 function vent(kit: CockpitKit, p: Vec) {
   facing(kit, p, () => {
@@ -432,6 +457,22 @@ const SECTIONS: Record<Maker, [number, number][]> = {
   ],
 };
 
+/** Tells the light what stands on the dash. */
+function standing(kind: VehicleKind) {
+  const wide = MAKERS[kind] === 'foundry' ? 1.45 : 1.62;
+  const stands: [Vec, number][] = [
+    [LEFT_DIAL, DIAL_RADIUS * wide],
+    [RIGHT_DIAL, DIAL_RADIUS * wide],
+    [seen(0.354, 0.885, 0.7), 0.05],
+    [seen(0.648, 0.885, 0.69), 0.04],
+    [seen(0.055, 0.905, 0.565), 0.036],
+    [seen(0.1, 0.905, 0.565), 0.036],
+    [seen(0.9, 0.905, 0.565), 0.028],
+    [seen(0.955, 0.905, 0.565), 0.028],
+  ];
+  stands.forEach(([p, r], i) => cabinSun.uStands.value[i].set(p[0], p[1], p[2] + r * 0.35, r));
+}
+
 /** Dash, gauges, posts and mirrors. Built in the view frame; the eye is the origin. */
 export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrades) {
   const kit = new CockpitKit(kind);
@@ -521,14 +562,8 @@ export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrad
   vent(kit, seen(0.354, 0.885, 0.7));
   facing(kit, seen(0.648, 0.885, 0.69), () => buildSignature(kit, kind, paint));
   // Plates riveted beside the dials.
-  facing(kit, seen(0.075, 0.905, 0.56), () => {
-    kit.block([0.128, 0.068, 0.012], [0, 0, 0.004], SILVER, { finish: STEEL }, 0.005);
-    kit.decal('caution', 0.116, 0.056, [0, 0, -0.0035]);
-  });
-  facing(kit, seen(0.925, 0.905, 0.56), () => {
-    kit.block([0.15, 0.046, 0.012], [0, 0, 0.004], SILVER, { finish: STEEL }, 0.005);
-    kit.decal('label', 0.138, 0.034, [0, 0, -0.0035]);
-  });
+  facing(kit, seen(0.075, 0.905, 0.56), () => riveted(kit, 'caution', 0.108, 0.052, 0.03));
+  facing(kit, seen(0.925, 0.905, 0.56), () => riveted(kit, 'label', 0.13, 0.032, -0.02));
   // Shoulders of the bodywork left and right, each with a lamp that points down the road.
   kit.shade = [-1.1, -0.45, 0.35];
   for (const s of [-1, 1]) {
@@ -552,8 +587,9 @@ export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrad
     workLamp(kit, [x + s * 0.02, y + 0.27, z + 0.44], paint);
   }
   kit.shade = null;
-  buildPosts(kit, paint);
-  buildHeader(kit, paint);
+  buildPosts(kit, paint, painted ? '#d8c39a' : PADDING[kind]);
+  buildHeader(kit, paint, painted ? '#d8c39a' : PADDING[kind]);
+  standing(kind);
   // A mirror low on each post.
   for (const s of [-1, 1]) {
     const foot = seen(0.5 + s * 0.494, 0.93, 0.98);

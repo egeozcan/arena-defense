@@ -185,15 +185,15 @@ const sheen = /* glsl */ `
     seen = normalize(seen * 3.2 + vAbout);
     float graze = pow(1.0 - clamp(dot(geometryViewDir, geometryNormal), 0.0, 1.0), 2.5);
     float sky = smoothstep(-0.05, 0.9, seen.y);
-    // The window has a clean edge and posts in it: that is what makes the eye believe in the coat.
-    float soft = 0.012 + 0.6 * fwidth(seen.y), turn = atan(seen.x, seen.z);
-    float strip = smoothstep(0.25 - soft, 0.25 + soft, seen.y) * smoothstep(0.5 + soft, 0.5 - soft, seen.y);
-    strip *= 0.35 + 0.65 * smoothstep(0.1, 0.1 + 6.0 * soft, abs(fract(turn * 0.955) - 0.5));
+    // A long lamp with a crisp lower edge that fades upward. Hard on all sides it would look like a
+    // picture of too few pixels wherever the panel is round.
+    float soft = 0.03 + 0.8 * fwidth(seen.y);
+    float strip = smoothstep(0.25 - soft, 0.25 + soft, seen.y) * smoothstep(0.66, 0.3, seen.y);
     float horizon = smoothstep(0.1, 0.0, abs(seen.y - 0.03));
     float ground = smoothstep(0.02, -0.4, seen.y);
     // An upright panel sees no window but the floor: dark where that meets the wall, and paler
     // towards its own foot. This is what gives a flat side its slope from top to bottom.
-    float floorward = smoothstep(-0.16 - soft, -0.16 + soft, -abs(seen.y + 0.36));
+    float floorward = smoothstep(-0.26, -0.08, -abs(seen.y + 0.36));
     // Whatever is broad and faint comes back in the colour of the paint, or red would turn pink.
     vec3 hue = diffuseColor.rgb / max(0.04, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
     vec3 broad = vec3(0.62, 0.76, 1.0) * sky * 0.08 + vec3(0.9, 0.95, 1.0) * horizon * 0.07

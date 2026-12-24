@@ -437,61 +437,82 @@ function broadleaf(kind: TreeKind, rich: boolean) {
   return finish(h);
 }
 
-/** Boughs in whorls round a straight trunk, drooping under their own weight. */
+/**
+ * A fir as a woodcarver sees it: skirts of boughs, one over the other, each with a hem of thick
+ * drooping tips. Its underside is dark, and every tip catches the sun.
+ */
 function conifer(rich: boolean) {
   const h = heap(),
     rng = new Random(97);
   trunk(h, [1.1, 0.15, 0.1], 0);
-  const tall = 3.5,
-    foot = 0.55;
-  const whorls = rich ? 11 : 0;
-  const cone = new CylinderGeometry(0.02, rich ? 0.72 : 1.02, tall - foot - 0.25, 12, 6, true)
-    .translate(0, (tall + foot) / 2, 0)
-    .toNonIndexed();
-  solid(h, cone, (p) => {
-    const up = (p.y - foot) / (tall - foot);
-    return [rich ? 0.06 + up * 0.2 : 0.2 + up * 0.75, 0.4, up * 0.6, 0];
-  });
-  for (let i = 0; i < whorls; i++) {
-    const t = i / (whorls - 1),
-      y = foot + 0.12 + t * (tall - foot - 0.3),
-      reach = 1.24 * (1 - t) ** 0.8 + 0.2,
-      count = Math.max(4, Math.round(9 - t * 4));
-    for (let k = 0; k < count; k++) {
-      const a = ((k + (i % 2) * 0.5 + (rng.next() - 0.5) * 0.4) / count) * Math.PI * 2,
-        droop = 0.34 - t * 0.55 + (rng.next() - 0.5) * 0.16,
-        long = reach * (0.86 + rng.next() * 0.26),
-        wide = long * 0.92;
-      const way = new Vector3(Math.cos(a), 0, Math.sin(a)),
-        side = new Vector3(-way.z, 0, way.x);
-      const tone = rng.next();
-      const at = (u: number, v: number) => {
-        const p = new Vector3(0, y, 0)
-          .addScaledVector(way, u * long)
-          .addScaledVector(side, (v - 0.5) * wide);
-        // It droops outward, and its two halves hang like a roof.
-        p.y -= u * u * long * droop + Math.abs(v - 0.5) * wide * 0.42;
-        const n = way.clone().multiplyScalar(0.62).addScaledVector(UP, 0.75);
-        n.addScaledVector(side, (v - 0.5) * 0.9).normalize();
-        h.at.push(p.x, p.y, p.z);
-        h.normal.push(n.x, n.y, n.z);
-        h.uv.push((1 + 0.02 + u * 0.96) / 2, (0.02 + v * 0.96) / 2);
-        h.leaf.push(Math.min(1, 0.14 + t * 0.42 + u * 0.46), tone, 0.35 + t * 0.6, 0);
-      };
-      for (const [v0, v1] of [
-        [0, 0.5],
-        [0.5, 1],
-      ])
-        for (const [u, v] of [
-          [0, v0],
-          [1, v0],
-          [1, v1],
-          [0, v0],
-          [1, v1],
-          [0, v1],
-        ])
-          at(u, v);
-    }
+  const [tall, foot, tiers, round] = [3.55, 0.5, rich ? 7 : 4, rich ? 40 : 14];
+  // From under the skirt, round the hem and up to the trunk: how far out, how far down.
+  const fold: [number, number, number][] = [
+    [0.42, 0.8, 0],
+    [0.88, 1.02, 0.08],
+    [1, 0.98, 0.62],
+    [0.93, 0.76, 0.86],
+    [0.66, 0.42, 0.66],
+    [0.3, 0.06, 0.42],
+    [0.04, -0.16, 0.3],
+  ];
+  for (let i = 0; i < tiers; i++) {
+    const t = i / (tiers - 1),
+      reach = 1.2 * (1 - t) ** 0.86 + 0.2,
+      drop = 0.62 * (1 - t) + 0.36,
+      top = foot + 0.5 + t * (tall - foot - 0.66),
+      tips = Math.round(10 - t * 5),
+      turn = rng.next() * 6.28;
+    const long = Array.from({ length: tips }, () => 0.86 + rng.next() * 0.28);
+    const at = (ring: number, step: number) => {
+      const a = (step / round) * Math.PI * 2,
+        lobe = (step / round) * tips,
+        near = Math.abs(Math.cos(lobe * Math.PI)) ** 0.8,
+        [out, down] = fold[ring],
+        hem = Math.min(1, out * 1.1) ** 2,
+        far =
+          reach *
+          out *
+          (1 - hem * 0.34 * (1 - near)) *
+          (1 + (long[Math.round(lobe) % tips] - 1) * hem);
+      return new Vector3(
+        Math.cos(a + turn) * far,
+        top - drop * (down * 0.62 + hem * 0.2 * near) + (1 - near) * hem * 0.05,
+        Math.sin(a + turn) * far,
+      );
+    };
+    const tone = rng.next();
+    for (let ring = 0; ring < fold.length - 1; ring++)
+      for (let step = 0; step < round; step++) {
+        const corners = [
+          [ring, step],
+          [ring + 1, step + 1],
+          [ring, step + 1],
+          [ring, step],
+          [ring + 1, step],
+          [ring + 1, step + 1],
+        ] as const;
+        for (const [r, s] of corners) {
+          const p = at(r, s % round),
+            along = at(r, (s + 1) % round).sub(at(r, (s + round - 1) % round)),
+            up = at(Math.min(fold.length - 1, r + 1), s % round).sub(
+              at(Math.max(0, r - 1), s % round),
+            ),
+            n = up.cross(along).normalize();
+          // Half of it is the light on the tree as a whole.
+          n.lerp(new Vector3(p.x, 0.5 * reach, p.z).normalize(), r > 1 ? 0.42 : 0).normalize();
+          const tip = Math.abs(Math.cos((s / round) * tips * Math.PI)) ** 0.8;
+          h.at.push(p.x, p.y, p.z);
+          h.normal.push(n.x, n.y, n.z);
+          h.uv.push(...SOLID);
+          h.leaf.push(
+            Math.min(1, fold[r][2] * (0.62 + 0.38 * tip) + t * 0.16),
+            tone,
+            0.25 + t * 0.6,
+            0,
+          );
+        }
+      }
   }
   return finish(h);
 }

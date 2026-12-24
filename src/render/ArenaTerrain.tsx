@@ -1,23 +1,27 @@
 import { memo, useEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import {
   BufferGeometry,
   Float32BufferAttribute,
   Group,
+  type Mesh,
   MeshBasicMaterial,
   OrthographicCamera,
+  Vector3,
 } from 'three';
 import type { Arena } from '../sim/data';
 import { BARN } from './barn-dressing';
 import type { Builder, Side } from './dressing';
 import { floorPainting, type Puddle, PUDDLES } from './floor-paint';
 import { groundMaterial } from './ground-material';
+import { GroundScatter } from './GroundScatter';
 import { Plants } from './Foliage';
 import { litter } from './litter';
 import { useQuality } from './motion';
 import { buildObstacles } from './obstacle-props';
 import { type PoolPlace, Pools } from './Pools';
 import { PropKit } from './prop-kit';
+import { groundNet, raisedUniforms } from './raised-ground';
 import { propPaint } from './surface-paint';
 import { YARD } from './yard-dressing';
 
@@ -120,8 +124,49 @@ function Grid({ width, depth }: { width: number; depth: number }) {
   );
 }
 
+/** The same floor for whoever stands on it: its ruts are deep, and their rims stand up. */
+function RaisedFloor({ arena }: { arena: Arena }) {
+  const ref = useRef<Mesh>(null),
+    eye = useMemo(() => new Vector3(), []),
+    look = useMemo(() => new Vector3(), []);
+  const geometry = useMemo(() => groundNet(), []);
+  const { material, uniforms } = useMemo(() => {
+    const uniforms = raisedUniforms(arena);
+    const material = groundMaterial({
+      ...floorPainting(arena, true),
+      bed: arena.kind === 'barn' ? 'earth' : 'concrete',
+      rich: true,
+      raised: uniforms,
+    });
+    return { material, uniforms };
+  }, [arena]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  useEffect(() => () => material.dispose(), [material]);
+  useFrame(({ camera }) => {
+    if (!ref.current) return;
+    // Little of it is needed behind the driver, so most of the fine part lies ahead.
+    camera.getWorldDirection(look).setY(0).normalize().multiplyScalar(2.6);
+    ref.current.worldToLocal(camera.getWorldPosition(eye).add(look));
+    uniforms.uMiddle.value.set(eye.x, eye.z);
+  });
+  return (
+    <group position={[0, 0.012, 0]}>
+      <mesh
+        ref={ref}
+        geometry={geometry}
+        material={material}
+        frustumCulled={false}
+        receiveShadow
+        raycast={() => null}
+      />
+      <GroundScatter arena={arena} raised={uniforms} />
+    </group>
+  );
+}
+
 function Floor({ arena }: { arena: Arena }) {
-  const fine = useQuality() === 'high';
+  const fine = useQuality() === 'high',
+    driven = !useThree(({ camera }) => (camera as OrthographicCamera).isOrthographicCamera);
   const material = useMemo(
     () =>
       groundMaterial({
@@ -132,6 +177,7 @@ function Floor({ arena }: { arena: Arena }) {
     [arena.kind, arena.width, arena.depth, fine],
   );
   useEffect(() => () => material.dispose(), [material]);
+  if (driven && fine) return <RaisedFloor arena={arena} />;
   return (
     <mesh
       position={[arena.width / 2, 0.012, arena.depth / 2]}

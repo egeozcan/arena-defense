@@ -9,6 +9,7 @@ import {
   RGBAFormat,
 } from 'three';
 import { Random } from '../sim/data';
+import { DEEP, raisedHead, raisedPlace, type raisedUniforms } from './raised-ground';
 import { sunlight } from './sunlight';
 import { detailTexture, grains, lattice } from './surface-paint';
 
@@ -157,8 +158,6 @@ const head = /* glsl */ `
     return mix(rise, stalk * 0.05, smoothstep(0.3, 0.55, groundCover.x + (stalk - 0.5) * 0.5) * step(0.02, groundCover.x));
   }`;
 
-/** Metres between the deepest rut and the highest rim, as the painting of the height counts them. */
-const DEEP = 0.26;
 /** Follows the eye down into ruts and up against their rims, for whoever stands on the ground. */
 const parallax = /* glsl */ `
     if (!isOrthographic) {
@@ -310,6 +309,8 @@ export interface GroundParts {
   /** What lies there where `matter` says nothing. */
   bed: 'earth' | 'concrete' | 'land';
   rich: boolean;
+  /** The height is real: this goes on a `groundNet` instead of a plane. */
+  raised?: ReturnType<typeof raisedUniforms>;
   /** GLSL that replaces the plain lookup of the map. */
   lookup?: {
     head: string;
@@ -319,7 +320,16 @@ export interface GroundParts {
   };
 }
 
-export function groundMaterial({ map, matter, relief, size, bed, rich, lookup }: GroundParts) {
+export function groundMaterial({
+  map,
+  matter,
+  relief,
+  size,
+  bed,
+  rich,
+  raised,
+  lookup,
+}: GroundParts) {
   const material = rich
     ? new MeshStandardMaterial({ map, roughness: 0.96, metalness: 0 })
     : new MeshLambertMaterial({ map });
@@ -339,7 +349,7 @@ export function groundMaterial({ map, matter, relief, size, bed, rich, lookup }:
         ? 'vec3(1.0)'
         : 'mix(vec3(1.0), vec3(1.07, 0.98, 0.86), earth) * mix(vec3(1.0), vec3(0.95, 0.94, 0.96), poured)';
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, lookup?.uniforms, {
+    Object.assign(shader.uniforms, lookup?.uniforms, raised, {
       uRelief: { value: groundRelief() },
       uStraw: { value: detailTexture() },
       uMatter: { value: matter ?? null },
@@ -353,6 +363,14 @@ export function groundMaterial({ map, matter, relief, size, bed, rich, lookup }:
         '#include <project_vertex>',
         'vPlaceW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#include <project_vertex>',
       );
+    if (raised)
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>\n${raisedHead}`)
+        .replace('#include <uv_vertex>', '')
+        .replace(
+          '#include <begin_vertex>',
+          `${raisedPlace}\nvMapUv = vec2(spot.x / uSize.x, 1.0 - spot.y / uSize.y);`,
+        );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
@@ -365,7 +383,7 @@ export function groundMaterial({ map, matter, relief, size, bed, rich, lookup }:
         '#include <map_fragment>',
         `groundPlace = vPlaceW; groundUv = vMapUv;
         groundDx = dFdx(vMapUv); groundDy = dFdy(vMapUv);
-        ${rich && relief ? parallax : ''}
+        ${rich && relief && !raised ? parallax : ''}
         diffuseColor *= textureGrad(map, groundUv, groundDx, groundDy);
         ${lookup?.body ?? ''}
         ${matters
@@ -382,6 +400,6 @@ export function groundMaterial({ map, matter, relief, size, bed, rich, lookup }:
           'float roughnessFactor = clamp(roughness - groundGloss, 0.3, 1.0);',
         );
   };
-  material.customProgramCacheKey = () => `ground${bed}${rich}${lookup?.key ?? ''}`;
+  material.customProgramCacheKey = () => `ground${bed}${rich}${!!raised}${lookup?.key ?? ''}`;
   return material;
 }

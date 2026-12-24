@@ -9,6 +9,7 @@ import {
   GREY,
   INK,
   LAMP,
+  LEATHER,
   MATT,
   NIGHT,
   RED,
@@ -28,7 +29,7 @@ import type { Vec } from './vehicle-parts';
 const mix = (a: Vec, b: Vec, t: number) => a.map((v, i) => v + (b[i] - v) * t) as Vec;
 
 /** Posts at both edges of the view: a pressed frame, its rubber seal, screws and a handle. */
-export function buildPosts(kit: CockpitKit, paint: string) {
+export function buildPosts(kit: CockpitKit, paint: string, hide: string) {
   for (const s of [-1, 1]) {
     const foot = seen(0.5 + s * 0.494, 0.95, 0.98),
       head = seen(0.5 + s * 0.482, -0.06, 1.02),
@@ -41,10 +42,40 @@ export function buildPosts(kit: CockpitKit, paint: string) {
     };
     const end = (out: number, ahead: number): Vec => [top[0] - s * out, top[1], top[2] + ahead];
     kit.bar(on(0, 0.012, 0), end(0.012, 0), 0.034, INK, SATIN);
+    // A padded sleeve on the side of the driver, buttoned down between two seams.
+    for (const [from, to] of [
+      [0.24, 0.45],
+      [0.755, 0.93],
+    ]) {
+      kit.bar(on(from, 0.0085, -0.004), on(to, 0.0085, -0.004), 0.036, hide, LEATHER, 0.036, 20);
+      for (const t of [from, to]) {
+        kit.bar(
+          on(t - 0.008, 0.0085, -0.004),
+          on(t + 0.008, 0.0085, -0.004),
+          0.038,
+          paint,
+          GLOSS,
+          0.038,
+          20,
+        );
+      }
+      for (let i = 0; i < 9; i++) {
+        const at = (n: number) => from + 0.02 + ((to - from - 0.04) * n) / 9;
+        kit.bar(
+          on(at(i), -0.0085, -0.0365),
+          on(at(i + 0.6), -0.0085, -0.0365),
+          0.0017,
+          CREAM,
+          SATIN,
+          0.0017,
+          6,
+        );
+      }
+    }
     kit.bar(on(0, -0.022, 0.012), end(-0.022, 0.012), 0.0085, NIGHT, RUBBER, 0.0085, 8);
     kit.bar(on(0, 0.004, -0.031), end(0.004, -0.031), 0.0065, paint, GLOSS, 0.0065, 8);
-    for (let i = 1; i < 9; i++)
-      kit.ball(0.0052, on(i * 0.118, -0.0105, -0.0265), SILVER, { finish: CHROME });
+    for (const t of [0.12, 0.2, 0.5, 0.7])
+      kit.ball(0.0052, on(t, -0.0105, -0.0265), SILVER, { finish: CHROME }, [1, 1, 0.5]);
     // A handle for the climb in, worn bright in the middle.
     kit.pipe(
       [
@@ -64,7 +95,7 @@ export function buildPosts(kit: CockpitKit, paint: string) {
 }
 
 /** The padded edge of the roof, a sun strip under it and two map lamps. */
-export function buildHeader(kit: CockpitKit, paint: string) {
+export function buildHeader(kit: CockpitKit, paint: string, hide: string) {
   const [, y] = seen(0.5, 0.018, 0.98);
   const row = (points: [number, number][]) => {
     const rows: Vec[][] = [];
@@ -87,8 +118,8 @@ export function buildHeader(kit: CockpitKit, paint: string) {
       [0.86, 0.12],
       [0.84, 0.4],
     ]),
-    INK,
-    SATIN,
+    hide,
+    LEATHER,
   );
   kit.pipe(
     row([[0.948, 0.004]])
