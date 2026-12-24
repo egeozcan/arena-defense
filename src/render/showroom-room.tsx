@@ -163,7 +163,7 @@ export function Plate({ texture }: { texture: Texture }) {
     <>
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <circleGeometry args={[PLATE_RADIUS, 72]} />
-        <meshStandardMaterial map={texture} color="#bcb8b4" roughness={0.5} metalness={0.25} />
+        <meshStandardMaterial map={texture} color="#f4f0ea" roughness={0.46} metalness={0.2} />
       </mesh>
       <instancedMesh ref={bolts} args={[undefined, undefined, 24]}>
         <cylinderGeometry args={[0.05, 0.055, 0.03, 6]} />

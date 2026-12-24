@@ -1,0 +1,290 @@
+import { useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import type { Group } from 'three';
+import type { VehicleKind } from '../sim/data';
+import type { SimVehicle } from '../sim/engine';
+import { Ball } from './bodywork';
+import { Coat, type Vec } from './vehicle-parts';
+import { hull, turned } from './vehicle-shapes';
+
+const DOWN = '#ffcf1c',
+  FEATHER = '#ffb90e',
+  BILL = '#ff7a1c',
+  NIGHT = '#15202a',
+  CREAM = '#fff1cb',
+  /** The roof keeps the sun off. */
+  LIT = 0.26;
+const sides = [-1, 1];
+
+interface Character {
+  scarf: string;
+  /** How far the brows slope: down to the bill is grim, the other way worried. */
+  brow: number;
+  /** How far the upper lids hang down. */
+  lid: number;
+  Hat: (props: { livery: string }) => React.ReactNode;
+}
+
+/** A flat round thing that lies on the head. */
+function Disc({ at, r, thick, color }: { at: Vec; r: number; thick: number; color: string }) {
+  return (
+    <mesh
+      geometry={turned(r * 0.97, r, thick, 28, thick * 0.4)}
+      position={at}
+      castShadow
+      receiveShadow
+    >
+      <Coat color={color} />
+    </mesh>
+  );
+}
+
+function StrawHat({ livery }: { livery: string }) {
+  return (
+    <group position={[0, 0.225, -0.01]} rotation={[-0.1, 0, 0.05]}>
+      <Disc at={[0, 0, 0]} r={0.262} thick={0.022} color="#e9b957" />
+      <Disc at={[0, 0.013, 0]} r={0.205} thick={0.012} color="#f3cb74" />
+      <Ball at={[0, 0.02, 0]} size={[0.15, 0.115, 0.15]} color="#eec266" finish="trim" />
+      <Disc at={[0, 0.036, 0]} r={0.156} thick={0.038} color={livery} />
+    </group>
+  );
+}
+
+function HardHat({ shell, livery }: { shell: string; livery: string }) {
+  return (
+    <group position={[0, 0.2, 0]} rotation={[-0.06, 0, 0]}>
+      <Ball at={[0, 0, 0]} size={[0.193, 0.142, 0.205]} color={shell} />
+      <Ball at={[0, 0.012, 0.075]} size={[0.178, 0.022, 0.186]} color={shell} />
+      {[-0.07, 0, 0.07].map((x) => (
+        <Ball
+          key={x}
+          at={[x, 0.02, -0.005]}
+          size={[0.017, x ? 0.128 : 0.142, x ? 0.175 : 0.195]}
+          color={x ? shell : livery}
+        />
+      ))}
+    </group>
+  );
+}
+
+function EarMuffs() {
+  return sides.map((side) => (
+    <mesh
+      key={side}
+      geometry={turned(0.052, 0.062, 0.056, 20, 0.014)}
+      position={[side * 0.186, 0.115, -0.01]}
+      rotation={[0, 0, -side * (Math.PI / 2)]}
+    >
+      <Coat color="#d8402f" />
+    </mesh>
+  ));
+}
+
+function Cap({ color, peak, back = false }: { color: string; peak: string; back?: boolean }) {
+  return (
+    <group position={[0, 0.195, 0]} rotation={[back ? 0.1 : -0.04, back ? Math.PI : 0, 0]}>
+      <Ball at={[0, 0.01, 0]} size={[0.186, 0.12, 0.188]} color={color} finish="trim" />
+      <mesh
+        geometry={hull(
+          [
+            { z: 0.08, y: 0.012, w: 0.3, h: 0.026, r: 0.012 },
+            { z: 0.29, y: -0.012, w: 0.2, h: 0.022, r: 0.01 },
+          ],
+          0.012,
+        )}
+        castShadow
+      >
+        <Coat color={peak} />
+      </mesh>
+      <Ball at={[0, 0.128, 0]} size={[0.022, 0.014, 0.022]} color={peak} />
+    </group>
+  );
+}
+
+function Aviator() {
+  return (
+    <>
+      <Ball at={[0, 0.142, -0.022]} size={[0.193, 0.162, 0.184]} color="#7c4524" finish="trim" />
+      {sides.map((side) => (
+        <group key={side}>
+          <Ball at={[side * 0.172, 0.07, -0.01]} size={[0.034, 0.075, 0.06]} color="#6a3a1e" />
+          {/* Goggles, pushed up. */}
+          <group position={[side * 0.064, 0.252, 0.112]} rotation={[-0.72, side * 0.3, 0]}>
+            <mesh geometry={turned(0.05, 0.056, 0.036, 20, 0.008)} rotation={[Math.PI / 2, 0, 0]}>
+              <Coat color="#d8a03c" />
+            </mesh>
+            <Ball at={[0, 0, 0.016]} size={[0.043, 0.043, 0.014]} color="#5fc4d8" />
+          </group>
+        </group>
+      ))}
+    </>
+  );
+}
+
+function Beanie({ livery }: { livery: string }) {
+  return (
+    <group position={[0, 0.2, -0.01]} rotation={[-0.12, 0, 0]}>
+      <Ball at={[0, 0.02, 0]} size={[0.18, 0.13, 0.182]} color={livery} finish="trim" />
+      <Disc at={[0, 0.012, 0]} r={0.189} thick={0.05} color={CREAM} />
+      <Ball at={[0, 0.152, 0]} size={[0.045, 0.042, 0.045]} color={CREAM} finish="trim" />
+    </group>
+  );
+}
+
+/** Eight ducks, each with its trade, its hat and its temper. */
+const CREW: Record<VehicleKind, Character> = {
+  harvester: { scarf: '#d8402f', brow: -0.12, lid: 0.1, Hat: StrawHat },
+  sprayer: {
+    scarf: '#2f8f5b',
+    brow: -0.3,
+    lid: 0,
+    Hat: ({ livery }) => <Cap color={livery} peak={CREAM} />,
+  },
+  baler: {
+    scarf: '#f2c14a',
+    brow: 0.1,
+    lid: 0.3,
+    Hat: ({ livery }) => <Cap color="#d8402f" peak={livery} back />,
+  },
+  blower: { scarf: '#fff1cb', brow: 0.34, lid: 0.12, Hat: Aviator },
+  excavator: {
+    scarf: '#2b7fb8',
+    brow: 0.2,
+    lid: 0.2,
+    Hat: ({ livery }) => <HardHat shell={CREAM} livery={livery} />,
+  },
+  crane: {
+    scarf: '#d8402f',
+    brow: -0.2,
+    lid: 0.05,
+    Hat: ({ livery }) => <HardHat shell="#4b9fd6" livery={livery} />,
+  },
+  bulldozer: {
+    scarf: '#d8402f',
+    brow: 0.5,
+    lid: 0.3,
+    Hat: ({ livery }) => (
+      <>
+        <HardHat shell={livery} livery={CREAM} />
+        <EarMuffs />
+      </>
+    ),
+  },
+  mixer: { scarf: '#2b7fb8', brow: -0.05, lid: 0.35, Hat: Beanie },
+};
+
+/**
+ * Who drives: a rubber duck dressed for its job, as on the dashboard. It sits at the origin, looks
+ * along +z, is as tall as a cab, and looks into the bend.
+ */
+export function Driver({
+  kind,
+  livery,
+  vehicle,
+}: {
+  kind: VehicleKind;
+  livery: string;
+  vehicle?: SimVehicle;
+}) {
+  const head = useRef<Group>(null);
+  const { scarf, brow, lid, Hat } = CREW[kind];
+  useFrame(({ clock, frameloop }) => {
+    if (!head.current) return;
+    const idle = frameloop === 'demand' ? 0 : clock.elapsedTime + (vehicle?.id ?? 0) * 1.7;
+    const steer = vehicle?.steer ?? Math.sin(idle * 0.7) * Math.max(0, Math.sin(idle * 0.31)) * 0.6;
+    head.current.rotation.set(Math.sin(idle * 1.3) * 0.03, steer * 0.8, steer * -0.12);
+  });
+  return (
+    <group>
+      <Ball at={[0, 0.14, -0.03]} size={[0.24, 0.215, 0.24]} color={DOWN} glow={LIT} />
+      {/* A paler breast, and a tail that curls up. */}
+      <Ball at={[0, 0.15, 0.06]} size={[0.17, 0.16, 0.165]} color="#ffe27a" glow={LIT} />
+      {[-0.5, 0, 0.5].map((a) => (
+        <Ball
+          key={a}
+          at={[a * 0.12, 0.27, -0.23]}
+          size={[0.045, 0.035, 0.12]}
+          turn={[0.9, a * 0.7, 0]}
+          color={FEATHER}
+          glow={LIT}
+        />
+      ))}
+      <Ball at={[0, 0.292, 0]} size={[0.158, 0.05, 0.152]} color={scarf} finish="trim" />
+      <Ball
+        at={[-0.1, 0.24, 0.125]}
+        size={[0.036, 0.075, 0.022]}
+        turn={[-0.3, 0, -0.35]}
+        color={scarf}
+        finish="trim"
+      />
+      {/* Wings on the wheel, three feathers each. */}
+      {sides.map((side) => (
+        <group key={side} position={[side * 0.212, 0.18, 0.1]} rotation={[-0.42, -side * 0.42, 0]}>
+          <Ball size={[0.055, 0.1, 0.19]} color={FEATHER} glow={LIT} />
+          {[0, 1, 2].map((n) => (
+            <Ball
+              key={n}
+              at={[side * 0.014, -0.045 + n * 0.045, 0.13 + n * 0.03]}
+              size={[0.032, 0.03, 0.1]}
+              color={n % 2 ? DOWN : FEATHER}
+              glow={LIT}
+            />
+          ))}
+        </group>
+      ))}
+      <group ref={head} position={[0, 0.34, 0]} userData={{ dynamic: true }} scale={1.08}>
+        <Ball at={[0, 0.115, 0.01]} size={[0.18, 0.165, 0.174]} color={DOWN} glow={LIT} />
+        <Ball
+          at={[0, 0.076, 0.19]}
+          size={[0.1, 0.027, 0.098]}
+          turn={[-0.16, 0, 0]}
+          color={BILL}
+          glow={0.12}
+        />
+        <Ball
+          at={[0, 0.04, 0.165]}
+          size={[0.078, 0.02, 0.074]}
+          turn={[0.16, 0, 0]}
+          color="#e25c10"
+        />
+        {sides.map((side) => (
+          <group key={side}>
+            <Ball
+              at={[side * 0.124, 0.066, 0.118]}
+              size={[0.032, 0.021, 0.014]}
+              turn={[0, side * 0.78, 0]}
+              color="#ff9a4a"
+              glow={0.3}
+            />
+            <Ball at={[side * 0.026, 0.098, 0.264]} size={[0.007, 0.004, 0.01]} color="#b8440a" />
+            <group position={[side * 0.075, 0.142, 0.14]} rotation={[0, side * 0.4, 0]}>
+              <Ball size={[0.05, 0.062, 0.031]} color="#fffaf0" glow={LIT} />
+              <Ball at={[-side * 0.01, -0.006, 0.019]} size={[0.029, 0.04, 0.018]} color={NIGHT} />
+              <Ball
+                at={[-side * 0.002, 0.014, 0.036]}
+                size={[0.01, 0.012, 0.005]}
+                color="#ffffff"
+              />
+              {lid > 0 && (
+                <Ball
+                  at={[0, 0.062 - lid * 0.075, 0.004]}
+                  size={[0.054, 0.034, 0.036]}
+                  turn={[0.1, 0, side * brow * 0.6]}
+                  color={FEATHER}
+                  glow={LIT}
+                />
+              )}
+              <Ball
+                at={[side * 0.002, 0.08, 0.014]}
+                size={[0.044, 0.0105, 0.014]}
+                turn={[0, 0, side * brow]}
+                color="#7a4a12"
+              />
+            </group>
+          </group>
+        ))}
+        <Hat livery={livery} />
+      </group>
+    </group>
+  );
+}

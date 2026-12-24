@@ -1,4 +1,5 @@
-import { Hull } from './bodywork';
+import { DoubleSide } from 'three';
+import { Arch, Hull } from './bodywork';
 import { Plate, Rod, Stripes } from './construction-parts';
 import {
   Armour,
@@ -19,9 +20,11 @@ import {
   bright,
   gun,
   iron,
+  rubber,
 } from './equipment';
 import { UPGRADE_COLORS, type VehicleUpgrades } from './vehicle-appearance';
-import { Box, Paint, type Vec } from './vehicle-parts';
+import { Box, Coat, Paint, type Vec } from './vehicle-parts';
+import { shutter } from './vehicle-shapes';
 import { farmTexture } from './farm-parts';
 
 const { attack, unique } = UPGRADE_COLORS;
@@ -312,8 +315,19 @@ export function harvesterTools(u: VehicleUpgrades, paint: string, turning: boole
             {(s) => (
               <group position={[s * 2.2, 0.46, -0.08]} rotation={[0, 0, -s * 0.06]}>
                 {/* A mast of knives stands at each end, clear of the driver's view. */}
-                <Paint position={[0, 0.72, 0]} size={[0.13, 1.5, 0.17]} color={paint} />
-                <Paint position={[0, 0.72, 0.095]} size={[0.1, 1.42, 0.05]} color={gun} />
+                <Hull
+                  color={paint}
+                  position={[0, 0.7, 0]}
+                  rotation={[-Math.PI / 2, 0, 0]}
+                  end={0.04}
+                  cuts={[
+                    { z: -0.72, w: 0.2, h: 0.34, r: 0.07, y: 0.06 },
+                    { z: -0.3, w: 0.14, h: 0.22, r: 0.06, y: 0.03 },
+                    { z: 0.4, w: 0.12, h: 0.17, r: 0.055 },
+                    { z: 0.8, w: 0.1, h: 0.13, r: 0.045, y: -0.03 },
+                  ]}
+                />
+                <Paint position={[0, 0.72, 0.1]} size={[0.07, 1.42, 0.05]} color={gun} />
                 {Array.from({ length: 9 }, (_, i) => (
                   <Plate
                     key={i}
@@ -329,7 +343,24 @@ export function harvesterTools(u: VehicleUpgrades, paint: string, turning: boole
                     ]}
                   />
                 ))}
-                <Paint position={[0, 1.5, 0.02]} size={[0.17, 0.1, 0.26]} color={unique} />
+                {/* The belt that drives the knives runs over a wheel at the top. */}
+                <group position={[0, 1.5, 0.04]}>
+                  <Spun
+                    way={s > 0 ? 'x' : '-x'}
+                    at={[-s * 0.05, 0, 0]}
+                    color={gun}
+                    outline={[
+                      [0.1, 0],
+                      [0.115, 0.01],
+                      [0.115, 0.09],
+                      [0.1, 0.1],
+                      [0, 0.1],
+                    ]}
+                  />
+                  <Band at={[0, 0, 0]} way="x" r={0.112} wide={0.04} color={unique} />
+                  <Bolts way={s > 0 ? 'x' : '-x'} r={0.03} at={[[s * 0.05, 0, 0]]} />
+                </group>
+                <Rod from={[0, 0.1, -0.13]} to={[0, 1.49, -0.07]} radius={0.017} color={rubber} />
                 <Paint position={[0, 0.02, 0.0]} size={[0.24, 0.14, 0.3]} color={gun} />
                 <Ram
                   from={[-s * 0.3, -0.24, -0.06]}
@@ -366,6 +397,37 @@ export function harvesterTools(u: VehicleUpgrades, paint: string, turning: boole
                   ]}
                 />
                 <Band at={[s * 1.33, 0.37, -0.12]} r={0.15} wide={0.05} color={unique} />
+                {/* A yoke holds each fan from below, a strut from behind. */}
+                <group
+                  position={[s * THRESHER[0], THRESHER[1], THRESHER[2]]}
+                  rotation={[0, Math.PI / 2, 0]}
+                >
+                  <Arch
+                    r={0.385}
+                    thick={0.06}
+                    wide={0.16}
+                    from={Math.PI - 0.15}
+                    to={Math.PI * 2 + 0.15}
+                    color={gun}
+                  />
+                </group>
+                <Both>
+                  {(t) => (
+                    <>
+                      <Bolts
+                        way={t > 0 ? 'x' : '-x'}
+                        r={0.036}
+                        at={[[s * 1.33 + t * 0.445, 0.86, -0.1]]}
+                      />
+                      <Rod
+                        from={[s * 1.33 + t * 0.36, 0.66, -0.12]}
+                        to={[s * 1.33 + t * 0.26, 0.14, -0.2]}
+                        radius={0.032}
+                        color={bright}
+                      />
+                    </>
+                  )}
+                </Both>
                 <Line
                   points={[
                     [s * 1.33, 0.86, -0.36],
@@ -1151,12 +1213,25 @@ export function blowerTools(u: VehicleUpgrades, paint: string) {
           />
         </group>
       )}
-      {u.unique >= 2 && (
+      {u.unique >= 5 && (
         <group name="specialist-blower-stage-2">
-          {around(8, u.unique < 5 ? 1.02 : 0.97, Math.PI / 8).map(({ i, a, at }) => (
+          {/* The petals have become the leaves of a shutter, from the mouth out to the duct. */}
+          <mesh geometry={shutter(14, [0.9, 0.72], [1.14, 0.93], 0.035)} receiveShadow>
+            <Coat color="#8f9ea8" side={DoubleSide} />
+          </mesh>
+          <Bolts
+            way="z"
+            r={0.02}
+            at={around(14, 0.985, 0.16).map(({ at }) => [at[0], at[1], 0.8] as Vec)}
+          />
+        </group>
+      )}
+      {u.unique >= 2 && u.unique < 5 && (
+        <group name="specialist-blower-stage-2">
+          {around(8, 1.02, Math.PI / 8).map(({ i, a, at }) => (
             <group key={i} position={[at[0], at[1], 0.8]} rotation={[0, 0, -a]}>
-              <group rotation={[u.unique < 5 ? 0.42 : 0.12, 0, 0]}>
-                {/* Petals open the cone; small rams hold them. The last tier's duct folds them in. */}
+              <group rotation={[0.42, 0, 0]}>
+                {/* Petals open the cone; small rams hold them. */}
                 <Paint size={[0.6, 0.04, 0.32]} color={paint} />
                 <Paint position={[0, 0, 0.15]} size={[0.62, 0.055, 0.05]} color={unique} />
                 <Paint position={[0, 0.03, -0.02]} size={[0.05, 0.05, 0.24]} color={gun} />
@@ -1219,7 +1294,7 @@ export function blowerTools(u: VehicleUpgrades, paint: string) {
       )}
       {u.unique >= 5 && (
         <group name="specialist-blower-stage-5">
-          {/* An outer duct, like that of an airliner. Slanted vanes hold it and spin the air. */}
+          {/* An outer duct, like that of an airliner, on struts from the drum. */}
           <Spun
             way="z"
             at={[0, 0, 0.36]}
@@ -1254,11 +1329,11 @@ export function blowerTools(u: VehicleUpgrades, paint: string) {
               roughness={0.3}
             />
           </mesh>
-          {around(16, 1.02).map(({ i, a }) => (
+          {around(8, 1, Math.PI / 8).map(({ i, a }) => (
             <group key={i} rotation={[0, 0, -a]}>
-              <group position={[0, 1.03, 0.68]} rotation={[0, 0.7, 0]}>
-                <Paint size={[0.032, 0.24, 0.3]} color={bright} />
-              </group>
+              <Rod from={[0, 0.84, 0.16]} to={[0, 1.15, 0.44]} radius={0.034} color={bright} />
+              <Paint position={[0, 1.2, 0.5]} size={[0.12, 0.09, 0.16]} color={gun} />
+              <Band at={[0, 1.02, 0.32]} r={0.034} wide={0.05} color={unique} />
             </group>
           ))}
           <Bolts

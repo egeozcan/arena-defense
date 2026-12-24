@@ -30,8 +30,8 @@ function turned(steps: number, rings: [number, number, string][]) {
 
 // Keep the outside of each tread slightly narrower and bevel the top shoulders.
 // The dark root gives the chevrons depth even when scene shadows are disabled.
-function lug(radius: number) {
-  const part = new BoxGeometry(radius * 0.13, 0.216, radius * 0.17, 2);
+function lug(radius: number, side: number) {
+  const part = new BoxGeometry(radius * 0.13, 0.236, radius * 0.17, 2, 5);
   const position = part.getAttribute('position');
   const uv = part.getAttribute('uv');
   tint(part, '#475057');
@@ -39,9 +39,12 @@ function lug(radius: number) {
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i);
     const top = x > 0;
-    position.setX(i, top ? radius * 0.035 : x);
-    position.setY(i, position.getY(i) * (top ? 0.85 : 1));
-    position.setZ(i, position.getZ(i) * (top ? 0.72 : 1));
+    // Outward it bends down over the shoulder and runs out into the side wall.
+    const out = Math.max(0, (position.getY(i) * side) / 0.118);
+    const bow = radius * 0.13 * out ** 2.2;
+    position.setX(i, (top ? radius * 0.04 : x) - bow * (top ? 1 : 1.25));
+    position.setY(i, position.getY(i) * (top && out < 0.9 ? 0.92 : 1));
+    position.setZ(i, position.getZ(i) * (top ? 0.7 - out * 0.12 : 1.08));
     // The unprinted center of the sidewall map holds the stippled tread compound.
     uv.setXY(i, 0.33 + uv.getX(i) * 0.34, 0.33 + uv.getY(i) * 0.34);
     const shade = top ? 1 : x < 0 ? 0.09 : 0.51;
@@ -72,12 +75,12 @@ export function tireGeometry(radius: number) {
     const u = position.getZ(i) / (2 * radius);
     uv.setXY(i, 0.5 + u, 0.5 + position.getX(i) / (2 * radius));
   }
-  const block = lug(radius);
+  const blocks = [-1, 1].map((side) => lug(radius, side));
   const { treads } = wheelDetailMatrices(radius * 0.956 + 0.015, 1);
   return mergeGeometries([
     shoulder,
     shoulder.clone().rotateX(Math.PI),
-    ...treads.map((m) => block.clone().applyMatrix4(m)),
+    ...treads.map((m, i) => blocks[i % 2].clone().applyMatrix4(m)),
   ]);
 }
 
@@ -139,16 +142,17 @@ export function wheelGeometry(radius: number, chains: boolean) {
         parts.push(
           hook
             .clone()
-            .translate(-0.05, side * 0.226, 0)
+            .translate(-r * 0.115, side * 0.216, 0)
             .applyMatrix4(matrix),
         );
     }
     for (const side of [-1, 1])
       parts.push(
         tint(
-          new TorusGeometry(r * 0.9, 0.0125, 6, 48)
+          // The ring lies on the shoulder of the tyre, not beside it.
+          new TorusGeometry(r * 0.845, 0.015, 6, 48)
             .rotateX(Math.PI / 2)
-            .translate(0, side * 0.226, 0),
+            .translate(0, side * 0.216, 0),
           '#aab6ba',
         ),
       );
@@ -169,14 +173,22 @@ export function hubGeometry() {
 export function trackShoeGeometry(wide: boolean) {
   const plate = tint(new BoxGeometry(0.54, 0.062, 0.152), '#3a484e');
   const band = tint(
-    new BoxGeometry(wide ? 0.67 : 0.56, wide ? 0.05 : 0.035, 0.052).translate(0, 0.041, 0),
-    wide ? UPGRADE_COLORS.traction : '#89958f',
+    new BoxGeometry(wide ? 0.62 : 0.56, wide ? 0.055 : 0.035, 0.052).translate(0, 0.043, 0),
+    wide ? '#a9b4b4' : '#89958f',
   );
   const pin = tint(
     new CylinderGeometry(0.029, 0.031, 0.022, 6).rotateZ(-Math.PI / 2).translate(0.277, 0, 0),
     '#bec3b3',
   );
-  return mergeGeometries([plate, band, pin]);
+  if (!wide) return mergeGeometries([plate, band, pin]);
+  // Each grouser is capped at its ends, where the colour of the upgrade shows.
+  const caps = [-1, 1].map((side) =>
+    tint(
+      new BoxGeometry(0.045, 0.07, 0.07).translate(side * 0.325, 0.036, 0),
+      UPGRADE_COLORS.traction,
+    ),
+  );
+  return mergeGeometries([plate, band, pin, ...caps]);
 }
 
 export function carrierGeometry(paint: string) {

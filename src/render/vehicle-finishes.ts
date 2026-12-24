@@ -137,12 +137,62 @@ export function enamelRoughness() {
 
 // Clear enough to see who drives. The printed frit around the rim, the sun strip and the streaks
 // of reflected sky stay legible even on a thumbnail.
+/** A headlamp from the front: a silvered bowl in facets, the bulb, and fluted glass over both. */
+export const lampTexture = () =>
+  finish('lamp', (ctx) => {
+    const TAU = Math.PI * 2;
+    ctx.fillStyle = '#26313a';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.translate(128, 128);
+    for (let i = 0; i < 28; i++) {
+      const bowl = ctx.createRadialGradient(0, 0, 18, 0, 0, 118);
+      const [near, far] = i % 2 ? ['#fff8e2', '#8f9ca6'] : ['#e6dfcc', '#5c6a76'];
+      bowl.addColorStop(0, near);
+      bowl.addColorStop(0.55, i % 2 ? '#d3d6d2' : '#a2abb0');
+      bowl.addColorStop(1, far);
+      ctx.fillStyle = bowl;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, 118, (i / 28) * TAU, ((i + 1.04) / 28) * TAU);
+      ctx.fill();
+    }
+    const deep = ctx.createRadialGradient(0, 0, 70, 0, 0, 122);
+    deep.addColorStop(0, 'rgba(20,28,36,0)');
+    deep.addColorStop(1, 'rgba(20,28,36,.72)');
+    ctx.fillStyle = deep;
+    ctx.fillRect(-128, -128, 256, 256);
+    // The bulb in its shade.
+    ctx.fillStyle = '#36424c';
+    ctx.beginPath();
+    ctx.arc(0, 0, 41, 0, TAU);
+    ctx.fill();
+    const bulb = ctx.createRadialGradient(-6, -8, 2, 0, 0, 34);
+    bulb.addColorStop(0, '#ffffff');
+    bulb.addColorStop(0.6, '#fff3c4');
+    bulb.addColorStop(1, '#ffc65e');
+    ctx.fillStyle = bulb;
+    ctx.beginPath();
+    ctx.arc(0, 0, 33, 0, TAU);
+    ctx.fill();
+    const spill = ctx.createRadialGradient(0, 0, 30, 0, 0, 84);
+    spill.addColorStop(0, 'rgba(255,224,150,.6)');
+    spill.addColorStop(1, 'rgba(255,224,150,0)');
+    ctx.fillStyle = spill;
+    ctx.fillRect(-128, -128, 256, 256);
+    for (let x = -108; x <= 108; x += 18) {
+      ctx.fillStyle = 'rgba(255,255,255,.2)';
+      ctx.fillRect(x, -128, 3, 256);
+      ctx.fillStyle = 'rgba(24,34,44,.2)';
+      ctx.fillRect(x + 3, -128, 4, 256);
+    }
+  });
+
 export const glassTexture = () =>
   finish('glass', (ctx) => {
     const glass = ctx.createLinearGradient(0, 0, 40, 256);
-    glass.addColorStop(0, 'rgba(18,40,66,0.96)');
-    glass.addColorStop(0.13, 'rgba(26,84,118,0.86)');
-    glass.addColorStop(0.2, 'rgba(150,222,244,0.2)');
+    glass.addColorStop(0, 'rgba(18,40,66,0.9)');
+    glass.addColorStop(0.07, 'rgba(26,84,118,0.7)');
+    glass.addColorStop(0.14, 'rgba(150,222,244,0.16)');
     glass.addColorStop(0.55, 'rgba(120,200,230,0.1)');
     glass.addColorStop(1, 'rgba(28,84,112,0.36)');
     ctx.fillStyle = glass;

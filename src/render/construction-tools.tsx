@@ -21,6 +21,9 @@ import {
   steel,
 } from './construction-parts';
 import { finish } from './construction-finish';
+import { Bolts } from './equipment';
+import { Flanges, Nipples, Weld } from './fabrication';
+import { Lens } from './lamps';
 import { fleetBadge, grilleTexture } from './vehicle-finishes';
 import type { VehicleToolProps } from './vehicle-tool-props';
 import { ToolUpgrades } from './vehicle-upgrades';
@@ -152,6 +155,27 @@ function Bucket() {
   );
 }
 
+/** The two parts of the arm from the side, as distance ahead and height. */
+const BOOM: [number, number][] = [
+  [-0.2, 0.08],
+  [0.2, -0.15],
+  [1.06, 1.61],
+  [2.01, 2.045],
+  [2.13, 2.34],
+  [1.93, 2.465],
+  [0.79, 2.12],
+];
+const STICK: [number, number][] = [
+  [-0.14, 0.09],
+  [0.09, 0.43],
+  [0.29, 0.43],
+  [0.64, -0.25],
+  [1.46, -1.45],
+  [1.24, -1.56],
+  [0.19, -0.4],
+  [-0.12, -0.14],
+];
+
 function Excavator({
   kind,
   tool,
@@ -198,19 +222,8 @@ function Excavator({
       {!cockpit && (
         <>
           <ToolUpgrades kind={kind} upgrades={tiers} mount="boom" paint={c} />
-          <Plate
-            width={0.36}
-            color={c}
-            outline={[
-              [-0.2, 0.08],
-              [0.2, -0.15],
-              [1.06, 1.61],
-              [2.01, 2.045],
-              [2.13, 2.34],
-              [1.93, 2.465],
-              [0.79, 2.12],
-            ]}
-          />
+          <Plate width={0.36} color={c} outline={BOOM} />
+          <Flanges outline={BOOM} width={0.36} rim={0.085} color={c} />
           <Pin position={[0, 0, 0]} width={0.56} radius={0.225} />
           <Pin position={[0, 1.72, 0.47]} width={0.47} radius={0.108} />
           <Plate
@@ -237,16 +250,26 @@ function Excavator({
           />
           {sides.map((side) => (
             <group key={side}>
+              {/* The foot and the bend are doubled, and the seams between show. */}
               <Plate
-                position={[side * 0.213, 0, 0]}
-                width={0.025}
-                bevel={0.009}
-                color="#c57316"
+                position={[side * 0.207, 0, 0]}
+                width={0.02}
+                bevel={0.008}
+                color={c}
                 outline={[
-                  [0.024, 0.287],
-                  [0.167, 0.322],
-                  [0.866, 1.655],
-                  [0.75, 1.693],
+                  [0.0, 0.16],
+                  [0.17, 0.06],
+                  [0.5, 0.74],
+                  [0.28, 0.86],
+                ]}
+              />
+              <Weld color={c} from={[side * 0.199, 0.88, 0.27]} to={[side * 0.199, 0.75, 0.52]} />
+              <Weld color={c} from={[side * 0.199, 1.5, 0.95]} to={[side * 0.199, 1.98, 0.86]} />
+              <Nipples
+                side={side}
+                at={[
+                  [side * 0.225, 0.3, 0.16],
+                  [side * 0.225, 0.62, 0.36],
                 ]}
               />
               <group position={[side * 0.237, 2.069, 1.193]} rotation={[-0.397, 0, 0]}>
@@ -288,20 +311,14 @@ function Excavator({
         <group position={[0, -2.25, -1.95]}>
           <ToolUpgrades kind={kind} upgrades={tiers} mount="dip" paint={c} />
         </group>
-        <Plate
-          width={0.307}
-          color="#ee971a"
-          outline={[
-            [-0.14, 0.09],
-            [0.09, 0.43],
-            [0.29, 0.43],
-            [0.64, -0.25],
-            [1.46, -1.45],
-            [1.24, -1.56],
-            [0.19, -0.4],
-            [-0.12, -0.14],
-          ]}
-        />
+        <Plate width={0.307} color={c} outline={STICK} />
+        <Flanges outline={STICK} width={0.307} rim={0.07} color={c} />
+        {sides.map((side) => (
+          <group key={side}>
+            <Weld color={c} from={[side * 0.172, -0.62, 0.42]} to={[side * 0.172, -0.46, 0.72]} />
+            <Nipples side={side} at={[[side * 0.185, -1.2, 1.24]]} />
+          </group>
+        ))}
         <Pin position={[0, 0, 0]} width={0.62} radius={0.219} />
         <Pin position={[0, 0.34, 0.21]} width={0.41} radius={0.095} />
         <Hydraulic x={0} start={[0.23, 0.41]} end={[-1.29, 1.435]} radius={0.09} />
@@ -473,16 +490,38 @@ function Crane(props: VehicleToolProps) {
               <Paint position={[0, 4.225, 0]} size={[0.612, 0.125, 0.6]} color={chrome} />
               {sides.map((side) => (
                 <group key={side}>
-                  <Box
-                    position={[side * 0.286, 2.081, 0]}
-                    size={[0.017, 3.138, 0.32]}
-                    color="#c44f15"
-                  />
-                  <Box
-                    position={[side * 0.301, 2.145, 0]}
-                    size={[0.021, 2.05, 0.076]}
-                    color={gold}
-                  />
+                  {/* Two chords, and stiffeners between them that lean toward each other. */}
+                  {sides.map((edge) => (
+                    <Paint
+                      key={edge}
+                      position={[side * 0.292, 2.081, edge * 0.215]}
+                      size={[0.034, 3.32, 0.1]}
+                      color={c}
+                    />
+                  ))}
+                  {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+                    <group key={i} position={[side * 0.29, 0.66 + i * 0.44, 0]}>
+                      <Paint
+                        size={[0.03, 0.54, 0.05]}
+                        rotation={[i % 2 ? 0.68 : -0.68, 0, 0]}
+                        color={c}
+                      />
+                      <Bolts
+                        way={side > 0 ? 'x' : '-x'}
+                        r={0.021}
+                        at={[[side * 0.018, 0.22, (i % 2 ? 1 : -1) * 0.2]]}
+                      />
+                    </group>
+                  ))}
+                  {/* Notches on the inner arm show how far it is out. */}
+                  {[0, 1, 2, 3, 4, 5].map((i) => (
+                    <Box
+                      key={i}
+                      position={[side * 0.183, 4.72 + i * 0.26, 0.06]}
+                      size={[0.006, 0.022, i % 2 ? 0.1 : 0.17]}
+                      color={ink}
+                    />
+                  ))}
                   <group position={[side * 0.312, 3.493, 0]} rotation={[-Math.PI / 2, 0, 0]}>
                     <Stripes
                       position={[0, 0, 0]}
@@ -827,19 +866,9 @@ function Mixer({ kind, c, tool, reel, upper, tiers }: VehicleToolProps) {
         <group key={side}>
           <group position={[side * 0.48, 0.99, 1.7]}>
             <Bezel r={0.125} color={c} />
-            <mesh
-              position={[0, 0, 0.018]}
-              rotation={[Math.PI / 2, 0, 0]}
-              scale={[0.117, 0.05, 0.117]}
-            >
-              <sphereGeometry args={[1, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
-              <meshStandardMaterial
-                color="#fff4c4"
-                emissive="#ffe6a0"
-                emissiveIntensity={0.4}
-                roughness={0.2}
-              />
-            </mesh>
+            <group position={[0, 0, 0.022]}>
+              <Lens r={0.119} />
+            </group>
           </group>
           <Box position={[side * 0.49, 0.815, 1.685]} size={[0.16, 0.05, 0.05]} color={gold} />
           <Stripes position={[side * 0.46, 0.66, 1.803]} width={0.42} height={0.11} />

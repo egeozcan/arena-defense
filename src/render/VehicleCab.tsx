@@ -1,12 +1,14 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import type { Group, MeshStandardMaterial } from 'three';
+import type { Group } from 'three';
 import type { VehicleKind } from '../sim/data';
 import type { SimVehicle } from '../sim/engine';
 import type { SimView } from '../ui/sim-client';
 import { cabLayout } from './vehicle-appearance';
-import { Hull, Driver } from './bodywork';
+import { Hull } from './bodywork';
+import { Driver } from './driver';
 import { Rod } from './construction-parts';
+import { Beacon, Lens, looking } from './lamps';
 import { Box, Paint } from './vehicle-parts';
 import { fleetBadge, glassTexture } from './vehicle-finishes';
 
@@ -33,47 +35,13 @@ function Window({ width, height }: { width: number; height: number }) {
         clearcoatRoughness={0.05}
         metalness={0.1}
         depthWrite={false}
+        {...looking}
       />
     </mesh>
   );
 }
 
-function Beacon({ sim, vehicle }: Pick<CabProps, 'sim' | 'vehicle'>) {
-  const reflector = useRef<Group>(null);
-  const lens = useRef<MeshStandardMaterial>(null);
-  useFrame(({ clock, frameloop }) => {
-    const t = sim ? sim.effectTick / 60 : frameloop === 'demand' ? 0 : clock.elapsedTime;
-    const phase = t * 5.7 + (vehicle?.id ?? 0) * 2.4;
-    if (reflector.current) reflector.current.rotation.y = phase;
-    if (lens.current) lens.current.emissiveIntensity = 0.34 + 0.92 * Math.cos(phase) ** 8;
-  });
-  return (
-    <>
-      <mesh position={[0, 0.03, 0]}>
-        <cylinderGeometry args={[0.145, 0.157, 0.068, 20]} />
-        <meshStandardMaterial color={seal} roughness={0.85} />
-      </mesh>
-      <mesh position={[0, 0.144, 0]} userData={{ dynamic: true }}>
-        <cylinderGeometry args={[0.105, 0.132, 0.16, 20]} />
-        <meshStandardMaterial ref={lens} color="#ff9d16" emissive="#ff6c08" roughness={0.2} />
-      </mesh>
-      <mesh position={[0, 0.222, 0]}>
-        <cylinderGeometry args={[0.083, 0.107, 0.026, 20]} />
-        <meshStandardMaterial color="#ffd657" roughness={0.32} />
-      </mesh>
-      <group ref={reflector} userData={{ dynamic: true }}>
-        {[0, Math.PI].map((r) => (
-          <mesh key={r} rotation={[0, r, 0]} position={[0, 0.147, r ? -0.12 : 0.12]}>
-            <boxGeometry args={[0.063, 0.118, 0.016]} />
-            <meshBasicMaterial color="#fff4b1" />
-          </mesh>
-        ))}
-      </group>
-    </>
-  );
-}
-
-function Interior({ paint, vehicle }: Pick<CabProps, 'paint' | 'vehicle'>) {
+function Interior({ kind, paint, vehicle }: Pick<CabProps, 'kind' | 'paint' | 'vehicle'>) {
   const wheel = useRef<Group>(null);
   useFrame(() => {
     if (wheel.current) wheel.current.rotation.z = -(vehicle?.steer ?? 0) * 2.6;
@@ -88,8 +56,8 @@ function Interior({ paint, vehicle }: Pick<CabProps, 'paint' | 'vehicle'>) {
         color="#c77938"
       />
       <Box position={[0, 0.33, 0.32]} size={[0.67, 0.17, 0.18]} color={seal} />
-      <group position={[0, 0.3, -0.08]} scale={0.9}>
-        <Driver livery={paint} vehicle={vehicle} />
+      <group position={[0, 0.1, -0.09]}>
+        <Driver kind={kind} livery={paint} vehicle={vehicle} />
       </group>
       <Box
         position={[0, 0.42, 0.269]}
@@ -267,7 +235,7 @@ export function VehicleCab({ kind, paint, vehicle, sim }: CabProps) {
         ]}
       />
       <Paint position={[0, 0.233, 0]} size={[width, 0.074, 0.999]} color={seal} />
-      <Interior paint={paint} vehicle={vehicle} />
+      <Interior kind={kind} paint={paint} vehicle={vehicle} />
       <group position={[0, 0.583, 0.457]} rotation={[-0.12, 0, 0]}>
         <Window width={width - 0.094} height={0.68} />
         <Box position={[0, 0.332, 0]} size={[width - 0.06, 0.054, 0.072]} color={seal} />
@@ -331,14 +299,13 @@ export function VehicleCab({ kind, paint, vehicle, sim }: CabProps) {
         <group key={side}>
           <Paint
             position={[side * (half - 0.086), 0.952, 0.558]}
-            size={[0.249, 0.121, 0.096]}
+            size={[0.249, 0.124, 0.096]}
             color={seal}
           />
           {[-1, 1].map((i) => (
-            <mesh key={i} position={[side * (half - 0.086) + i * 0.049, 0.953, 0.608]}>
-              <boxGeometry args={[0.079, 0.07, 0.017]} />
-              <meshStandardMaterial color="#ffefbb" emissive="#ffdf92" emissiveIntensity={0.56} />
-            </mesh>
+            <group key={i} position={[side * (half - 0.086) + i * 0.054, 0.953, 0.606]}>
+              <Lens r={0.045} glow={0.9} />
+            </group>
           ))}
         </group>
       ))}

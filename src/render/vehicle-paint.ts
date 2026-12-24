@@ -31,7 +31,6 @@ const wear: Record<Finish, string> = {
     float rubbed = rim * smoothstep(0.42, 0.62, wide4.b * 0.7 + wide4.a * 0.3);
     base = mix(base, min(base * 1.2 + 0.02, vec3(1.0)), rim * 0.22 + rubbed * 0.25);
     float chip = smoothstep(0.66, 0.74, rubbed * 0.52 + near4.b * 0.34 + wide4.a * 0.24);
-    chip = max(chip, smoothstep(0.79, 0.84, wide4.a * 0.5 + near4.b * 0.52) * 0.7);
     base = mix(base, mix(vec3(0.075, 0.07, 0.07), vec3(0.42, 0.43, 0.43), smoothstep(0.35, 0.7, near4.a)), chip * 0.85);
     float dusty = low * smoothstep(0.24, 0.62, wide4.b * 0.55 + near4.b * 0.35 + low * 0.2);
     dusty = max(dusty, up * smoothstep(0.5, 0.75, wide4.b) * 0.16);

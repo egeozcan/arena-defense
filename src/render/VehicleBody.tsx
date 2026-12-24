@@ -5,6 +5,7 @@ import type { VehicleKind } from '../sim/data';
 import type { SimVehicle } from '../sim/engine';
 import type { SimView } from '../ui/sim-client';
 import { Arch, Bezel, Hull } from './bodywork';
+import { Lens } from './lamps';
 import { Badge, farmTexture } from './farm-parts';
 import { Box, Paint, type Vec } from './vehicle-parts';
 import { fleetBadge, grilleTexture } from './vehicle-finishes';
@@ -16,12 +17,9 @@ function Lamp({
   side = 0,
   vehicle,
   sim,
-  r,
 }: {
-  /** Round, and this large. */
-  r?: number;
   position: Vec;
-  role: 'head' | 'brake' | 'reverse' | 'indicator';
+  role: 'brake' | 'reverse' | 'indicator';
   side?: number;
   vehicle?: SimVehicle;
   sim?: SimView;
@@ -38,32 +36,21 @@ function Lamp({
     const indicating =
       vehicle && Math.sign(vehicle.steer) === side && Math.abs(vehicle.steer) > 0.22;
     material.current.emissiveIntensity =
-      role === 'head'
-        ? 0.45
-        : role === 'brake'
-          ? braking
-            ? 2.5
-            : 0.15
-          : role === 'reverse'
-            ? reversing
-              ? 1.8
-              : 0
-            : indicating && Math.floor((sim?.tick ?? 0) / 18) % 2 === 0
-              ? 2
-              : 0.05;
+      role === 'brake'
+        ? braking
+          ? 2.5
+          : 0.15
+        : role === 'reverse'
+          ? reversing
+            ? 1.8
+            : 0
+          : indicating && Math.floor((sim?.tick ?? 0) / 18) % 2 === 0
+            ? 2
+            : 0.05;
   });
   return (
-    <mesh
-      position={position}
-      rotation={r ? [Math.PI / 2, 0, 0] : undefined}
-      scale={r ? [r, r * 0.42, r] : undefined}
-      userData={{ dynamic: true }}
-    >
-      {r ? (
-        <sphereGeometry args={[1, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
-      ) : (
-        <boxGeometry args={[role === 'reverse' ? 0.08 : 0.17, 0.09, 0.055]} />
-      )}
+    <mesh position={position} userData={{ dynamic: true }}>
+      <boxGeometry args={[role === 'reverse' ? 0.08 : 0.17, 0.09, 0.055]} />
       <meshStandardMaterial
         ref={material}
         color={color}
@@ -80,7 +67,9 @@ function HeadLamp({ at, r, color }: { at: Vec; r: number; color: string }) {
   return (
     <group position={at}>
       <Bezel r={r} color={color} />
-      <Lamp position={[0, 0, r * 0.16]} role="head" r={r * 0.94} />
+      <group position={[0, 0, r * 0.18]}>
+        <Lens r={r * 0.95} />
+      </group>
     </group>
   );
 }

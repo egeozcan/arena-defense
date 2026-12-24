@@ -43,7 +43,9 @@ function shaft(color: string, strength: number, cone: boolean) {
       void main() {
         float fall = pow(vUv.y, 2.2) * smoothstep(1.0, 0.9, vUv.y);
         float side = ${
-          cone ? 'pow(vEdge, 2.6)' : 'smoothstep(0.0, 0.3, vUv.x) * smoothstep(1.0, 0.7, vUv.x)'
+          cone
+            ? 'pow(smoothstep(0.12, 1.0, vEdge), 2.2)'
+            : 'smoothstep(0.0, 0.3, vUv.x) * smoothstep(1.0, 0.7, vUv.x)'
         };
         gl_FragColor = vec4(color * strength * fall * side, 1.0);
         #include <colorspace_fragment>
@@ -91,9 +93,9 @@ function sunbeams() {
 export function LightShafts({ glow }: { glow: Texture }) {
   const parts = useMemo(
     () => ({
-      lamp: shaft('#ffb866', 0.15, true),
+      lamp: shaft('#ffca8c', 0.13, true),
       key: shaft('#ffdca6', 0.07, true),
-      sun: shaft('#ffb96a', 0.1, false),
+      sun: shaft('#ffb96a', 0.035, false),
       beams: sunbeams(),
     }),
     [],
@@ -243,7 +245,7 @@ export function Vignette({ free }: { free: FreeArea }) {
             vec2 d = (vUv - centre) * vec2(aspect, 1.12);
             float edge = smoothstep(0.38, 1.35, length(d));
             float frame = smoothstep(0.3, 0.78, length((vUv - 0.5) * vec2(1.05, 1.0)));
-            gl_FragColor = vec4(0.012, 0.018, 0.05, 1.0 - (1.0 - edge * 0.62) * (1.0 - frame * 0.42));
+            gl_FragColor = vec4(0.012, 0.018, 0.05, 1.0 - (1.0 - edge * 0.3) * (1.0 - frame * 0.22));
           }`,
         transparent: true,
         depthTest: false,

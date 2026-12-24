@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { DoubleSide } from 'three';
 import { Hose, Plate, Rod, Stripes } from './construction-parts';
 import type { Finish } from './vehicle-paint';
+import { Lens } from './lamps';
 import { Box, Coat, Paint, type Vec } from './vehicle-parts';
 import { fanBlade, roundness, sawBlade, snail, spring, spun, turned } from './vehicle-shapes';
 
@@ -704,18 +705,9 @@ export function Lamp({ at, r = 0.075 }: { at: Vec; r?: number }) {
           [r * 0.8, r * 0.2],
         ]}
       />
-      <mesh
-        geometry={turned(r * 0.82, r * 0.82, 0.012, 20, 0)}
-        position={[0, 0, r * 0.24]}
-        rotation={facing.z}
-      >
-        <meshStandardMaterial
-          color="#fff3cf"
-          emissive="#ffe2a0"
-          emissiveIntensity={0.9}
-          roughness={0.2}
-        />
-      </mesh>
+      <group position={[0, 0, r * 0.26]}>
+        <Lens r={r * 0.83} glow={1} />
+      </group>
       <Box position={[0, -r * 1.05, -r * 0.2]} size={[r * 0.5, r * 0.5, r * 0.4]} color={iron} />
     </group>
   );

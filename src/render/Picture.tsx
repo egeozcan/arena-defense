@@ -80,16 +80,16 @@ export const DRIVING: Look = {
 export const GARAGE: Look = {
   reach: 0.55,
   deep: 1.05,
-  shade: '#2a2038',
-  bloom: 0.5,
-  from: 0.9,
-  blur: 0.0062,
+  shade: '#3a2f4c',
+  bloom: 0.55,
+  from: 0.88,
+  blur: 0.0075,
   focus: [0, 0.1, 100, 200],
   contrast: 0.16,
   vibrance: 0.12,
   low: [-0.004, -0.002, 0.016],
   high: [0.02, 0.008, -0.014],
-  rim: 0.55,
+  rim: 0.3,
 };
 export const STAGE: Look = {
   ...OVERVIEW,

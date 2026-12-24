@@ -483,3 +483,156 @@ export function plate(outline: [number, number][], width: number, bevel: number)
 
 /** A unit ball, to be stretched. */
 export const ball = () => keep('ball', () => new SphereGeometry(1, 28, 18));
+
+/** A unit lens that bulges along +z. A picture lies flat on it, as if seen from the front. */
+export const lensDome = () =>
+  keep('lens', () => {
+    const dome = new SphereGeometry(1, 28, 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2);
+    const [at, uv] = [dome.getAttribute('position'), dome.getAttribute('uv')];
+    for (let i = 0; i < at.count; i++) uv.setXY(i, at.getX(i) / 2 + 0.5, at.getY(i) / 2 + 0.5);
+    return dome;
+  });
+
+/** Triangles with their own flat normals, so that every ground edge catches the light. */
+function faceted(triangles: Vector3[][], pair = false) {
+  const at: number[] = [],
+    normal: number[] = [],
+    uv: number[] = [];
+  const across = ([a, b, c]: Vector3[]) => b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+  triangles.forEach((triangle, i) => {
+    const n = across(triangle);
+    // Two that make up one bent quad share their light.
+    if (pair) n.add(across(triangles[i ^ 1])).normalize();
+    for (const p of triangle) {
+      at.push(p.x, p.y, p.z);
+      normal.push(n.x, n.y, n.z);
+      uv.push(p.x, p.z);
+    }
+  });
+  return build(at, normal, uv);
+}
+
+/** One section of a mower's knife, riveted at z = 0 and pointing along +z: a plate ground to an edge. */
+export function knifeSection(wide: number, long: number, thick: number) {
+  return keep(`knife${wide},${long},${thick}`, () => {
+    const h = wide / 2;
+    const rim: [number, number][] = [
+      [-h, -0.12 * long],
+      [-h, 0.12 * long],
+      [-h * 0.16, long],
+      [h * 0.16, long],
+      [h, 0.12 * long],
+      [h, -0.12 * long],
+    ];
+    const flat: [number, number][] = [
+      [-h * 0.78, -0.12 * long],
+      [-h * 0.66, 0.1 * long],
+      [-h * 0.05, long * 0.76],
+      [h * 0.05, long * 0.76],
+      [h * 0.66, 0.1 * long],
+      [h * 0.78, -0.12 * long],
+    ];
+    const low = rim.map(([x, z]) => new Vector3(x, 0, z)),
+      high = flat.map(([x, z]) => new Vector3(x, thick, z));
+    const triangles: Vector3[][] = [];
+    for (let i = 0; i < rim.length; i++) {
+      const j = (i + 1) % rim.length;
+      triangles.push([low[i], high[j], low[j]].reverse(), [low[i], high[i], high[j]].reverse());
+      if (i > 0 && j > 0) {
+        triangles.push([high[0], high[i], high[j]]);
+        triangles.push([low[0], low[j], low[i]]);
+      }
+    }
+    return faceted(
+      triangles.map(([a, b, c]) => facingOut([a, b, c], new Vector3(0, thick / 2, long * 0.3))),
+    );
+  });
+}
+
+/** Turns a triangle of a convex body so that it looks away from the middle. */
+function facingOut([a, b, c]: Vector3[], middle: Vector3) {
+  const n = b.clone().sub(a).cross(c.clone().sub(a));
+  return n.dot(a.clone().sub(middle)) < 0 ? [a, c, b] : [a, b, c];
+}
+
+/** A finger of spring steel around x = 0: it leaves its bar upward and bends back, as rakes do. */
+export function bentTine(wire: number, long: number, bend: number) {
+  return keep(`tine${wire},${long},${bend}`, () => {
+    const path = new CatmullRomCurve3([
+      new Vector3(0, 0, 0),
+      new Vector3(0, long * 0.42, bend * 0.1),
+      new Vector3(0, long * 0.78, -bend * 0.3),
+      new Vector3(0, long, -bend),
+    ]);
+    return new TubeGeometry(path, 6, wire, 6, false);
+  });
+}
+
+/**
+ * Vanes that overlap like the leaves of a shutter and together make a funnel along z, from one
+ * radius to another. Seen from the front.
+ */
+export function shutter(count: number, from: [number, number], to: [number, number], lift: number) {
+  return keep(`shutter${count},${from},${to},${lift}`, () => {
+    const triangles: Vector3[][] = [];
+    const steps = 8,
+      span = ((Math.PI * 2) / count) * 1.24;
+    const spot = (i: number, u: number, [r, z]: [number, number], drop: number) => {
+      const a = (i / count) * Math.PI * 2 + (u + (z === to[1] ? 0.22 : 0)) * span,
+        rho = r - lift * (1 - u) - drop;
+      return new Vector3(Math.sin(a) * rho, Math.cos(a) * rho, z + lift * (1 - u));
+    };
+    for (let i = 0; i < count; i++) {
+      const quad = (a: Vector3, b: Vector3, c: Vector3, d: Vector3) =>
+        triangles.push([a, b, c], [a, c, d]);
+      for (let k = 0; k < steps; k++) {
+        const [u, v] = [k / steps, (k + 1) / steps];
+        quad(spot(i, u, from, 0), spot(i, v, from, 0), spot(i, v, to, 0), spot(i, u, to, 0));
+      }
+      // The edge that lies on top of the neighbour.
+      quad(spot(i, 0, from, -lift), spot(i, 0, from, 0), spot(i, 0, to, 0), spot(i, 0, to, -lift));
+    }
+    return faceted(triangles, true);
+  });
+}
+
+/** An outline moved inward by `d` along the normals of its edges. */
+function inset(outline: [number, number][], d: number) {
+  const n = outline.length;
+  const area = outline.reduce((sum, [x, y], i) => {
+    const [p, q] = outline[(i + 1) % n];
+    return sum + x * q - p * y;
+  }, 0);
+  const lines = outline.map(([x, y], i) => {
+    const [p, q] = outline[(i + 1) % n],
+      l = Math.hypot(p - x, q - y),
+      turn = Math.sign(area);
+    const [nx, ny] = [(-(q - y) / l) * turn, ((p - x) / l) * turn];
+    return [nx, ny, nx * x + ny * y + d];
+  });
+  return outline.map((_, i): [number, number] => {
+    const [a, b, c] = lines[(i + n - 1) % n],
+      [p, q, r] = lines[i];
+    const det = a * q - b * p;
+    return [(c * q - b * r) / det, (a * r - c * p) / det];
+  });
+}
+
+/** The raised rim of a plate, open in the middle. */
+export function flange(outline: [number, number][], rim: number, proud: number) {
+  return keep(`flange${outline.flat().join()},${rim},${proud}`, () => {
+    const path = (list: [number, number][]) => list.map(([x, y]) => new Vector2(x, y));
+    const shape = new Shape(path(inset(outline, 0.012)));
+    shape.holes.push(new Shape(path(inset(outline, rim))));
+    const bevel = proud * 0.35;
+    return toCreasedNormals(
+      new ExtrudeGeometry(shape, {
+        depth: proud - bevel,
+        bevelThickness: bevel,
+        bevelSize: bevel,
+        bevelSegments: 1,
+      }),
+      0.4,
+    );
+  });
+}

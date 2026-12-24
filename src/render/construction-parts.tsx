@@ -190,7 +190,7 @@ export function ForgedHook() {
       <Plate
         width={0.129}
         bevel={0.024}
-        color={steel}
+        color="#e2502c"
         outline={[
           [-0.079, 0.268],
           [0.081, 0.268],

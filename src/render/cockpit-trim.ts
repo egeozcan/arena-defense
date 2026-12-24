@@ -399,8 +399,33 @@ export function workLamp(kit: CockpitKit, [x, y, z]: Vec, paint: string) {
     32,
   );
   kit.ring(0.097, 0.0125, [x, y, z + 0.034], SILVER, { finish: CHROME });
-  kit.ring(0.0675, 0.0055, [x, y, z - 0.0725], CREAM);
-  kit.ball(0.02, [x, y, z - 0.108], SILVER, { finish: CHROME }, [1, 1, 0.6]);
+  // The housing behind it: a dark cap with ribs that carry the heat away.
+  kit.turned(
+    [
+      [0, -0.128],
+      [0.034, -0.126],
+      [0.05, -0.116],
+      [0.058, -0.094],
+      [0.07, -0.08],
+      [0.074, -0.066],
+      [0, -0.066],
+    ],
+    [x, y, z],
+    INK,
+    { rot: [Math.PI / 2, 0, 0], finish: SATIN },
+    28,
+  );
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.2;
+    kit.block(
+      [0.011, 0.05, 0.05],
+      [x + Math.cos(a) * 0.05, y + Math.sin(a) * 0.05, z - 0.096],
+      INK,
+      { rot: [0, 0, a + Math.PI / 2], finish: SATIN },
+      0.004,
+    );
+  }
+  kit.ball(0.013, [x, y, z - 0.126], SILVER, { finish: CHROME }, [1, 1, 0.6]);
   // Its bracket and the cable that runs down into the body.
   for (const s of [-1, 1]) {
     kit.bar([x + s * 0.106, y, z], [x + s * 0.106, y - 0.13, z], 0.011, INK, SATIN);

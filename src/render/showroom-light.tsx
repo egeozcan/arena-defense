@@ -12,7 +12,7 @@ interface Lamp {
   size: number;
 }
 
-const WARM = [1, 0.67, 0.34] as const;
+const WARM = [1, 0.76, 0.5] as const;
 const tint = (color: readonly number[], power: number) =>
   color.map((c) => c * power) as unknown as [number, number, number];
 
@@ -40,8 +40,8 @@ const LAMPS: Lamp[] = [
   { at: [-9, 7, 8], color: tint([0.62, 0.74, 1], 1.0), reach: 16, size: 1.4 },
   { at: [6, 7, 11], color: tint([1, 0.86, 0.7], 1.0), reach: 16, size: 1.4 },
 ];
-const SKY = [0.3, 0.35, 0.5] as const;
-const GROUND = [0.32, 0.27, 0.25] as const;
+const SKY = [0.62, 0.7, 0.86] as const;
+const GROUND = [0.6, 0.53, 0.5] as const;
 const BACK_WALL = -6.2;
 
 /** Whether any of the solids lies between a point and the point (dx, dy, dz) further. */

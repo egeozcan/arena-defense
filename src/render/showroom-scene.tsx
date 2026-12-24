@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { PerspectiveCamera } from '@react-three/drei';
-import type { Group, SpotLight } from 'three';
+import { Fog, type Group, type SpotLight } from 'three';
 import type { VehicleKind } from '../sim/data';
 import { VehicleModel } from './models';
 import { QualityContext, type Quality } from './motion';
@@ -133,13 +133,13 @@ function Lights({ stage }: { stage: RefObject<Stage> }) {
   }, -1);
   return (
     <>
-      <hemisphereLight args={['#d4deff', '#8a6b52', 0.5]} />
+      <hemisphereLight args={['#dce6ff', '#d9b58e', 0.95]} />
       <group ref={lights}>
         <spotLight
           position={[8.2, 21, 17]}
           penumbra={0.7}
           decay={0}
-          intensity={4.6}
+          intensity={5.2}
           color="#fff0d6"
           castShadow
           shadow-mapSize={[2048, 2048]}
@@ -150,18 +150,18 @@ function Lights({ stage }: { stage: RefObject<Stage> }) {
           shadow-camera-far={40}
         />
         <spotLight
-          position={[-9.5, 7, -7.6]}
+          position={[-9.5, 6.4, -8.6]}
           penumbra={0.7}
           decay={0}
-          intensity={5.4}
-          color="#8fc3ff"
+          intensity={11}
+          color="#a9d2ff"
         />
         <spotLight
-          position={[9.5, 6, -6.2]}
+          position={[9.5, 5.4, -7.4]}
           penumbra={0.7}
           decay={0}
-          intensity={2.4}
-          color="#ffb05c"
+          intensity={7}
+          color="#ffe0b4"
         />
       </group>
     </>
@@ -211,21 +211,27 @@ export function ShowroomScene({
   useEffect(() => () => glow.dispose(), [glow]);
   // The vehicle and the stand are sharp, the far wall a little less.
   const camera = useThree((state) => state.camera);
+  const scene = useThree((state) => state.scene);
   const develop = useMemo(() => {
     const look: Look = { ...GARAGE, focus: [0, 0.1, 1, 2] };
     return () => {
       const far = camera.position.length();
       look.focus![2] = far + 3.4;
       look.focus![3] = far + 13;
+      if (scene.fog instanceof Fog) {
+        // Air gathers behind the stand, never in front of it.
+        scene.fog.near = far + 1.6;
+        scene.fog.far = far + 25;
+      }
       return look;
     };
-  }, [camera]);
+  }, [camera, scene]);
   return (
     <QualityContext.Provider value={quality}>
       <PerspectiveCamera makeDefault fov={30} position={[0, 3, 12]} near={0.5} far={70} />
       <CameraRig stage={stage} free={area} still={still} />
-      <color attach="background" args={['#141c36']} />
-      <fog attach="fog" args={['#18233f', 14, 48]} />
+      <color attach="background" args={['#5d6a8c']} />
+      <fog attach="fog" args={['#76829f', 14, 48]} />
       <Lights stage={stage} />
       <group position={[0, FLOOR, 0]}>
         <primitive object={room.set} dispose={null} />

@@ -733,8 +733,8 @@ function Boards({ at, side }: { at: Vec; side: number }) {
               key={i}
               position={[i * 0.108, 0, 0.018]}
               rotation={[0, 0, i % 2 ? 0.5 : -0.5]}
-              size={[0.05, 0.15, 0.012]}
-              color={gun}
+              size={[0.036, 0.15, 0.022]}
+              color="#1f8a54"
             />
           ))}
         </group>

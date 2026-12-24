@@ -118,7 +118,7 @@ function groundRelief() {
   relief.minFilter = LinearMipmapLinearFilter;
   relief.magFilter = LinearFilter;
   relief.generateMipmaps = true;
-  relief.anisotropy = 8;
+  relief.anisotropy = 16;
   relief.needsUpdate = true;
   return relief;
 }
@@ -131,13 +131,25 @@ const head = /* glsl */ `
   uniform vec2 uSize;
   vec2 groundLean = vec2(0.0);
   varying vec3 vPlaceW;
-  float groundHeight = 0.0;
   float groundGloss = 0.0;
   /** Two scales, turned against each other, so that no copy shows. */
   vec4 reliefAt(vec2 p) {
     vec4 small = texture2D(uRelief, p / ${TILE.toFixed(2)});
     vec4 large = texture2D(uRelief, vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) / ${(TILE * 2.6).toFixed(2)} + 0.31);
     return small * 0.68 + large * 0.32;
+  }
+  /** Earth, concrete, stones and lawn, then straw and tarmac: how much of each lies here. */
+  vec4 groundKind = vec4(0.0);
+  vec2 groundCover = vec2(0.0);
+  /** Metres that the ground stands up at a place, for the light to rake over. */
+  float groundRise(vec2 p) {
+    vec4 h = reliefAt(p);
+    float chip = texture2D(uRelief, p / 0.92 + 0.17).b;
+    float rise = h.r * 0.05 * groundKind.x + h.g * 0.012 * groundKind.y + chip * 0.009 * groundCover.y;
+    rise = mix(rise, h.b * 0.055, groundKind.z);
+    rise = mix(rise, h.a * 0.05, groundKind.w);
+    float stalk = texture2D(uStraw, p * 0.44).g * 0.7 + texture2D(uStraw, p.yx * 0.19 + 0.4).g * 0.3;
+    return mix(rise, stalk * 0.05, smoothstep(0.3, 0.55, groundCover.x + (stalk - 0.5) * 0.5) * step(0.02, groundCover.x));
   }`;
 
 /** How each kind of ground takes the light. Weights: earth, concrete, stones, lawn and straw. */
@@ -158,15 +170,13 @@ const matters = /* glsl */ `
     c = mix(c, base * mix(vec3(0.6, 0.7, 0.62), vec3(1.3, 1.26, 0.98), smoothstep(0.08, 0.6, h.a)), lawn);
     // Tarmac is a bed of small stones, worn flat and dark in between.
     vec4 chips = texture2D(uRelief, p / 0.92 + 0.17);
-    c = mix(c, base * mix(vec3(0.5, 0.52, 0.58), vec3(1.42, 1.4, 1.36), smoothstep(0.1, 0.86, chips.b)), tar);
-    groundHeight = h.r * 0.05 * earth + h.g * 0.012 * poured + chips.b * 0.009 * tar;
-    groundHeight = mix(groundHeight, h.b * 0.055, stony);
-    groundHeight = mix(groundHeight, h.a * 0.05, lawn);
+    c = mix(c, base * mix(vec3(0.66, 0.67, 0.72), vec3(1.3, 1.29, 1.26), smoothstep(0.1, 0.86, chips.b)), tar);
+    groundKind = vec4(earth, poured, stony, lawn);
+    groundCover = vec2(straw, tar);
     if (straw > 0.02) {
       float stalk = texture2D(uStraw, p * 0.44).g * 0.7 + texture2D(uStraw, p.yx * 0.19 + 0.4).g * 0.3;
       float laid = smoothstep(0.3, 0.55, straw + (stalk - 0.5) * 0.5);
       c = mix(c, base * mix(vec3(0.5, 0.42, 0.34), vec3(1.26, 1.22, 1.08), smoothstep(0.1, 0.72, stalk)), laid);
-      groundHeight = mix(groundHeight, stalk * 0.05, laid);
     }
     groundGloss = poured * (0.16 + 0.24 * h.g) * (1.0 - stony) + boards * 0.2 + tar * 0.2 * chips.b;
     GROUND_LAY
@@ -200,7 +210,6 @@ const lay = /* glsl */ `
       // From high up a crack is a thin grey line, not a black one.
       float near = 1.0 - smoothstep(0.02, 0.05, max(length(dFdx(p)), length(dFdy(p))));
       c = mix(c * (1.0 + lip * 0.16), base * mix(vec3(0.62, 0.6, 0.6), vec3(0.24, 0.23, 0.25), near), open);
-      groundHeight -= open * 0.03;
       groundGloss *= 1.0 - open;
     }`;
 
@@ -209,14 +218,15 @@ const bumps = /* glsl */ `
   // The floor is level, so its lean in the world is the lean of its normal.
   normal = normalize(normal - (viewMatrix * vec4(groundLean.x, 0.0, groundLean.y, 0.0)).xyz);
   {
-    vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition);
-    float pixel = max(length(px), length(py));
-    float keep = 1.0 - smoothstep(0.02, 0.12, pixel);
+    // Measured on the ground and not from pixel to pixel, which would print its little squares.
+    vec2 p = vPlaceW.xz;
+    float pixel = max(length(dFdx(p)), length(dFdy(p)));
+    float keep = 1.0 - smoothstep(0.05, 0.22, pixel);
     if (keep > 0.0) {
-      vec2 lean = vec2(dFdx(groundHeight), dFdy(groundHeight)) * keep;
-      vec3 across = cross(-py, normal), down = cross(normal, -px);
-      float det = dot(-px, across);
-      normal = normalize(abs(det) * normal - sign(det) * (lean.x * across + lean.y * down));
+      float reach = max(0.011, pixel * 0.35), here = groundRise(p);
+      vec2 lean = vec2(groundRise(p + vec2(reach, 0.0)), groundRise(p + vec2(0.0, reach))) - here;
+      lean *= keep / reach;
+      normal = normalize(normal - (viewMatrix * vec4(lean.x, 0.0, lean.y, 0.0)).xyz);
     }
   }`;
 

@@ -1,7 +1,7 @@
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { Random } from '../sim/data';
 import { Box, Enamel, type Vec } from './vehicle-parts';
-import { roundness, turned } from './vehicle-shapes';
+import { bentTine, roundness, turned } from './vehicle-shapes';
 
 export const ink = '#203741',
   steel = '#677d83',
@@ -53,35 +53,63 @@ export function Bead({ at, r, wire, color }: { at: Vec; r: number; wire: number;
   );
 }
 
-// Both pickups use a common shaft and offset spiders that carry the tine bars.
-// One parent rotor animates the whole assembly so teeth never separate from their rails.
+/**
+ * Both pickups turn as one: discs on a common shaft carry round bars, and the bars carry fingers of
+ * spring steel, so that no finger ever leaves its rail.
+ */
 export function Pickup({ compact = false }: { compact?: boolean }) {
   const half = compact ? 0.71 : 1.48;
   const r = compact ? 0.17 : 0.29;
   const arms = compact ? 4 : 5;
-  const fingers = compact ? 6 : 12;
+  const fingers = compact ? 8 : 15;
+  const discs = compact ? [-0.62, 0, 0.62] : [-1.42, -0.48, 0.48, 1.42];
+  const turns = Array.from({ length: arms }, (_, i) => (i * Math.PI * 2) / arms);
   return (
     <>
-      <Shaft at={[0, 0, 0]} axis="x" r={0.087} length={2 * half} color={ink} />
-      {Array.from({ length: arms }, (_, i) => (
-        <group key={i} rotation={[(i * Math.PI * 2) / arms, 0, 0]}>
-          <Box
-            position={[0, r, 0]}
-            size={[2 * half, 0.043, 0.052]}
-            color={compact ? ivory : steel}
-          />
-          {(compact ? [-0.61, 0.61] : [-1.4, -0.48, 0.48, 1.4]).map((x) => (
-            <Box key={x} position={[x, r / 2, 0]} size={[0.043, r, 0.064]} color={gold} />
-          ))}
-          {Array.from({ length: fingers }, (_, n) => (
+      <Shaft at={[0, 0, 0]} axis="x" r={compact ? 0.062 : 0.07} length={2 * half} color={ink} />
+      {discs.map((x) => (
+        <group key={x}>
+          <Shaft at={[x, 0, 0]} axis="x" r={r * 0.42} length={0.05} color={gold} facets={20} />
+          <Shaft at={[x, 0, 0]} axis="x" r={r * 0.3} length={0.072} color={steel} facets={20} />
+          <mesh position={[x, 0, 0]} rotation={[0, Math.PI / 2, 0]} castShadow receiveShadow>
+            <torusGeometry args={[r * 0.98, compact ? 0.014 : 0.02, 8, 36]} />
+            <Enamel color={gold} />
+          </mesh>
+          {turns.map((a) => (
             <Box
-              key={n}
-              position={[(n - (fingers - 1) / 2) * 0.23, r + 0.048, -0.021]}
-              size={[0.029, 0.128, 0.026]}
-              rotation={[-0.42, 0, 0]}
-              color={compact ? gold : silver}
+              key={a}
+              position={[x, Math.cos(a) * r * 0.68, Math.sin(a) * r * 0.68]}
+              rotation={[a, 0, 0]}
+              size={[0.024, r * 0.66, compact ? 0.05 : 0.072]}
+              color={gold}
             />
           ))}
+        </group>
+      ))}
+      {turns.map((a) => (
+        <group key={a} rotation={[a, 0, 0]}>
+          <Shaft
+            at={[0, r, 0]}
+            axis="x"
+            r={compact ? 0.02 : 0.026}
+            length={2 * half - 0.04}
+            color={compact ? ivory : silver}
+          />
+          {Array.from({ length: fingers }, (_, n) => {
+            const x = ((n + 0.5) / fingers - 0.5) * (2 * half - 0.12);
+            return (
+              <group key={n} position={[x, r, 0]}>
+                <Shaft at={[0, 0, 0]} axis="x" r={0.034} length={0.034} color={ink} facets={10} />
+                <mesh
+                  geometry={bentTine(0.0105, compact ? 0.12 : 0.17, compact ? 0.05 : 0.075)}
+                  castShadow
+                  receiveShadow
+                >
+                  <Enamel color={compact ? gold : silver} />
+                </mesh>
+              </group>
+            );
+          })}
         </group>
       ))}
     </>

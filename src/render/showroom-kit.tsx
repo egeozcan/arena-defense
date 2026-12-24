@@ -550,12 +550,14 @@ export function workshopMaterial(map: Texture, transparent = false) {
         attribute vec3 bake;
         varying vec3 vSurface;
         varying vec3 vBake;
-        varying float vPool;`,
+        varying float vPool;
+        varying float vBack;`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vPool = 1.0 - smoothstep(3.2, 7.6, length(position.xz));
+        vBack = smoothstep(-2.6, -5.4, position.z);
         vSurface = surface;
         vBake = bake;`,
       );
@@ -565,7 +567,14 @@ export function workshopMaterial(map: Texture, transparent = false) {
         `#include <common>
         varying vec3 vSurface;
         varying vec3 vBake;
-        varying float vPool;`,
+        varying float vPool;
+        varying float vBack;`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        // The wall is a backdrop: its colours step back, so that no vehicle has to compete.
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(0.95, 0.99, 1.08) + 0.012, vBack * 0.42);`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
