@@ -1,6 +1,7 @@
 import {
   BufferAttribute,
   BufferGeometry,
+  Color,
   CylinderGeometry,
   Euler,
   ExtrudeGeometry,
@@ -17,6 +18,7 @@ import {
   UniformsUtils,
   Vector2,
   Vector3,
+  Vector4,
 } from 'three';
 import { RoundedBoxGeometry } from 'three-stdlib';
 import { bent, type Bend } from './bend';
@@ -270,6 +272,13 @@ export class Toy {
   }
 }
 
+/** The brightest blasts at the moment: place in the scene and strength, and their colours. */
+const FLASHES = 4;
+export const flashes = {
+  uFlashAt: { value: Array.from({ length: FLASHES }, () => new Vector4()) },
+  uFlashHue: { value: Array.from({ length: FLASHES }, () => new Color()) },
+};
+
 const vertexShader = /* glsl */ `
   attribute vec3 aPaint;
   attribute vec2 aBelt;
@@ -279,6 +288,7 @@ const vertexShader = /* glsl */ `
   varying vec2 vBelt;
   varying float vHeight;
   varying vec3 vPart;
+  varying vec3 vWorld;
   #include <common>
   #include <shadowmap_pars_vertex>
   void main() {
@@ -289,6 +299,7 @@ const vertexShader = /* glsl */ `
     vBelt = aBelt;
     vHeight = at.y;
     vPart = position;
+    vWorld = at.xyz;
     vec3 transformedNormal = normalize(vNormalV);
     vec4 worldPosition = at;
     #include <shadowmap_vertex>
@@ -298,6 +309,9 @@ const vertexShader = /* glsl */ `
 // greying, and display colours, so that a vehicle has the paint of its portrait.
 const fragmentShader = /* glsl */ `
   uniform vec2 uTravel;
+  uniform vec4 uFlashAt[${FLASHES}];
+  uniform vec3 uFlashHue[${FLASHES}];
+  varying vec3 vWorld;
   varying vec3 vColor;
   varying vec3 vNormalW;
   varying vec3 vNormalV;
@@ -359,13 +373,21 @@ const fragmentShader = /* glsl */ `
     // A rim of sky light all along the upper outline lifts the vehicle off the floor.
     float graze = pow(1.0 - clamp(v.z, 0.0, 1.0), 2.4);
     color += (vec3(0.96, 0.98, 1.0) - color) * graze * smoothstep(-0.15, 0.6, v.y) * 0.78;
+    // Whatever blows up nearby throws its colour on the side that faces it.
+    for (int i = 0; i < ${FLASHES}; i++) {
+      if (uFlashAt[i].w <= 0.0) continue;
+      vec3 there = uFlashAt[i].xyz - vWorld;
+      float far = length(there);
+      float glow = uFlashAt[i].w * smoothstep(5.0, 0.6, far) * smoothstep(-0.25, 0.9, dot(n, there / max(far, 0.01)));
+      color = mix(color, color * (0.35 + uFlashHue[i]) + uFlashHue[i] * 0.62, min(0.85, glow));
+    }
     color = min(color, vec3(1.0));
     gl_FragColor = vec4(color, 1.0);
   }`;
 
 /** `mark` is the stencil value of the vehicle's pixels, 0 for none. */
 export function toyMaterial(mark: number) {
-  return new ShaderMaterial({
+  const material = new ShaderMaterial({
     vertexShader,
     fragmentShader,
     uniforms: UniformsUtils.merge([UniformsLib.lights, { uTravel: { value: new Vector2() } }]),
@@ -375,4 +397,7 @@ export function toyMaterial(mark: number) {
     stencilRef: mark,
     stencilZPass: ReplaceStencilOp,
   });
+  // Shared by the whole fleet, where merging would have made a copy.
+  Object.assign(material.uniforms, flashes);
+  return material;
 }

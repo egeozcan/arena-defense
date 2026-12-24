@@ -15,6 +15,7 @@ import {
   CockpitKit,
   CREAM,
   type Finish,
+  GLOSS,
   GOLD,
   GREY,
   INK,
@@ -429,16 +430,35 @@ export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrad
   );
   pod(kit, LEFT_DIAL, 'dial', paint, kind);
   pod(kit, RIGHT_DIAL, 'gauge', paint, kind);
-  // One jewel per upgrade path under the right gauge; it lights up with the first tier.
+  // A lamp per upgrade path under the right gauge, in its colour: dark glass until the first tier.
   facing(kit, RIGHT_DIAL, () => {
     (['attack', 'speed', 'traction', 'unique'] as const).forEach((path, i) => {
       const a = -Math.PI / 2 + (i - 1.5) * 0.33,
         r = DIAL_RADIUS * (maker === 'foundry' ? 1.55 : 1.9);
+      const [x, y] = [Math.cos(a) * r, Math.sin(a) * r];
+      kit.turned(
+        [
+          [0, 0.03],
+          [0.015, 0.03],
+          [0.0165, -0.01],
+          [0.0148, -0.0165],
+          [0.0122, -0.0165],
+          [0.0115, -0.01],
+          [0, -0.01],
+        ],
+        [x, y, 0],
+        SILVER,
+        { rot: [Math.PI / 2, 0, 0], finish: CHROME },
+        20,
+      );
       kit.ball(
-        0.0115 + tiers[path] * 0.0012,
-        [Math.cos(a) * r, Math.sin(a) * r, -0.016],
-        tiers[path] ? UPGRADE_COLORS[path] : '#3b5265',
-        { finish: tiers[path] ? LAMP : SATIN },
+        0.0112,
+        [x, y, -0.0135],
+        tiers[path]
+          ? UPGRADE_COLORS[path]
+          : new Color(UPGRADE_COLORS[path]).lerp(new Color('#0c1822'), 0.62).getStyle(),
+        { finish: tiers[path] ? LAMP : GLOSS },
+        [1, 1, 0.75 + tiers[path] * 0.06],
       );
     });
   });
@@ -448,11 +468,11 @@ export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrad
   vent(kit, seen(0.354, 0.885, 0.7));
   facing(kit, seen(0.648, 0.885, 0.69), () => buildSignature(kit, kind, paint));
   // Plates riveted beside the dials.
-  facing(kit, seen(0.075, 0.955, 0.66), () => {
+  facing(kit, seen(0.075, 0.905, 0.56), () => {
     kit.block([0.128, 0.068, 0.012], [0, 0, 0.004], SILVER, { finish: STEEL }, 0.005);
     kit.decal('caution', 0.116, 0.056, [0, 0, -0.0035]);
   });
-  facing(kit, seen(0.925, 0.955, 0.66), () => {
+  facing(kit, seen(0.925, 0.905, 0.56), () => {
     kit.block([0.15, 0.046, 0.012], [0, 0, 0.004], SILVER, { finish: STEEL }, 0.005);
     kit.decal('label', 0.138, 0.034, [0, 0, -0.0035]);
   });

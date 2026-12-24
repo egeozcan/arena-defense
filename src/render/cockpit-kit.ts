@@ -189,38 +189,45 @@ function decalSheet(kind: VehicleKind) {
       ctx.fill();
     }
   });
-  const face = (name: Decal, zones: [string, number, number][], word: string) =>
+  /** An instrument: zones round the edge, ticks, a number at every fifth, and what it tells. */
+  const face = (name: Decal, zones: [string, number, number][], word: string, top: number) =>
     cell(name, () => {
       ctx.translate(128, 128);
       ctx.fillStyle = '#132537';
       ctx.fillRect(-128, -128, 256, 256);
       const dish = ctx.createRadialGradient(0, -20, 10, 0, 0, 128);
-      dish.addColorStop(0, '#2a4a66');
-      dish.addColorStop(1, '#122233');
+      dish.addColorStop(0, '#1d3448');
+      dish.addColorStop(1, '#0c1925');
       ctx.fillStyle = dish;
       ctx.beginPath();
       ctx.arc(0, 0, 124, 0, 7);
       ctx.fill();
       const from = Math.PI * 0.75,
         sweep = Math.PI * 1.5;
-      ctx.lineWidth = 15;
+      ctx.lineWidth = 13;
       for (const [hue, a, b] of zones) {
         ctx.strokeStyle = hue;
         ctx.beginPath();
-        ctx.arc(0, 0, 100, from + sweep * a, from + sweep * b);
+        ctx.arc(0, 0, 108, from + sweep * a, from + sweep * b);
         ctx.stroke();
       }
       for (let i = 0; i <= 20; i++) {
         ctx.save();
         ctx.rotate(from + (sweep * i) / 20);
         ctx.fillStyle = CREAM;
-        ctx.fillRect(i % 5 ? 74 : 64, -2.5, i % 5 ? 12 : 22, 5);
+        ctx.fillRect(i % 5 ? 88 : 80, i % 5 ? -2 : -3.5, i % 5 ? 11 : 19, i % 5 ? 4 : 7);
         ctx.restore();
       }
       ctx.fillStyle = CREAM;
-      ctx.font = '700 27px "Lilita One", Arial, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(word, 0, 72);
+      ctx.textBaseline = 'middle';
+      ctx.font = '31px "Lilita One", Arial, sans-serif';
+      for (let i = 0; i <= 4; i++) {
+        const a = from + (sweep * i) / 4;
+        ctx.fillText(String((top * i) / 4), Math.cos(a) * 58, Math.sin(a) * 58 + 1);
+      }
+      ctx.font = '36px "Lilita One", Arial, sans-serif';
+      ctx.fillText(word, 0, 87);
     });
   face(
     'dial',
@@ -230,6 +237,7 @@ function decalSheet(kind: VehicleKind) {
       ['#f2553c', 0.77, 1],
     ],
     'km/h',
+    80,
   );
   face(
     'gauge',
@@ -248,6 +256,7 @@ function decalSheet(kind: VehicleKind) {
       bulldozer: 'PUSH',
       mixer: 'MIX',
     }[kind],
+    8,
   );
   cell('badge', () => {
     // Numbers match the deployment hotkeys and the plate on the outside of the vehicle.
@@ -383,8 +392,11 @@ function decalSheet(kind: VehicleKind) {
     }
   });
   cell('label', (w, h) => {
-    ctx.fillStyle = paint;
+    ctx.fillStyle = '#1b3145';
     ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = paint;
+    ctx.fillRect(0, 0, w, 7);
+    ctx.fillRect(0, h - 7, w, 7);
     ctx.fillStyle = CREAM;
     ctx.font = '40px "Lilita One", Arial, sans-serif';
     ctx.textAlign = 'center';
@@ -539,7 +551,20 @@ export function cockpitMaterial(kind: VehicleKind) {
           * (1.0 - vSurf.y) * 1.1 * smoothstep(-0.5, 1.0, tilt);
         // The bright ground outside shines up under the windscreen.
         reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.1, 0.075, 0.05)
-          * within * smoothstep(0.35, 0.95, vCab.z);`,
+          * within * smoothstep(0.35, 0.95, vCab.z);
+        // Bare metal shows the sky over a dark horizon and the warm ground under it, or it would
+        // pass for white plastic.
+        float bare = smoothstep(0.4, 0.55, vSurf.y);
+        if (bare > 0.0) {
+          float up = (transpose(mat3(viewMatrix)) * reflect(-normalize(vViewPosition), normal)).y;
+          vec3 room = mix(vec3(0.05, 0.07, 0.1), vec3(0.5, 0.4, 0.3), smoothstep(-0.95, -0.2, up));
+          room = mix(room, vec3(0.04, 0.055, 0.08), exp(-pow((up - 0.02) * 6.0, 2.0)));
+          room = mix(room, vec3(0.86, 0.94, 1.0), smoothstep(0.1, 0.6, up));
+          reflectedLight.indirectSpecular =
+            mix(reflectedLight.indirectSpecular, room * diffuseColor.rgb * 0.9, bare);
+          reflectedLight.directDiffuse *= 1.0 - 0.6 * bare;
+          reflectedLight.indirectDiffuse *= 1.0 - 0.6 * bare;
+        }`,
       )
       // As on the bodies outside: full light deepens a colour instead of bleaching it.
       .replace(
@@ -587,6 +612,7 @@ export class CockpitKit {
   add(geometry: BufferGeometry, local: Matrix4, hue: string, finish: Finish, decal?: Decal) {
     const part = geometry.index ? geometry.toNonIndexed() : geometry;
     if (part !== geometry) geometry.dispose();
+    const dusk = part.attributes.dusk;
     for (const name of Object.keys(part.attributes))
       if (!['position', 'normal', 'uv'].includes(name)) part.deleteAttribute(name);
     part.clearGroups();
@@ -605,7 +631,15 @@ export class CockpitKit {
         const [low, high, strength] = this.shade;
         light -= strength * (1 - Math.min(1, Math.max(0, (at.getY(i) - low) / (high - low))));
       }
-      colors.set([color.r * light, color.g * light, color.b * light], i * 3);
+      const less = dusk?.getX(i) ?? 0;
+      colors.set(
+        [
+          color.r * light * (1 - 0.5 * less),
+          color.g * light * (1 - 0.68 * less),
+          color.b * light * (1 - 0.82 * less),
+        ],
+        i * 3,
+      );
       surf.set(finish, i * 3);
       map[i * 2] = (cx + (uv ? uv.getX(i) * (cw - 4) + 2 : 0)) / SHEET;
       map[i * 2 + 1] = 1 - (cy + (uv ? (1 - uv.getY(i)) * (ch - 4) + 2 : 0)) / SHEET;
@@ -697,16 +731,28 @@ export class CockpitKit {
       for (const p of [points[0], points[points.length - 1]]) this.ball(r, p, hue, { finish });
   }
 
-  /** A limb through the points: `thick` gives its radius from 0 at the root to 1 at the tip. */
-  limb(points: Vec[], thick: (t: number) => number, hue: string, finish: Finish) {
+  /**
+   * A limb through the points: `thick` gives its radius from 0 at the root to 1 at the tip. Where
+   * it has neighbours on both sides of `beside` it is dusky there, so that each stands apart.
+   */
+  limb(
+    points: Vec[],
+    thick: (t: number) => number,
+    hue: string,
+    finish: Finish,
+    beside: Vec = [0, 0, 0],
+  ) {
     const curve = new CatmullRomCurve3(points.map((p) => new Vector3(...p))),
       rings = 26,
       round = 14,
       tube = new TubeGeometry(curve, rings, 1, round, false);
-    const { position, normal } = tube.attributes;
+    const { position, normal } = tube.attributes,
+      dusk = new Float32Array(position.count);
     for (let i = 0; i < position.count; i++) {
       const t = Math.floor(i / (round + 1)) / rings,
-        less = 1 - thick(t);
+        less = 1 - thick(t),
+        [x, y, z] = beside;
+      dusk[i] = Math.abs(normal.getX(i) * x + normal.getY(i) * y + normal.getZ(i) * z) ** 1.5;
       position.setXYZ(
         i,
         position.getX(i) - normal.getX(i) * less,
@@ -715,6 +761,7 @@ export class CockpitKit {
       );
     }
     tube.computeVertexNormals();
+    tube.setAttribute('dusk', new BufferAttribute(dusk, 1));
     this.add(tube, new Matrix4(), hue, finish);
     const tip = points[points.length - 1];
     this.ball(thick(1), tip, hue, { finish });

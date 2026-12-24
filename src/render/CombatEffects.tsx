@@ -16,12 +16,13 @@ import { vehicleStats } from '../sim/capabilities';
 import { sample } from '../sim/projectiles';
 import type { ImpactEvent, PopEvent } from '../sim/engine';
 import type { SimView } from '../ui/sim-client';
-import { LANDING, SCRAP_TICKS, TREAD_TICKS } from '../ui/traces';
+import { LANDING, SCRAP_TICKS, STAIN_TICKS, TREAD_TICKS } from '../ui/traces';
 import { drawStreams } from './streams';
 import { clearOfVehicles, CRUMBS, LEAD, PopRanks, SUPPORT, underBalloons } from './crowd';
 import { useCalm, useQuality } from './motion';
-import { LAY, SHAPE, smoke, SpriteBatch } from './sprites';
+import { LAY, rgb, SHAPE, smoke, SpriteBatch } from './sprites';
 import { merge, paint, PropBatch } from './toon-props';
+import { flashes } from './toy-kit';
 
 const forward = new Vector3(0, 0, 1);
 const DROPS = 900;
@@ -123,7 +124,7 @@ const powders = new Map<string, string>();
 function powder(hue: string) {
   let pale = powders.get(hue);
   if (!pale)
-    powders.set(hue, (pale = `#${new Color(hue).lerp(new Color('#fff3dd'), 0.34).getHexString()}`));
+    powders.set(hue, (pale = `#${new Color(hue).lerp(new Color('#ffe6c4'), 0.16).getHexString()}`));
   return pale;
 }
 // Repeatable scatter, so an effect looks the same on every frame it is drawn.
@@ -145,7 +146,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
       flecks: new PropBatch(paint(new BoxGeometry(), '#ffffff'), 1200),
       shreds: new PropBatch(shredGeometry(), 1000, { twoSided: true, shine: 0.8 }),
       settled: new PropBatch(shredGeometry(), 300, { twoSided: true, shine: 0.3 }),
-      puffs: new SpriteBatch(420, 3),
+      puffs: new SpriteBatch(720, 3),
       coins: new PropBatch(coinGeometry(), 90, { shine: 1 }),
     }),
     [],
@@ -238,7 +239,10 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         angle,
       );
 
-    /** A cloud of dust or smoke; `old` runs from 0 to 1, `seed` tells it from the others. */
+    /**
+     * A cloud of dust or smoke; `old` runs from 0 to 1, `seed` tells it from the others. With
+     * `fire` it starts as a ball of flame and burns out.
+     */
     const puff = (
       x: number,
       y: number,
@@ -247,11 +251,13 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
       hue: string,
       old: number,
       seed: number,
+      fire = false,
     ) => {
       size *= clear(x, y, z) * (overview ? 1.35 : 0.75);
       if (size <= 0.03) return;
       y = Math.max(size * 0.5, y);
-      puffs.add(SHAPE.smoke, LAY.face, x, y, z, size, size * 0.94, hue, 1, smoke(seed, old));
+      const shape = fire ? SHAPE.blast : SHAPE.smoke;
+      puffs.add(shape, LAY.face, x, y, z, size, size * 0.94, hue, 1, smoke(seed, old));
     };
     /** What flashes above the floor lights it up: `t` runs from 0 to 1 as it dies away. */
     const lightFloor = (x: number, z: number, r: number, hue: string, t: number, much = 1) => {
@@ -332,6 +338,23 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
           0,
           t.heading,
         );
+    }
+    for (const s of sim.traces?.stains ?? []) {
+      const age = now - s.tick;
+      if (age < 4) continue;
+      const wide = s.size * bold * (1 - 0.35 * Math.exp(-age / 6));
+      treads.add(
+        SHAPE.powder,
+        LAY.floor,
+        s.x,
+        0.086,
+        s.z,
+        wide,
+        wide,
+        powder(s.color),
+        0.62 * Math.min(1, age / 10, (STAIN_TICKS - age) / 260),
+        s.x * 3.1 + s.z,
+      );
     }
     const scraps = sim.traces?.scraps ?? [];
     // Some fly to where nobody looks. What stays is large enough not to pass for straw.
@@ -592,6 +615,11 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
       }
     }
 
+    // The vehicles catch the light of the last few blasts.
+    let lamps = 0;
+    const { uFlashAt, uFlashHue } = flashes;
+    for (const flash of uFlashAt.value) flash.w = 0;
+
     for (let index = sim.events.length - 1; index >= 0; index--) {
       const e = sim.events[index];
       const age = (now - e.tick) / 60;
@@ -610,9 +638,21 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
       const size = bold * (crowded ? 1.25 : power) * small(e.x, e.y, e.z) * spend.star;
       if (!calm && rank !== CRUMBS && age < 0.3 && e.y < 5)
         lightFloor(e.x, e.z, size * 2.1, e.color, age / 0.3, share);
-      // One bright beat: a star in the balloon's colour around a white heart, then a ring.
-      if (!calm && age < 0.13) {
-        const t = age / 0.13,
+      if (!calm && lead && age < 0.34 && lamps < uFlashAt.value.length) {
+        const far = 1 - age / 0.34;
+        uFlashAt.value[lamps].set(
+          e.x - sim.arena.width / 2,
+          e.y,
+          e.z - sim.arena.depth / 2,
+          0.95 * far * (0.5 + 0.5 * share),
+        );
+        uFlashHue.value[lamps++]
+          .setRGB(...rgb(e.color))
+          .lerp(color.setRGB(1, 0.72, 0.3), far * 0.6);
+      }
+      // One bright beat: a star in the balloon's colour around a white heart.
+      if (!calm && age < 0.1) {
+        const t = age / 0.1,
           star = size * (0.7 + t * 0.6) * (0.72 + 0.28 * share),
           turn = e.id * 0.37;
         if (lead)
@@ -636,20 +676,22 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         const t = age / 0.36,
           open = 1 - (1 - t) ** 3;
         const ring = size * (0.45 + open * 0.85);
-        sprite(
-          air,
-          SHAPE.wave,
-          LAY.face,
-          e.x,
-          e.y,
-          e.z,
-          ring,
-          ring,
-          e.color,
-          (calm ? 0.5 : lead ? 1 : 0.65) * Math.min(1, (1 - t) * 2) * Math.sqrt(share),
-          t,
-          0.08,
-        );
+        // Without the cloud, or far from it, a ring has to tell that something popped here.
+        if (calm || !lead)
+          sprite(
+            air,
+            SHAPE.wave,
+            LAY.face,
+            e.x,
+            e.y,
+            e.z,
+            ring,
+            ring,
+            e.color,
+            0.55 * Math.min(1, (1 - t) * 2) * Math.sqrt(share),
+            t,
+            0.08,
+          );
         if (e.y < 2.4 && !calm && lead)
           sprite(
             floor,
@@ -688,25 +730,45 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             t * 0.9,
           );
         }
-      // Flash, then rubber, and last the powder from inside: one cloud that opens out, with a few
-      // wisps thrown off it.
-      if (!calm && age > 0.06 && age < 0.74 && lead)
-        for (let i = 0; i < 1 + some(3); i++) {
+      // Flash, then rubber, and last the powder from inside: a ball of fire that burns out into
+      // one coloured cloud, with lumps of the same thrown off it all round.
+      if (!calm && age > 0.025 && age < 0.8 && rank !== CRUMBS)
+        for (let i = 0; i < 1 + (lead ? some(5) : 0); i++) {
           const angle = e.id + i * 2.4,
-            t = (age - 0.06 - (i ? 0.05 : 0)) / 0.63,
-            open = 1 - (1 - t) ** 3,
-            r = i ? size * (0.35 + open * 0.75) : 0;
+            t = (age - 0.025 - (i ? 0.03 : 0)) / (0.6 + (i ? scatter(e.id + i * 3) * 0.17 : 0.1)),
+            open = 1 - (1 - t) ** 4,
+            r = i ? size * (0.3 + open * 0.62) : 0;
           if (t <= 0 || t >= 1) continue;
           puff(
             e.x + Math.cos(angle) * r,
-            e.y + Math.sin(i * 2.1 + e.id) * r * 0.4 + t * 0.7,
+            e.y + Math.sin(i * 2.1 + e.id) * r * 0.5 + t * 0.9,
             e.z + Math.sin(angle) * r,
-            size * (i ? 0.2 + scatter(e.id + i) * 0.16 : 0.62) * (0.5 + open * 0.55),
+            size * (i ? 0.26 + scatter(e.id + i) * 0.2 : 0.66) * (0.5 + open * 0.55),
             powder(e.color),
             t,
             e.id + i * 11,
+            true,
           );
         }
+      // The blast sweeps the floor, and dust rolls away from it in a ring.
+      if (!calm && lead && e.y < 2.6 && age > 0.04 && age < 0.66) {
+        const t = (age - 0.04) / 0.62,
+          open = 1 - (1 - t) ** 3,
+          billows = some(crowded ? 5 : 9);
+        for (let i = 0; i < billows; i++) {
+          const angle = (i / billows) * Math.PI * 2 + e.id,
+            r = size * (0.55 + open * (0.95 + scatter(e.id + i * 5) * 0.35));
+          puff(
+            e.x + Math.cos(angle) * r,
+            0.12 + t * 0.3,
+            e.z + Math.sin(angle) * r,
+            size * (0.17 + scatter(e.id * 2 + i) * 0.1) * Math.sin((0.2 + t * 0.8) * Math.PI),
+            sim.arena.kind === 'barn' ? '#d3a866' : '#c2b094',
+            t,
+            e.id + i * 7,
+          );
+        }
+      }
       if (!calm && age < 0.3 && spend.sparks) {
         // Sparks: short bright strokes thrown clear of the ring.
         const t = age / 0.3,
@@ -780,7 +842,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             scale *
               clear(obj.position.x, obj.position.y, obj.position.z) *
               (0.52 + rise * 0.4) *
-              (overview ? 0.82 : share < 0.6 ? 0.8 : 1) *
+              (overview ? (lead ? 1.02 : 0.82) : share < 0.6 ? 0.8 : 1) *
               Math.min(1, (life - age) / 0.28) *
               (0.75 + drag * 0.25),
           );
@@ -950,7 +1012,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             (0.2 + scatter(i * 3 + v.id) * 0.13) *
             Math.sin(Math.min(1, t * 1.15 + 0.08) * Math.PI) *
             power,
-          soil ? '#e6c98f' : '#ddd6c6',
+          soil ? '#d9b374' : '#c9bca4',
           t,
           i * 3 + v.id,
         );

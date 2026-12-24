@@ -1061,6 +1061,8 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
       stray = 0.4 + 3.6 * p.rng.next() ** 2.4,
       [x, z] = [gx + gw / 2 + c * (out * far + stray), middle + k * (out * deep + stray)],
       size = p.between(0.04, 0.12);
+    // The road is swept by whoever drives on it.
+    if (z < road + half + 0.35) continue;
     p.rect(x + 0.03, z + 0.04, size, size * 0.8, '#5c4632', 0.4);
     p.rect(x, z, size, size * 0.8, p.pick(['#dcbb80', '#c9a468', '#e8cd98']), 0.95);
   }

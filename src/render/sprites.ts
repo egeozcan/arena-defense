@@ -41,6 +41,10 @@ export const SHAPE = {
   tread: 19,
   /** A cloud of smoke or dust; its parameter comes from `smoke()`. Leave its angle at 0. */
   smoke: 20,
+  /** The same cloud with fire in it, that burns out as it ages. */
+  blast: 21,
+  /** Powder that came down on the floor: a ragged stain with specks thrown clear of it. */
+  powder: 22,
 } as const;
 /** Which of many clouds it is, a whole number, and its age from 0 to 1, as one parameter. */
 export const smoke = (seed: number, age: number) =>
@@ -105,6 +109,13 @@ const fragmentShader = /* glsl */ `
   // 1 inside, 0 outside, one pixel soft.
   float inside(float d) { return clamp(0.5 - d / max(fwidth(d), 1e-5), 0.0, 1.0); }
   float box(vec2 p, vec2 b) { vec2 d = abs(p) - b; return max(d.x, d.y); }
+  float luck(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  float cloudy(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(luck(i), luck(i + vec2(1.0, 0.0)), f.x),
+      mix(luck(i + vec2(0.0, 1.0)), luck(i + 1.0), f.x), f.y);
+  }
   float chevron(vec2 p) {
     p.x = abs(p.x);
     return max(abs(p.y + p.x * 0.6) - 0.15, p.x - 0.74);
@@ -229,7 +240,7 @@ const fragmentShader = /* glsl */ `
       float lug = abs(fract(vP.y + across * 0.32) - 0.5);
       float soft = max(fwidth(vP.y), 0.03);
       a = smoothstep(1.0, 0.72, across) * (0.42 + 0.58 * smoothstep(0.25 + soft, 0.25 - soft, lug));
-    } else if (shape == 20) {
+    } else if (shape == 20 || shape == 21) {
       // A cloud as a comic draws it: billows that melt into one body, one side in the sun and the
       // other in a deep shade of the same colour. With age it opens out and is eaten into curls.
       float seed = floor(param), old = fract(param);
@@ -253,15 +264,41 @@ const fragmentShader = /* glsl */ `
       n = normalize(n / max(all, 1e-4) + vec3(0.0, 0.0, 1e-3));
       float curl = sin(vP.x * 9.0 + seed * 3.0 + sin(vP.y * 7.0 + seed) * 1.6)
         * sin(vP.y * 8.0 - seed + sin(vP.x * 6.0) * 1.4) * 0.5 + 0.5;
-      a = inside(0.03 + old * old * 0.3 + old * 0.34 * (curl - 0.25) - top);
+      float eaten = 0.03 + old * old * 0.3 + old * 0.34 * (curl - 0.25);
+      a = inside(eaten - top);
       float sun = dot(n, normalize(vec3(-0.42, 0.72, 0.5)));
-      vec3 deep = pow(vColor.rgb, vec3(1.35)) * vec3(0.62, 0.5, 0.72);
-      vec3 pale = mix(vColor.rgb, vec3(0.98, 0.95, 0.88), 0.55);
+      vec3 deep = pow(vColor.rgb, vec3(1.5)) * vec3(0.56, 0.44, 0.64);
+      vec3 pale = mix(vColor.rgb, vec3(0.98, 0.95, 0.88), 0.4);
       color = mix(deep, vColor.rgb, smoothstep(0.02, 0.2, sun));
-      color = mix(color, pale, smoothstep(0.5, 0.68, sun));
+      color = mix(color, pale, smoothstep(0.58, 0.76, sun));
+      // Its edge is drawn a shade darker, so that it stands out from pale ground.
+      color = mix(color, deep * 0.9, 0.6 * smoothstep(0.075, 0.0, top - eaten));
       // The last of it lets the light through.
       color = mix(color, pale, old * 0.2);
       a *= 1.0 - 0.45 * smoothstep(0.6, 1.0, old);
+      if (shape == 21) {
+        // It cools from the rim inward and from curl to curl: white, yellow, orange, a last deep
+        // red round the edge of each billow, and then only the powder is left.
+        float heat = 1.52 - old * 2.9 + 0.62 * (n.z - 0.62) + 0.34 * (curl - 0.5) + 0.12 * sun;
+        color = mix(color, vec3(0.8, 0.17, 0.1), smoothstep(0.02, 0.12, heat));
+        color = mix(color, vec3(1.0, 0.46, 0.08), smoothstep(0.24, 0.34, heat));
+        color = mix(color, vec3(1.0, 0.8, 0.2), smoothstep(0.55, 0.66, heat));
+        color = mix(color, vec3(1.0, 0.98, 0.84), smoothstep(1.02, 1.16, heat));
+      }
+    } else if (shape == 22) {
+      float seed = param;
+      float turn = atan(vP.y, vP.x);
+      float reach = 0.52 + 0.16 * cloudy(vec2(turn * 2.2 + seed, seed)) + 0.2 * cloudy(vP * 3.4 + seed);
+      // Rays of it were blown out further than the rest.
+      reach += 0.2 * pow(cloudy(vec2(cos(turn), sin(turn)) * 5.0 + seed), 2.0);
+      float grain = cloudy(vP * 15.0 + seed * 3.0);
+      a = smoothstep(reach + 0.1, reach - 0.28, r + (grain - 0.5) * 0.2) * (0.5 + 0.5 * grain);
+      // Where it blew away right under the blast the floor shows again.
+      a *= mix(0.55, 1.0, smoothstep(0.02, 0.3, r));
+      vec2 cell = floor(vP * 11.0 + seed), near = fract(vP * 11.0 + seed) - 0.5;
+      float speck = step(0.86, luck(cell)) * smoothstep(0.34, 0.2, length(near)) * smoothstep(1.0, 0.8, r);
+      a = max(a, speck * 0.8);
+      color *= 0.88 + 0.24 * grain;
     } else {
       // Four chevrons marching toward +y, fading out at both ends of the lane.
       float lane = vP.y * 0.5 + 0.5;

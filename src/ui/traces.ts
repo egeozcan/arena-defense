@@ -21,12 +21,23 @@ export interface Scrap {
   tick: number;
 }
 
+/** Powder from inside a balloon, where it came down. */
+export interface Stain {
+  x: number;
+  z: number;
+  size: number;
+  color: string;
+  tick: number;
+}
+
 export const TREAD_TICKS = 900,
-  SCRAP_TICKS = 720;
+  SCRAP_TICKS = 720,
+  STAIN_TICKS = 840;
 /** Ticks before a scrap lies still: until then the pop itself throws it about. */
 export const LANDING = 30;
 const TREADS = 420,
-  SCRAPS = 300;
+  SCRAPS = 300,
+  STAINS = 60;
 const STEP = 0.6; // Metres of ground to a stretch.
 const JUMP = 3; // Further than this and it was not driven.
 const CRAWLERS = new Set(['excavator', 'crane', 'bulldozer']);
@@ -37,12 +48,13 @@ const scatter = (seed: number) => {
 };
 
 /**
- * What a round leaves lying on the floor for a while: tyre marks and torn balloons. It only
+ * What a round leaves lying on the floor for a while: tyre marks, torn balloons and their powder. It only
  * follows what the simulation reports, and never tells it anything.
  */
 export class Traces {
   readonly treads: Tread[] = [];
   readonly scraps: Scrap[] = [];
+  readonly stains: Stain[] = [];
   private readonly last = new Map<number, { x: number; z: number }>();
   private lastPop = -1;
 
@@ -75,6 +87,18 @@ export class Traces {
     for (const e of events) {
       if (e.tick <= this.lastPop) continue;
       newest = Math.max(newest, e.tick);
+      // Where many pop in one place, their powder makes one stain, not a heap of them.
+      const crowded = this.stains.some(
+        (s) => tick - s.tick < 90 && Math.hypot(s.x - e.x, s.z - e.z) < 1.6,
+      );
+      if (e.y < 3 && !crowded)
+        this.stains.push({
+          x: e.x,
+          z: e.z,
+          size: (e.kind === 'carrier' ? 2.6 : 1.45) * (0.8 + scatter(e.id * 1.9) * 0.45),
+          color: e.color,
+          tick: e.tick,
+        });
       const count = e.kind === 'carrier' ? 9 : e.kind === 'basic' ? 2 : 3;
       for (let i = 0; i < count; i++) {
         const seed = e.id * 7.3 + i * 3.1 + e.tick,
@@ -98,5 +122,6 @@ export class Traces {
     };
     keep(this.treads, TREADS, TREAD_TICKS);
     keep(this.scraps, SCRAPS, SCRAP_TICKS);
+    keep(this.stains, STAINS, STAIN_TICKS);
   }
 }
