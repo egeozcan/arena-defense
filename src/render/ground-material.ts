@@ -203,8 +203,8 @@ const matters = /* glsl */ `
     // Tarmac is a bed of small stones, worn flat and dark in between.
     vec4 chips = texture2D(uRelief, p / 0.92 + 0.17);
     c = mix(c, base * mix(vec3(0.94, 0.94, 0.96), vec3(1.14, 1.14, 1.15), smoothstep(0.1, 0.86, chips.b)), tar);
-    // A low sun would turn it brown.
-    if (!isOrthographic) c *= mix(vec3(1.0), vec3(0.9, 0.95, 1.04), tar);
+    // A low sun would turn it as brown as the sand beside it.
+    if (!isOrthographic) c *= mix(vec3(1.0), vec3(0.6, 0.71, 0.92), tar * (1.0 - boards));
     groundKind = vec4(earth, poured, stony, lawn);
     groundCover = vec2(straw, tar);
     if (straw > 0.02) {

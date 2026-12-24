@@ -48,6 +48,7 @@ import {
 } from './follow-camera';
 import { VehicleScales, type Held } from './vehicle-scale';
 import { FleetOutline, VehicleOutlines } from './VehicleOutlines';
+import './shadow-edges';
 import { FleetTags } from './FleetTags';
 import { AimFx, gustWay, noAim } from './AimFx';
 import { canSwitchDriverSide, driverSide, type DriverInput } from '../sim/vehicle-pilot';
