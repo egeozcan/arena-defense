@@ -7,16 +7,19 @@ export type Finish = 'enamel' | 'satin' | 'metal' | 'chrome' | 'trim';
 const vertexHead = /* glsl */ `
   varying vec3 vBody;
   varying vec3 vBodyN;
-  varying float vHeight;`;
+  varying float vHeight;
+  varying vec3 vAbout;`;
 const vertexBody = /* glsl */ `
   vBody = position;
   vBodyN = normal;
+  vAbout = mat3(modelMatrix) * position;
   vHeight = (modelMatrix * vec4(position, 1.0)).y;`;
 const fragmentHead = /* glsl */ `
   uniform sampler2D uDetail;
   varying vec3 vBody;
   varying vec3 vBodyN;
   varying float vHeight;
+  varying vec3 vAbout;
   vec4 around(vec3 p, vec3 w) {
     return texture2D(uDetail, p.zy) * w.x + texture2D(uDetail, p.xz) * w.y + texture2D(uDetail, p.xy) * w.z;
   }
@@ -118,7 +121,25 @@ const mirror = (much: string) => /* glsl */ `
     radiance = mix(radiance, scene * 0.85, (${much}) * smoothstep(0.3, 0.7, metal));
   }
   #endif`;
+/**
+ * A window wide sky lies in enamel like in a car's door. It hangs near enough that the picture
+ * wanders over a flat panel, which a mirror of things infinitely far away would leave blank.
+ */
+const sheen = /* glsl */ `
+  #include <lights_fragment_maps>
+  {
+    vec3 seen = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
+    seen = normalize(seen * 3.2 + vAbout);
+    float graze = pow(1.0 - clamp(dot(geometryViewDir, geometryNormal), 0.0, 1.0), 2.5);
+    float sky = smoothstep(-0.05, 0.9, seen.y);
+    float strip = smoothstep(0.2, 0.3, seen.y) * smoothstep(0.56, 0.44, seen.y);
+    float ground = smoothstep(0.05, -0.65, seen.y);
+    vec3 light = vec3(0.62, 0.76, 1.0) * sky * 0.05 + vec3(1.0, 0.95, 0.84) * strip * 0.085;
+    reflectedLight.indirectSpecular += light * (0.55 + 1.6 * graze) * (1.0 - dull);
+    reflectedLight.indirectDiffuse *= 1.0 - 0.22 * ground;
+  }`;
 const mirrors: Partial<Record<Finish, string>> = {
+  enamel: sheen,
   metal: mirror('0.5'),
   chrome: mirror('0.9'),
 };

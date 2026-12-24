@@ -658,7 +658,7 @@ function excavator(hue: string, u: VehicleUpgrades): ToyParts {
       [2.06, 1.96],
     ],
     // The stick a tone deeper than the boom, so that the elbow reads.
-    '#f08a16',
+    '#e0a008',
   );
   for (const side of SIDES) tool.rod([side * 0.3, 0.1, 0.62], [side * 0.3, 1.5, 1.42], 0.1, PALE);
   for (const side of SIDES) {

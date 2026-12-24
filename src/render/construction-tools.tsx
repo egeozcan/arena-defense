@@ -1,8 +1,10 @@
+import { Lettering } from './lettering';
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { DoubleSide, PlaneGeometry, Vector2, type Group } from 'three';
 import { SPOUT } from '../sim/projectiles';
-import { Bezel, Hull } from './bodywork';
+import { Hull } from './bodywork';
+import { HeadLamp } from './headlamps';
 import { Box, Coat, Paint } from './vehicle-parts';
 import {
   Alloy,
@@ -21,7 +23,7 @@ import {
   steel,
 } from './construction-parts';
 import { finish } from './construction-finish';
-import { Bolts } from './equipment';
+import { Bolts, Spun } from './equipment';
 import { Flanges, Nipples, Weld } from './fabrication';
 import { Lens } from './lamps';
 import { Ladder, Panel, Seam } from './panels';
@@ -284,15 +286,18 @@ function Excavator({
               </group>
               <Hose
                 points={[
-                  [side * 0.28, -0.07, 0.15],
-                  [side * 0.293, 0.42, 0.222],
-                  [side * 0.265, 1.26, 0.664],
-                  [side * 0.254, 1.72, 0.952],
-                  [side * 0.254, 2.113, 1.743],
-                  [side * 0.225, 2.25, 1.95],
+                  [side * 0.28, -0.07, 0.05],
+                  [side * 0.293, 0.46, 0.09],
+                  [side * 0.262, 1.3, 0.47],
+                  [side * 0.254, 1.9, 0.84],
+                  [side * 0.254, 2.29, 1.66],
+                  [side * 0.225, 2.3, 1.95],
                 ]}
                 radius={0.026}
               />
+              <group position={[side * 0.204, 1.27, 0.69]} rotation={[0, (side * Math.PI) / 2, 0]}>
+                <Lettering at={[0, 0, 0]} turn={[0, 0, -side * 1.117]} size={[0.8, 0.165]} />
+              </group>
             </group>
           ))}
           <group
@@ -396,6 +401,40 @@ function Hook({ kind, tiers, c }: VehicleToolProps) {
 
 /** Radians that the boom is let down on show, where its height would only push us away from it. */
 export const PARKED_BOOM = 0.36;
+/** Rope wound on the winch, turn beside turn. */
+const COILS: [number, number][] = [
+  [0.1, -0.41],
+  ...Array.from({ length: 14 }, (_, i): [number, number][] => {
+    const x = (i - 7) * 0.058;
+    return [
+      [0.264, x],
+      [0.288, x + 0.013],
+      [0.294, x + 0.029],
+      [0.288, x + 0.045],
+    ];
+  }).flat(),
+  [0.264, 0.406],
+  [0.1, 0.41],
+];
+/** The wheel at the tip: two grooves for the ropes. */
+const SHEAVE: [number, number][] = [
+  [0.1, -0.24],
+  [0.31, -0.24],
+  [0.31, -0.222],
+  [0.24, -0.198],
+  [0.24, -0.172],
+  [0.31, -0.148],
+  [0.31, -0.1],
+  [0.27, -0.07],
+  [0.27, 0.07],
+  [0.31, 0.1],
+  [0.31, 0.148],
+  [0.24, 0.172],
+  [0.24, 0.198],
+  [0.31, 0.222],
+  [0.31, 0.24],
+  [0.1, 0.24],
+];
 
 function Crane(props: VehicleToolProps) {
   const { kind, c, tiers, tool, appearance, sim, vehicle, working, cockpit } = props;
@@ -550,18 +589,28 @@ function Crane(props: VehicleToolProps) {
                 </group>
               ))}
             </group>
-            <Pin position={[0, 1.66, -0.35]} width={1.036} radius={0.282} color={c} />
-            {[-0.426, -0.13, 0.13, 0.426].map((x) => (
-              <Rod
-                key={x}
-                from={[x - 0.025, 1.66, -0.35]}
-                to={[x + 0.025, 1.66, -0.35]}
-                radius={0.334}
-                color={steel}
-                segments={18}
+            <Pin position={[0, 1.66, -0.35]} width={1.036} radius={0.25} color={c} />
+            <Spun at={[0, 1.66, -0.35]} way="x" outline={COILS} color="#5d6c77" finish="metal" />
+            {sides.map((side) => (
+              <Spun
+                key={side}
+                at={[side * 0.436, 1.66, -0.35]}
+                way={side > 0 ? 'x' : '-x'}
+                outline={[
+                  [0.1, -0.034],
+                  [0.35, -0.034],
+                  [0.372, -0.02],
+                  [0.372, 0.02],
+                  [0.35, 0.034],
+                  [0.3, 0.034],
+                  [0.28, 0.014],
+                  [0.1, 0.014],
+                ]}
+                color={c}
               />
             ))}
-            <Pin position={[0, 5.44, 3.58]} width={0.68} radius={0.298} />
+            <Pin position={[0, 5.44, 3.58]} width={0.68} radius={0.2} />
+            <Spun at={[0, 5.44, 3.58]} way="x" outline={SHEAVE} color="#8a98a2" finish="metal" />
             {sides.map((side) => (
               <group key={side}>
                 <Plate
@@ -883,10 +932,7 @@ function Mixer({ kind, c, tool, reel, upper, tiers }: VehicleToolProps) {
       {sides.map((side) => (
         <group key={side}>
           <group position={[side * 0.48, 0.99, 1.7]}>
-            <Bezel r={0.125} color={c} />
-            <group position={[0, 0, 0.022]}>
-              <Lens r={0.119} />
-            </group>
+            <HeadLamp kind="mixer" at={[0, 0, 0]} r={0.12} color={c} />
           </group>
           <Box position={[side * 0.49, 0.815, 1.685]} size={[0.16, 0.05, 0.05]} color={gold} />
           <Stripes position={[side * 0.46, 0.66, 1.803]} width={0.42} height={0.11} />

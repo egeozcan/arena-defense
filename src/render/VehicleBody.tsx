@@ -4,8 +4,8 @@ import type { MeshStandardMaterial } from 'three';
 import type { VehicleKind } from '../sim/data';
 import type { SimVehicle } from '../sim/engine';
 import type { SimView } from '../ui/sim-client';
-import { Arch, Bezel, Hull } from './bodywork';
-import { Lens } from './lamps';
+import { Arch, Hull } from './bodywork';
+import { HeadLamp } from './headlamps';
 import { Badge, farmTexture } from './farm-parts';
 import { Box, Paint, type Vec } from './vehicle-parts';
 import { fleetBadge, grilleTexture } from './vehicle-finishes';
@@ -61,18 +61,6 @@ function Lamp({
         metalness={0.25}
       />
     </mesh>
-  );
-}
-
-/** A pair of round lamps gives a machine its face. */
-function HeadLamp({ at, r, color }: { at: Vec; r: number; color: string }) {
-  return (
-    <group position={at}>
-      <Bezel r={r} color={color} />
-      <group position={[0, 0, r * 0.18]}>
-        <Lens r={r * 0.95} />
-      </group>
-    </group>
   );
 }
 
@@ -195,7 +183,10 @@ function Fender({
           ]}
         >
           <Paint position={[0, -0.1, -0.05]} size={[0.13, 0.16, 0.12]} color={ink} />
-          <HeadLamp at={[0, 0.05, 0.02]} r={0.115} color={paint} />
+          {/* The truck has its lamps in the nose. */}
+          {kind !== 'mixer' && (
+            <HeadLamp kind={kind} at={[0, 0.05, 0.02]} r={0.115} color={paint} />
+          )}
           <group position={[side * 0.17, 0.0, 0.0]}>
             <Paint size={[0.12, 0.1, 0.1]} color={ink} />
             <group scale={[0.55, 0.8, 1]}>
@@ -633,7 +624,7 @@ export function EngineDeck({
           {tracked && (
             <group position={[side * 0.724, 1.076, nose + 0.018]}>
               <Paint position={[0, -0.05, -0.02]} size={[0.27, 0.15, 0.128]} color={ink} />
-              <HeadLamp at={[0, 0.07, 0.06]} r={0.105} color={paint} />
+              <HeadLamp kind={kind} at={[0, 0.07, 0.06]} r={0.105} color={paint} />
               <Lamp
                 position={[0, -0.075, 0.05]}
                 role="indicator"

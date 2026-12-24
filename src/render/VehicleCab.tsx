@@ -84,24 +84,86 @@ function Interior({ kind, paint, vehicle }: Pick<CabProps, 'kind' | 'paint' | 'v
   );
 }
 
-/** A post of the cab: stout where it grows out of the door, slender under the roof. */
+/** A post of the cab: a box section that stands in a square shoe and tapers toward the roof. */
 function Pillar({ at, lean = 0, paint }: { at: Vec; lean?: number; paint: string }) {
   return (
     <group position={at} rotation={[lean - Math.PI / 2, 0, 0]}>
       <Hull
         color={paint}
         cuts={[
-          { z: -0.38, w: 0.23, h: 0.23, r: 0.06 },
-          { z: -0.24, w: 0.15, h: 0.15, r: 0.05 },
-          { z: 0.1, w: 0.1, h: 0.105, r: 0.04 },
-          { z: 0.38, w: 0.092, h: 0.1, r: 0.035 },
+          { z: -0.38, w: 0.118, h: 0.122, r: 0.024 },
+          { z: 0.1, w: 0.108, h: 0.112, r: 0.022 },
+          { z: 0.38, w: 0.096, h: 0.102, r: 0.02 },
+        ]}
+      />
+      <Hull
+        color={paint}
+        end={0.012}
+        cuts={[
+          { z: -0.38, w: 0.168, h: 0.172, r: 0.028 },
+          { z: -0.292, w: 0.16, h: 0.164, r: 0.028 },
         ]}
       />
     </group>
   );
 }
 
-function Mirror({ side, x }: { side: number; x: number }) {
+/** A small round one on a bent wire. */
+function RoundMirror({ side, x }: { side: number; x: number }) {
+  return (
+    <group position={[x, 0.62, 0.4]}>
+      <Rod from={[0, 0, 0]} to={[side * 0.13, 0.02, 0.05]} radius={0.016} color={chrome} />
+      <Rod
+        from={[side * 0.13, 0.02, 0.05]}
+        to={[side * 0.2, 0.1, 0.05]}
+        radius={0.016}
+        color={chrome}
+      />
+      <group position={[side * 0.22, 0.17, 0.05]} rotation={[0, side * 0.24, 0]}>
+        <Rod from={[0, 0, -0.028]} to={[0, 0, 0.018]} radius={0.095} color={chrome} segments={22} />
+        <Rod from={[0, 0, 0.01]} to={[0, 0, 0.045]} radius={0.06} color={chrome} segments={18} />
+        <Rod from={[0, 0, -0.034]} to={[0, 0, -0.02]} radius={0.08} color="#8cb7c5" segments={22} />
+      </group>
+    </group>
+  );
+}
+
+/** A tall one between two stays, and a bulging one under it that sees round the corner. */
+function TruckMirror({ side, x }: { side: number; x: number }) {
+  return (
+    <group position={[x, 0.56, 0.42]}>
+      {[0.2, -0.24].map((y) => (
+        <Rod
+          key={y}
+          from={[0, y * 0.8, 0]}
+          to={[side * 0.24, y, 0.04]}
+          radius={0.017}
+          color={chrome}
+        />
+      ))}
+      <Rod
+        from={[side * 0.24, -0.26, 0.04]}
+        to={[side * 0.24, 0.22, 0.04]}
+        radius={0.017}
+        color={chrome}
+      />
+      <group position={[side * 0.25, 0.04, 0.03]} rotation={[0, side * 0.24, 0]}>
+        <Paint size={[0.15, 0.3, 0.066]} color={seal} />
+        <Box position={[0, 0, -0.034]} size={[0.12, 0.265, 0.01]} color="#8cb7c5" />
+        <Box position={[0, 0.07, 0.034]} size={[0.13, 0.035, 0.011]} color="#ffaf24" />
+      </group>
+      <group position={[side * 0.25, -0.185, 0.03]} rotation={[0, side * 0.24, 0]}>
+        <Paint size={[0.15, 0.11, 0.07]} color={seal} />
+        <Box position={[0, 0, -0.036]} size={[0.12, 0.08, 0.01]} color="#8cb7c5" />
+      </group>
+    </group>
+  );
+}
+
+function Mirror({ kind, side, x }: { kind: VehicleKind; side: number; x: number }) {
+  if (kind === 'mixer') return <TruckMirror side={side} x={x} />;
+  if (kind === 'blower' || kind === 'sprayer' || kind === 'baler')
+    return <RoundMirror side={side} x={x} />;
   return (
     <group position={[x, 0.74, 0.36]}>
       <Box
@@ -386,7 +448,7 @@ export function VehicleCab({ kind, paint, vehicle, sim }: CabProps) {
             color={chrome}
           />
           {!(side === 1 && (kind === 'harvester' || narrow)) && (
-            <Mirror side={side} x={side * (half - 0.03)} />
+            <Mirror kind={kind} side={side} x={side * (half - 0.03)} />
           )}
         </group>
       ))}

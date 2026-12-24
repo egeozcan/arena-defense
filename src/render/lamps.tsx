@@ -18,10 +18,18 @@ export const lit = (glow: number) => ({
   clearcoatRoughness: 0.03,
 });
 
-/** A round lens that looks along +z, its rim at the origin. */
-export function Lens({ r, glow = 0.75 }: { r: number; glow?: number }) {
+/** A lens that looks along +z, its rim at the origin. */
+export function Lens({
+  r,
+  glow = 0.75,
+  square = false,
+}: {
+  r: number;
+  glow?: number;
+  square?: boolean;
+}) {
   return (
-    <mesh geometry={lensDome()} scale={[r, r, r * 0.42]}>
+    <mesh geometry={lensDome(square)} scale={[r, r, r * 0.42]}>
       <meshPhysicalMaterial {...lit(glow)} />
     </mesh>
   );

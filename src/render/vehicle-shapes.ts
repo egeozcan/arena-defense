@@ -512,11 +512,20 @@ export function plate(outline: [number, number][], width: number, bevel: number)
 export const ball = () => keep('ball', () => new SphereGeometry(1, 28, 18));
 
 /** A unit lens that bulges along +z. A picture lies flat on it, as if seen from the front. */
-export const lensDome = () =>
-  keep('lens', () => {
+export const lensDome = (square = false) =>
+  keep('lens' + square, () => {
     const dome = new SphereGeometry(1, 28, 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2);
     const [at, uv] = [dome.getAttribute('position'), dome.getAttribute('uv')];
-    for (let i = 0; i < at.count; i++) uv.setXY(i, at.getX(i) / 2 + 0.5, at.getY(i) / 2 + 0.5);
+    for (let i = 0; i < at.count; i++) {
+      const [x, y] = [at.getX(i), at.getY(i)],
+        r = Math.hypot(x, y);
+      uv.setXY(i, x / 2 + 0.5, y / 2 + 0.5);
+      if (!square || !r) continue;
+      // Pull the rim out toward the corners of a square with round ones.
+      const out = ((Math.abs(x) / r) ** 7 + (Math.abs(y) / r) ** 7) ** (-1 / 7);
+      at.setXY(i, x * out, y * out);
+    }
+    if (square) dome.computeVertexNormals();
     return dome;
   });
 

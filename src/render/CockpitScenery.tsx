@@ -550,7 +550,7 @@ function Skyline({ arena: { width: w, depth: d } }: { arena: Arena }) {
   const geometry = useMemo(() => {
     const k = town(w / 2, d / 2, LOW);
     k.group(w * 0.24, LOW, d + 58, 0.35, () => greatWheel(k, 19));
-    return daylight(k.build(), { haze: '#dfd6d6', from: 60, to: 150, middle: [w / 2, d / 2] });
+    return daylight(k.build(), { haze: '#cfdcf0', from: 60, to: 150, middle: [w / 2, d / 2] });
   }, [w, d]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   return <mesh geometry={geometry} material={distant} raycast={() => null} />;

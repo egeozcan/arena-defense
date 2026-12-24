@@ -6,11 +6,11 @@ import { PropKit } from './prop-kit';
 
 type Hues = { wall: string; glass: string; trim: string };
 const PLASTER: Hues[] = [
-  { wall: '#e6c39a', glass: '#38708f', trim: '#fbe8c6' },
-  { wall: '#c4785a', glass: '#2f5f7d', trim: '#f4d2ac' },
-  { wall: '#dcd8c8', glass: '#2f7396', trim: '#fbf6e4' },
-  { wall: '#86b0ac', glass: '#275f7c', trim: '#e8f1e2' },
-  { wall: '#e39c66', glass: '#3a6b87', trim: '#fbe0b6' },
+  { wall: '#edc285', glass: '#2f7ba3', trim: '#ffeec8' },
+  { wall: '#d0694a', glass: '#2a668c', trim: '#f9d3a4' },
+  { wall: '#ece4cf', glass: '#2a86ad', trim: '#ffffff' },
+  { wall: '#6fbab4', glass: '#1f6688', trim: '#eefbe9' },
+  { wall: '#f0954f', glass: '#34729a', trim: '#ffe2ae' },
 ];
 const flat = { made: 'plain' as const };
 
@@ -154,19 +154,19 @@ export function daylight(
 ) {
   const { position: p, normal, color } = geometry.attributes;
   const air = new Color(haze),
-    warm = new Color('#ffdca4'),
-    cool = new Color('#7f9cc8');
+    warm = new Color('#ffd79a'),
+    cool = new Color('#7093dc');
   for (let i = 0; i < p.count; i++) {
     n.fromBufferAttribute(normal, i);
     hue.fromBufferAttribute(color, i);
     const sun = Math.max(0, n.dot(SUN)),
       up = Math.max(0, n.y);
-    lit.copy(hue).multiply(warm).multiplyScalar(1.16);
-    shade.copy(hue).multiply(cool).multiplyScalar(0.84);
+    lit.copy(hue).multiply(warm).multiplyScalar(1.3);
+    shade.copy(hue).multiply(cool).multiplyScalar(0.86);
     hue.lerpColors(shade, lit, Math.min(1, sun * 1.5 + up * 0.35));
     // Air lies thickest over the ground.
     const far = Math.hypot(p.getX(i) - middle[0], p.getZ(i) - middle[1]);
-    const veil = 0.05 + 0.3 * Math.min(1, Math.max(0, (far - from) / (to - from)));
+    const veil = 0.03 + 0.26 * Math.min(1, Math.max(0, (far - from) / (to - from)));
     hue.lerp(air, Math.min(0.88, veil + 0.2 * Math.exp(-Math.max(0, p.getY(i)) / 9)));
     color.setXYZ(i, hue.r, hue.g, hue.b);
   }
