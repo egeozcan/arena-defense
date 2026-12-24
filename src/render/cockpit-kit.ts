@@ -7,6 +7,7 @@ import {
   Color,
   Euler,
   ExtrudeGeometry,
+  IcosahedronGeometry,
   LatheGeometry,
   type Material,
   Matrix4,
@@ -25,6 +26,7 @@ import {
 import { RoundedBoxGeometry } from 'three-stdlib';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Random, VEHICLES, type VehicleKind } from '../sim/data';
+import { leatherTexture } from './leather';
 import { detailTexture } from './surface-paint';
 import { vehicleReflections } from './vehicle-finishes';
 import type { Vec } from './vehicle-parts';
@@ -36,8 +38,10 @@ import type { Vec } from './vehicle-parts';
 export type Finish = readonly [number, number, number];
 export const GLOSS: Finish = [0.3, 0.02, 0],
   SATIN: Finish = [0.52, 0.02, 0],
+  LEATHER: Finish = [0.7, 0, 0],
   RUBBER: Finish = [0.82, 0, 0],
-  CHROME: Finish = [0.2, 0.85, 0],
+  // Not a mirror: what it would show of the dark cab breaks a ring into pieces.
+  CHROME: Finish = [0.27, 0.6, 0],
   STEEL: Finish = [0.36, 0.55, 0],
   LAMP: Finish = [0.35, 0, 0.75],
   MATT: Finish = [0.95, 0, 0];
@@ -155,8 +159,9 @@ function decalSheet(kind: VehicleKind) {
   const known = sheets.get(kind);
   if (known) return known;
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = SHEET;
+  canvas.width = canvas.height = SHEET * 2;
   const ctx = canvas.getContext('2d')!;
+  ctx.scale(2, 2);
   const paint = VEHICLES[kind].color;
   const rng = new Random(77);
   ctx.fillStyle = '#ffffff';
@@ -461,26 +466,24 @@ export function cockpitMaterial(kind: VehicleKind) {
         '#include <begin_vertex>\nvSurf = aSurf; vPart = position; vCab = (uCab * modelMatrix * vec4(position, 1.0)).xyz;',
       );
     shader.uniforms.uDetail = { value: detailTexture() };
+    shader.uniforms.uLeather = { value: leatherTexture() };
     Object.assign(shader.uniforms, cabinSun);
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec3 vSurf; varying vec3 vPart; uniform sampler2D uDetail; float grain = 0.0; float soft = 0.0;${cabin}
-        vec2 pore(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
-        /** Leather: small cushions with creases between them. */
-        float hide(vec2 p) {
-          vec2 cell = floor(p), at = fract(p);
-          float first = 8.0, second = 8.0;
-          for (int y = -1; y < 2; y++)
-            for (int x = -1; x < 2; x++) {
-              vec2 to = vec2(x, y) + pore(cell + vec2(x, y)) * 0.86 - at;
-              float d = dot(to, to);
-              if (d < first) { second = first; first = d; } else second = min(second, d);
-            }
-          // Far away it is only a tone.
-          float near = 1.0 - smoothstep(0.12, 0.42, max(length(dFdx(p)), length(dFdy(p))));
-          return mix(0.72, smoothstep(-0.12, 0.42, sqrt(second) - sqrt(first)), near);
-        }`,
+        `#include <common>\nvarying vec3 vSurf; varying vec3 vPart; uniform sampler2D uDetail; uniform sampler2D uLeather; uniform mat3 normalMatrix;
+        vec3 slope = vec3(0.0); float soft = 0.0;${cabin}
+        /** Reads a picture from the three sides of a solid, each as far as the surface faces it. */
+        vec3 hide(sampler2D skin, vec3 p, vec3 n, float scale, float strong, inout vec3 slope) {
+          vec3 w = pow(abs(n), vec3(6.0));
+          w /= w.x + w.y + w.z;
+          vec3 x = texture2D(skin, p.zy * scale).rgb, y = texture2D(skin, p.xz * scale).rgb,
+            z = texture2D(skin, p.xy * scale).rgb;
+          slope += strong * (vec3(0.0, x.g - 0.5, x.r - 0.5) * w.x + vec3(y.r - 0.5, 0.0, y.g - 0.5) * w.y
+            + vec3(z.r - 0.5, z.g - 0.5, 0.0) * w.z);
+          return x * w.x + y * w.y + z * w.z;
+        }
+`,
       )
       // The low sun and the tone curve bleach paint this close to the eye, so it starts richer.
       .replace(
@@ -488,13 +491,22 @@ export function cockpitMaterial(kind: VehicleKind) {
         `#include <color_fragment>
         float grey = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
         diffuseColor.rgb = max(vec3(0.0), mix(vec3(grey), diffuseColor.rgb, 1.16)) * 0.95;
-        // Padding, rubber and moulded covers have a pebbled skin; paint is only a little scuffed.
-        vec2 skin = abs(normalize(vNormal).y) > 0.5 ? vPart.xz : vPart.xy;
         soft = smoothstep(0.42, 0.52, vSurf.x) * step(vSurf.z, 0.1) * (1.0 - vSurf.y);
-        // Computed and not painted: this close to the eye any picture of leather is a blur.
-        if (soft > 0.0) grain = hide(skin * 104.0 + texture2D(uDetail, skin * 2.0).rb * 1.6) * 0.72 + texture2D(uDetail, skin * 3.1).b * 0.28;
-        diffuseColor.rgb *= mix(1.0, 0.76 + 0.32 * grain, soft * 0.75);
-        grain *= soft;
+        vec3 faces = normalize(vNormal * normalMatrix);
+        // Moulded plastic is smooth, and only its tone wanders. Leather has a skin of cushions,
+        // and soil, straw and cloth are rough.
+        vec3 tone = hide(uDetail, vPart, faces, 0.7, 0.0, slope);
+        diffuseColor.rgb *= mix(1.0, 0.84 + 0.32 * tone.b, soft);
+        float leather = soft * smoothstep(0.6, 0.66, vSurf.x) * smoothstep(0.75, 0.72, vSurf.x);
+        if (leather > 0.0) {
+          float high = hide(uLeather, vPart, faces, 3.3, 1.2 * leather, slope).b;
+          diffuseColor.rgb *= mix(1.0, 0.8 + 0.24 * high, leather);
+        }
+        float coarse = soft * smoothstep(0.88, 0.94, vSurf.x);
+        if (coarse > 0.0) {
+          vec3 rough = hide(uDetail, vPart, faces, 3.4, 0.0, slope);
+          diffuseColor.rgb *= mix(1.0, 0.62 + 0.72 * rough.b, coarse);
+        }
         // Paint that has been out to work: rubbed pale along streaks, with dust in the low parts.
         float paint = (1.0 - smoothstep(0.34, 0.42, vSurf.x)) * (1.0 - step(0.3, vSurf.y)) * step(vSurf.z, 0.1);
         vec4 old = texture2D(uDetail, vPart.xy * vec2(0.55, 0.8) + vPart.z * 0.37);
@@ -507,11 +519,8 @@ export function cockpitMaterial(kind: VehicleKind) {
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
         {
-          vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition);
-          vec2 lean = vec2(dFdx(grain), dFdy(grain)) * 0.0011;
-          vec3 across = cross(-py, normal), down = cross(normal, -px);
-          float det = dot(-px, across);
-          normal = normalize(abs(det) * normal - sign(det) * (lean.x * across + lean.y * down));
+          vec3 lean = normalMatrix * slope;
+          normal = normalize(normal - (lean - dot(lean, normal) * normal));
         }`,
       )
       // The roof keeps the sun off the padding; only paint, print and metal catch it whole.
@@ -715,6 +724,36 @@ export class CockpitKit {
     const ball = new SphereGeometry(r, r > 0.08 ? 28 : 14, r > 0.08 ? 18 : 10);
     if (scale) ball.scale(...scale);
     this.add(ball, this.place(position, rot), hue, finish);
+  }
+
+  /** A broken lump of soil. */
+  clod(r: number, position: Vec, hue: string, rng: Random) {
+    const lump = new IcosahedronGeometry(r, 1),
+      { position: at } = lump.attributes,
+      seed = rng.next() * 9;
+    for (let i = 0; i < at.count; i++) {
+      // The same corner of two faces has to move the same way.
+      const [x, y, z] = [at.getX(i) / r, at.getY(i) / r, at.getZ(i) / r],
+        out = 0.86 + 0.28 * Math.sin(x * 5.1 + seed) * Math.sin(y * 4.3 + z * 3.7 + seed * 2);
+      at.setXYZ(i, x * r * out * 1.25, y * r * out * 0.85, z * r * out);
+    }
+    lump.computeVertexNormals();
+    this.add(lump, this.place(position, [0, rng.next() * 6, rng.next() - 0.5]), hue, MATT);
+  }
+
+  /** Caked soil over rows of points: every face of it catches the light by itself. */
+  crust(rows: Vec[][], hue: string) {
+    const at: number[] = [];
+    for (let i = 0; i < rows.length - 1; i++)
+      for (let j = 0; j < rows[i].length - 1; j++) {
+        const [a, b, c, d] = [rows[i][j], rows[i][j + 1], rows[i + 1][j], rows[i + 1][j + 1]];
+        at.push(...a, ...c, ...b, ...b, ...c, ...d);
+      }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
+    g.setAttribute('uv', new BufferAttribute(new Float32Array((at.length / 3) * 2), 2));
+    g.computeVertexNormals();
+    this.add(g, new Matrix4(), hue, MATT);
   }
 
   /** A ring facing z, or part of one. */

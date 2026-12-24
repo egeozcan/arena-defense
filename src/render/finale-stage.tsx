@@ -163,7 +163,7 @@ function StageLight({
   return (
     <>
       <hemisphereLight
-        args={finale ? ['#ffd9b0', '#c07a4a', 1.15] : ['#cfe2ff', '#d99c58', 1.02]}
+        args={finale ? ['#ffd9b0', '#c07a4a', 1.15] : ['#cfe2ff', '#d99c58', 0.92]}
       />
       <directionalLight
         key={reach}
@@ -175,7 +175,7 @@ function StageLight({
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-reach}
         // The bales and the duck stand further out on this side.
-        shadow-camera-right={reach + 6}
+        shadow-camera-right={reach + 8}
         shadow-camera-top={reach}
         shadow-camera-bottom={-reach}
         shadow-camera-near={1}

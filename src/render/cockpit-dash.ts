@@ -19,6 +19,7 @@ import {
   GREY,
   INK,
   LAMP,
+  LEATHER,
   NIGHT,
   RUBBER,
   SATIN,
@@ -40,9 +41,10 @@ export function facing(kit: CockpitKit, p: Vec, build: () => void) {
   );
 }
 
-export const LEFT_DIAL = seen(0.232, 0.888, 0.66),
-  RIGHT_DIAL = seen(0.768, 0.888, 0.66);
-export const DIAL_RADIUS = 0.06;
+// They stand clear of the padding, so that nothing cuts into their rims.
+export const LEFT_DIAL = seen(0.226, 0.884, 0.58),
+  RIGHT_DIAL = seen(0.774, 0.884, 0.58);
+export const DIAL_RADIUS = 0.049;
 /** Printed faces are lit a little from behind, and have no grain. */
 const PRINT: Finish = [0.6, 0, 0.14];
 /** Every crew chose its own leather. */
@@ -95,7 +97,7 @@ const HOUSINGS: Record<Maker, Housing> = {
       0.0165,
       [0, 0.004, -0.026],
       PADDING[kind],
-      { rot: [0, 0, -0.3], finish: SATIN },
+      { rot: [0, 0, -0.3], finish: LEATHER },
       Math.PI + 0.6,
     );
     kit.ring(r * 1.45, 0.0052, [0, 0, -0.037], paint, { rot: [0, 0, -0.2] }, Math.PI + 0.4);
@@ -395,7 +397,12 @@ export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrad
   kit.shade = [-0.78, -0.47, 0.5];
   // A coachbuilder paints his dashboards, the others cover them.
   const painted = maker === 'coachworks';
-  kit.skin(roll(section, INK), painted ? paint : PADDING[kind], painted ? undefined : SATIN, true);
+  kit.skin(
+    roll(section, INK),
+    painted ? paint : PADDING[kind],
+    painted ? undefined : LEATHER,
+    true,
+  );
   kit.shade = null;
   kit.skin(
     roll(
@@ -558,7 +565,8 @@ const mirrorFragment = /* glsl */ `
     vec3 n = normalize(vOut + vRight * (p.x * 0.42 + uSide * 0.1) + vUp * (p.y * 0.42 - 0.075));
     vec3 r = reflect(normalize(vAt - cameraPosition), n);
     vec3 plain = mix(vec3(0.72, 0.62, 0.44), vec3(0.62, 0.82, 0.95), smoothstep(-0.02, 0.06, r.y));
-    vec3 c = around(r, plain, 0.0);
+    // Small as it is, it shows a wide view, so it reads a picture as small as itself.
+    vec3 c = around(r, plain, 1.35);
     // The vehicle's own flank along the inner edge, a dark wheel arch at its foot.
     float inward = uSide > 0.0 ? vUv2.x : 1.0 - vUv2.x;
     float edge = 0.1 + 0.2 * (1.0 - vUv2.y) + 0.012 * sin(vUv2.y * 40.0) * step(vUv2.y, 0.5);

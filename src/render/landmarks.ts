@@ -211,18 +211,17 @@ function duckBill(k: PropKit, s: number) {
   );
   half(
     [
-      [1.6, 0.56, 4.86, 0.12, 0.22],
-      [2.0, 0.66, 4.62, 0.1, 0.2],
-      [2.4, 0.7, 4.42, 0.09, 0.16],
-      [2.72, 0.56, 4.34, 0.08, 0.13],
-      [2.9, 0.32, 4.33, 0.06, 0.09],
-      [2.98, 0.02, 4.34, 0.01, 0.01],
+      [1.6, 0.62, 4.98, 0.12, 0.26],
+      [2.0, 0.74, 4.8, 0.1, 0.26],
+      [2.4, 0.78, 4.62, 0.09, 0.22],
+      [2.72, 0.66, 4.53, 0.08, 0.17],
+      [2.94, 0.4, 4.52, 0.06, 0.11],
+      [3.04, 0.02, 4.54, 0.01, 0.01],
     ],
     '#e56f12',
   );
   const soft = { detail: 3, smooth: true, made: 'plain' as const };
-  k.ball(0, 4.86 * s, 1.92 * s, 0.6 * s, { ...soft, color: '#8d2a22', flat: 0.56 });
-  k.ball(0, 4.62 * s, 2.24 * s, 0.44 * s, { ...soft, color: '#ef6f63', flat: 0.26, rx: 0.4 });
+  k.ball(0, 4.96 * s, 1.92 * s, 0.66 * s, { ...soft, color: '#8d2a22', flat: 0.4 });
   for (const x of [-1, 1])
     k.ball(x * 0.2 * s, 5.78 * s, 2.36 * s, 0.075 * s, { ...soft, color: '#a8460c', flat: 0.6 });
 }
@@ -273,9 +272,9 @@ export function countyDuck(k: PropKit, s: number) {
       k.ball(
         Math.sin(a) * 2.2 * s,
         (3.42 - row * 0.42) * s,
-        (-0.3 + Math.cos(a) * (2.12 + row * 0.1)) * s,
-        0.36 * s,
-        { ...down, detail: 3, color: row % 2 ? '#ffe07a' : '#ffd95c', flat: 1.1, ry: a, rx: 0.3 },
+        (-0.44 + Math.cos(a) * (2.12 + row * 0.1)) * s,
+        0.4 * s,
+        { ...down, detail: 3, color: row % 2 ? '#ffd95c' : '#ffd348', flat: 1.05, ry: a, rx: 0.3 },
       );
     }
   for (const x of [-1, 1])
@@ -291,13 +290,16 @@ export function countyDuck(k: PropKit, s: number) {
   duckBill(k, s);
   for (const x of [-1, 1]) {
     // Tall eyes set into the head, under raised lids.
-    k.ball(x * 0.72 * s, 5.98 * s, 1.72 * s, 0.45 * s, { ...down, color: '#fffdf6', flat: 1.26 });
-    k.ball(x * 0.66 * s, 5.96 * s, 2.0 * s, 0.28 * s, { ...down, color: '#1f2738', flat: 1.3 });
-    k.ball(x * 0.66 * s + 0.09 * s, 6.13 * s, 2.24 * s, 0.085 * s, { ...down, color: '#ffffff' });
-    k.ball(x * 0.72 * s, 6.5 * s, 1.66 * s, 0.5 * s, {
+    k.ball(x * 0.76 * s, 5.94 * s, 1.68 * s, 0.52 * s, { ...down, color: '#fffdf6', flat: 1.28 });
+    k.ball(x * 0.68 * s, 5.92 * s, 1.98 * s, 0.35 * s, { ...down, color: '#1f2738', flat: 1.28 });
+    k.ball(x * 0.68 * s + 0.12 * s, 6.14 * s, 2.27 * s, 0.11 * s, { ...down, color: '#ffffff' });
+    k.ball(x * 0.68 * s - 0.1 * s, 5.76 * s, 2.29 * s, 0.05 * s, { ...down, color: '#ffffff' });
+    // Pink with pride.
+    k.ball(x * 1.18 * s, 5.16 * s, 1.62 * s, 0.34 * s, { ...down, color: '#ff9a3c', flat: 0.7 });
+    k.ball(x * 0.76 * s, 6.56 * s, 1.6 * s, 0.5 * s, {
       ...down,
-      color: '#ffbf24',
-      flat: 0.44,
+      color: '#ffc52a',
+      flat: 0.34,
       // Raised on the outside, or it would look cross.
       rz: x * -0.2,
     });

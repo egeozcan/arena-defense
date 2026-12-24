@@ -16,6 +16,7 @@ import {
   OrthographicCamera,
   PerspectiveCamera,
   Scene,
+  ShaderChunk,
   ShaderMaterial,
   SRGBColorSpace,
   type Texture,
@@ -47,11 +48,21 @@ export const newDeck = (): Deck => ({
   uMirrorOn: { value: 0 },
 });
 
+/**
+ * Only the first lamp casts shadows. The two behind the stand would shine right through the
+ * vehicle and wash its shadow out, so little of them reaches the deck.
+ */
+const keyed = ShaderChunk.lights_fragment_begin.replace(
+  'getSpotLightInfo( spotLight, geometryPosition, directLight );',
+  `$&
+    if ( UNROLLED_LOOP_INDEX > 0 ) directLight.color *= 0.5;`,
+);
+
 /** Dark polished tread plate: it takes the shade of the vehicle and holds a dull picture of it. */
 export function deckMaterial(map: Texture, deck: Deck) {
   const material = new MeshStandardMaterial({
     map,
-    color: '#9c98a2',
+    color: '#c6c1ce',
     // The lamps behind the stand would glare on anything smoother; the mirror does the shining.
     roughness: 0.95,
     metalness: 0,
@@ -82,19 +93,24 @@ export function deckMaterial(map: Texture, deck: Deck) {
         // Shade is never plain black: it leans to violet, and light creeps in from its edge.
         diffuseColor.rgb *= mix(vec3(0.075, 0.07, 0.13), vec3(1.0), open);`,
       )
+      .replace('#include <lights_fragment_begin>', keyed)
       .replace(
         '#include <opaque_fragment>',
         `if (uMirrorOn > 0.0) {
           vec4 place = uMirrorPlace * vec4(vDeckW, 1.0);
           vec2 at = place.xy / place.w;
           // The treads break the picture up a little, and it runs towards the eye.
-          at += (tread - 0.12) * vec2(0.006, 0.013);
+          at += (tread - 0.12) * vec2(0.002, 0.004);
+          // What is reflected further from its foot stood higher, and is blurred more and fainter.
+          float away = smoothstep(0.45, 1.0, open);
           vec4 seen = vec4(0.0);
-          for (int i = 0; i < 5; i++)
-            seen += textureLod(uMirror, at + vec2(0.0, (float(i) - 2.0) * 0.0045), 0.6 + float(i) * 0.25) * 0.2;
+          for (int i = 0; i < 9; i++) {
+            float a = float(i) * 2.39996, d = sqrt(float(i) / 9.0) * (0.0025 + 0.006 * away);
+            seen += textureLod(uMirror, at + vec2(cos(a), sin(a) * 1.8) * d, 0.8 + 1.3 * away) / 9.0;
+          }
           vec3 shown = seen.rgb * seen.rgb;
           float graze = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.0);
-          float shine = (0.3 + 0.62 * graze) * (0.7 + 0.3 * open) * uMirrorOn * seen.a;
+          float shine = (0.3 + 0.62 * graze) * (1.0 - 0.45 * away) * uMirrorOn * seen.a;
           outgoingLight = outgoingLight * (1.0 - shine * 0.55) + shown * shine;
         }
         #include <opaque_fragment>`,
@@ -158,18 +174,25 @@ const openness = () =>
           inner = outer;
           outer *= 1.36;
         }
-        gl_FragColor = vec4(vec3(pow(clamp(1.0 - kept, 0.0, 1.0), 2.5)), 1.0);
+        // Where something stands on the deck a dark seam holds the two together.
+        float seam = 0.0;
+        for (int i = 0; i < 18; i++) {
+          float a = turn + float(i) * 2.39996, d = 0.022 * sqrt(float(i) + 0.5);
+          vec4 part = texture2D(uLow, vUv + vec2(cos(a), sin(a)) * d / ${(SPAN * 2).toFixed(1)});
+          seam += part.a * exp(-part.r * part.r * 90.0) / 18.0;
+        }
+        gl_FragColor = vec4(vec3(pow(clamp(1.0 - kept, 0.0, 1.0), 2.5) * (1.0 - 0.86 * seam)), 1.0);
       }`,
   });
 
 /** Looks at the vehicle from under the deck, once for every change to it. */
 class Underside {
-  private readonly low = new WebGLRenderTarget(256, 256, {
+  private readonly low = new WebGLRenderTarget(512, 512, {
     type: HalfFloatType,
     minFilter: LinearFilter,
     magFilter: LinearFilter,
   });
-  readonly open = new WebGLRenderTarget(256, 256, {
+  readonly open = new WebGLRenderTarget(512, 512, {
     depthBuffer: false,
     generateMipmaps: true,
     minFilter: LinearMipmapLinearFilter,

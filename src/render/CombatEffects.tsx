@@ -119,12 +119,12 @@ function coinGeometry() {
     paint(new CylinderGeometry(0.68, 0.68, 0.3, 10).rotateX(Math.PI / 2), '#fff0a6'),
   ]);
 }
-/** The dust inside a balloon has taken a little of its colour. */
+/** The dust inside a balloon has taken most of its colour. */
 const powders = new Map<string, string>();
 function powder(hue: string) {
   let pale = powders.get(hue);
   if (!pale)
-    powders.set(hue, (pale = `#${new Color(hue).lerp(new Color('#fff3dd'), 0.5).getHexString()}`));
+    powders.set(hue, (pale = `#${new Color(hue).lerp(new Color('#fff3dd'), 0.24).getHexString()}`));
   return pale;
 }
 /** A lumpy little cloud rather than a ball. */
@@ -167,7 +167,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
       flecks: new PropBatch(paint(new BoxGeometry(), '#ffffff'), 1200),
       shreds: new PropBatch(shredGeometry(), 1000, { twoSided: true, shine: 0.8 }),
       settled: new PropBatch(shredGeometry(), 300, { twoSided: true, shine: 0.3 }),
-      puffs: new PropBatch(puffGeometry(), 320, { shade: [0.8, 0.66, 0.68], soft: true }),
+      puffs: new PropBatch(puffGeometry(), 320, { shade: [0.6, 0.46, 0.62], soft: true }),
       coins: new PropBatch(coinGeometry(), 90, { shine: 1 }),
     }),
     [],
@@ -270,7 +270,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
     };
     /** What flashes above the floor lights it up: `t` runs from 0 to 1 as it dies away. */
     const lightFloor = (x: number, z: number, r: number, hue: string, t: number, much = 1) => {
-      sprite(floor, SHAPE.glow, LAY.floor, x, 0.11, z, r, r, hue, 0.3 * (1 - t) * much, 0, 0.7);
+      sprite(floor, SHAPE.glow, LAY.floor, x, 0.11, z, r, r, hue, 0.46 * (1 - t) * much, 0, 0.6);
       r *= 0.55;
       sprite(
         floor,
@@ -712,7 +712,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             e.y + Math.sin(i * 2.1 + e.id) * r * 0.45 + t * 0.6,
             e.z + Math.sin(angle) * r,
             size * (0.17 + scatter(e.id + i) * 0.24) * (0.55 + open * 0.65),
-            i % 2 ? '#fff1dc' : powder(e.color),
+            i % 3 === 1 ? '#fff1dc' : powder(e.color),
             t ** 1.6,
           );
         }

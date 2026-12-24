@@ -1,5 +1,5 @@
 import { Color, MathUtils, Vector3 } from 'three';
-import type { ArenaKind } from '../sim/data';
+import { type ArenaKind, Random } from '../sim/data';
 import { noise } from './finale-kit';
 
 /** A range of mountains round the arena: distance, height, and how far the haze has taken it. */
@@ -22,14 +22,14 @@ const FARM: Range[] = [
   {
     from: 214,
     to: 270,
-    rise: 66,
+    rise: 84,
     seed: 3.7,
-    haze: 0.26,
-    stride: 74,
+    haze: 0.18,
+    stride: 56,
     lit: '#b9a9a8',
     shade: '#4567ad',
     green: '#5f8fa0',
-    snow: 0.66,
+    snow: 0.54,
   },
   {
     from: 166,
@@ -47,13 +47,13 @@ const FARM: Range[] = [
 const TOWN: Range[] = [
   {
     ...FARM[0],
-    rise: 58,
+    rise: 72,
     seed: 21.4,
-    haze: 0.52,
+    haze: 0.42,
     lit: '#d2b3a4',
     shade: '#6a80ba',
     green: '#8a9cb4',
-    snow: 0.66,
+    snow: 0.54,
   },
   {
     ...FARM[1],
@@ -70,30 +70,71 @@ const TOWN: Range[] = [
 /** Noise without a grid: two layers, turned against each other. */
 const soft = (x: number, z: number) =>
   noise(x, z) * 0.6 + noise(x * 0.8 - z * 0.6 + 31, x * 0.6 + z * 0.8 + 7) * 0.4;
-/** Sharp on top and wide below, as water leaves a mountain. */
-const crest = (x: number, z: number) => 1 - Math.abs(soft(x, z) * 2 - 1);
+
+/** A peak hewn from flat faces: where it stands, how high and wide, and which way each face looks. */
+interface Peak {
+  x: number;
+  z: number;
+  high: number;
+  reach: number;
+  /** Direction of a face, and how far out it meets the ground. */
+  faces: [number, number, number][];
+}
+
+/** Great peaks stand apart from each other, with lesser ones leaning on their shoulders. */
+function peaks({ from, to, stride, seed }: Range) {
+  const rng = new Random(Math.round(seed * 1000)),
+    all: Peak[] = [];
+  const hew = (x: number, z: number, high: number, wide: number) => {
+    const count = 5 + Math.floor(rng.next() * 3),
+      turn = rng.next() * 7;
+    const faces = Array.from({ length: count }, (_, i): [number, number, number] => {
+      const a = turn + ((i + (rng.next() - 0.5) * 0.7) / count) * Math.PI * 2;
+      return [Math.cos(a), Math.sin(a), wide * (0.72 + rng.next() * 0.56)];
+    });
+    all.push({ x, z, high, reach: wide * 2.4, faces });
+  };
+  const middle = from + (to - from) * 0.62,
+    count = Math.round((middle * Math.PI * 2) / stride);
+  for (let i = 0; i < count; i++) {
+    const a = ((i + (rng.next() - 0.5) * 0.6) / count) * Math.PI * 2,
+      r = middle + (rng.next() - 0.5) * (to - from) * 0.3,
+      high = 0.52 + 0.48 * rng.next() ** 1.3,
+      wide = stride * (0.78 + 0.5 * high);
+    const [x, z] = [Math.cos(a) * r, Math.sin(a) * r];
+    hew(x, z, high, wide);
+    for (let n = 0; n < 5; n++) {
+      const b = rng.next() * 7,
+        out = wide * (0.3 + rng.next() * 0.42);
+      hew(
+        x + Math.cos(b) * out,
+        z + Math.sin(b) * out,
+        high * (0.34 + rng.next() * 0.36),
+        wide * (0.3 + rng.next() * 0.22),
+      );
+    }
+  }
+  return all;
+}
 
 /** How high a range stands at a place, from 0 to about 1. */
-function height({ seed, stride, from, to }: Range, x: number, z: number) {
-  const t = MathUtils.clamp((Math.hypot(x, z) - from) / (to - from), 0, 1);
-  let [u, v] = [x / stride + seed * 5, z / stride + seed * 3];
-  // Ridges wander, or they would run as straight as a wall.
-  const wander = soft(u * 1.3 + 4, v * 1.3) - 0.5;
-  u += wander * 0.7;
-  v -= wander * 0.55;
-  let sum = 0,
-    size = 0.56,
-    weight = 1;
-  for (let i = 0; i < 5; i++) {
-    const c = crest(u, v) ** 2;
-    sum += c * size * weight;
-    // Only what already stands high is cut finer: valleys stay smooth.
-    weight = MathUtils.clamp(c * 1.7, 0, 1);
-    size *= 0.5;
-    [u, v] = [u * 1.62 - v * 1.24 + 3.1, u * 1.24 + v * 1.62 + 5.7];
+function height({ stride, from, to }: Range, near: Peak[], x: number, z: number) {
+  // The edges between two faces wander a little, or it would be cut glass.
+  const wander = stride * 0.16;
+  const [u, v] = [
+    x + (soft(x / 15 + 4, z / 15) - 0.5) * wander,
+    z + (soft(x / 15, z / 15 + 9) - 0.5) * wander,
+  ];
+  let top = 0;
+  for (const { x: px, z: pz, high, faces } of near) {
+    const [dx, dz] = [u - px, v - pz];
+    let out = 0;
+    for (const [nx, nz, far] of faces) out = Math.max(out, (dx * nx + dz * nz) / far);
+    // Steep at the summit, and easing off toward the ground.
+    top = Math.max(top, high * (1 - out) * (1 - 0.3 * Math.min(1, out)));
   }
-  const rise = Math.sin(Math.min(1, t * 1.5) * Math.PI * 0.5);
-  return rise * (0.16 + sum * 0.95) * (0.62 + 0.55 * soft(x / 120 + seed, z / 120));
+  const t = MathUtils.clamp((Math.hypot(x, z) - from) / (to - from), 0, 1);
+  return Math.max(top, 0.05) * Math.sin(Math.min(1, t * 2.4) * Math.PI * 0.5);
 }
 
 const SNOW = ['#fffaf0', '#9dbdee'];
@@ -110,14 +151,17 @@ export function mountains(kind: ArenaKind, at: number[], paint: number[]) {
   const [color, tint, n] = [new Color(), new Color(), new Vector3()];
   for (const range of kind === 'barn' ? FARM : TOWN) {
     const { from, to, rise } = range;
-    const [around, rows] = [840, 26];
+    const [around, rows] = [1040, 32];
+    const standing = peaks(range);
+    const close = (x: number, z: number) =>
+      standing.filter((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < p.reach ** 2);
     const [lit, shade, green] = [range.lit, range.shade, range.green].map((hex) => new Color(hex)),
       snow = SNOW.map((hex) => new Color(hex));
     const spot = (i: number, k: number) => {
       const a = ((i % around) / around) * Math.PI * 2,
         r = from + (to - from) * (k / rows);
       const [x, z] = [Math.cos(a) * r, Math.sin(a) * r];
-      return new Vector3(x, height(range, x, z) * rise - 1, z);
+      return new Vector3(x, height(range, close(x, z), x, z) * rise - 1, z);
     };
     const grid = Array.from({ length: around }, (_, i) =>
       Array.from({ length: rows + 1 }, (_, k) => spot(i, k)),
@@ -125,28 +169,30 @@ export function mountains(kind: ArenaKind, at: number[], paint: number[]) {
     const tones = grid.map((column) =>
       column.map(({ x, y, z }) => {
         const e = 1.1,
-          here = y + 1;
+          here = y + 1,
+          near = close(x, z);
         n.set(
-          here - height(range, x + e, z) * rise,
+          here - height(range, near, x + e, z) * rise,
           e,
-          here - height(range, x, z + e) * rise,
+          here - height(range, near, x, z + e) * rise,
         ).normalize();
         const light = n.dot(slant),
           high = here / rise,
           rough = soft(x / 7 + 3, z / 7);
         // Two clear tones with a short way between them, as one would paint it.
-        const day = MathUtils.smoothstep(light + (rough - 0.5) * 0.12, 0.08, 0.42);
+        const day = MathUtils.smoothstep(light + (rough - 0.5) * 0.06, 0.06, 0.5);
         color.copy(shade).lerp(lit, day);
-        const strata = Math.sin(here * 1.15 + rough * 5) * 0.5 + 0.5;
-        color.multiplyScalar(0.94 + strata * 0.1);
+        color.multiplyScalar(0.95 + rough * 0.1);
         // Woods climb as far as it is neither high nor steep.
         const wooded = MathUtils.smoothstep(n.y * 0.5 - high + rough * 0.22, 0.02, 0.2);
         tint.copy(green).multiplyScalar(0.62 + day * 0.5);
         color.lerp(tint, wooded * 0.85);
+        // Its edge is drawn in teeth: long ones down the gullies, short ones on the ribs.
+        const teeth = Math.abs(((x * 0.7 + z * 0.9) / 7 + rough * 1.4) % 1) * 2 - 1;
         const lies = MathUtils.smoothstep(
-          high + (n.y - 0.6) * 0.34 + (rough - 0.5) * 0.18,
-          range.snow,
-          range.snow + 0.05,
+          high + (Math.abs(teeth) - 0.5) * 0.13 + (rough - 0.5) * 0.12,
+          range.snow - 0.02,
+          range.snow + 0.02,
         );
         color.lerp(tint.copy(snow[1]).lerp(snow[0], MathUtils.smoothstep(light, -0.06, 0.4)), lies);
         const foot = Math.max(0, 1 - high * 2.4) * 0.5;

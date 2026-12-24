@@ -121,24 +121,41 @@ const TOWERS = [stepped, warehouse, wedge, round, twins, warehouse, stepped];
 
 /** A great wheel: the landmark of the fairground south of the town. */
 export function greatWheel(k: PropKit, r: number) {
-  const steel = { color: '#efe6d2', ...flat },
-    hub = r + 3.4;
+  const steel = { color: '#fff3dc', ...flat },
+    red = { color: '#e5432f', ...flat },
+    hub = r + 4.6;
   for (const s of [-1, 1]) {
-    for (const e of [-1, 1]) k.beam([e * r * 0.56, 0, s * 2.1], [0, hub, s * 1.3], 0.7, steel);
-    k.ring(0, hub, s * 1.05, r, 0.28, steel);
-    k.ring(0, hub, s * 1.05, r * 0.72, 0.14, steel);
+    for (const e of [-1, 1]) {
+      k.beam([e * r * 0.58, 0, s * 3], [0, hub, s * 1.9], 1.5, red);
+      k.box(e * r * 0.58, 0.7, s * 3, 3.4, 1.4, 2.6, { color: '#8a94a8', ...flat });
+    }
+    k.beam([-r * 0.3, hub * 0.48, s * 2.45], [r * 0.3, hub * 0.48, s * 2.45], 0.9, red);
+    // Its rims are painted in turns of cream and red, like everything at a fair.
+    const turns = 32;
+    for (let i = 0; i < turns; i++) {
+      const at = (n: number, out: number): [number, number, number] => {
+        const a = (n / turns) * Math.PI * 2;
+        return [Math.cos(a) * out, hub + Math.sin(a) * out, s * 1.35];
+      };
+      k.beam(at(i, r), at(i + 1.04, r), 0.95, i % 4 < 2 ? red : steel);
+      if (i % 2) continue;
+      k.beam(at(i, r * 0.6), at(i + 2.05, r * 0.6), 0.55, steel);
+    }
   }
-  k.tube(0, hub, 0, 0.9, 0.9, 3.4, { color: '#d9482f', rx: Math.PI / 2, sides: 16, ...flat });
-  const cabins = 16;
+  k.tube(0, hub, 0, 2.3, 2.3, 4, { color: '#ffc53d', rx: Math.PI / 2, sides: 18, ...flat });
+  k.tube(0, hub, 0, 1.2, 1.2, 4.7, { color: '#e5432f', rx: Math.PI / 2, sides: 14, ...flat });
+  const cabins = 12;
   for (let i = 0; i < cabins; i++) {
-    const a = (i / cabins) * Math.PI * 2,
+    const a = ((i + 0.25) / cabins) * Math.PI * 2,
       at: [number, number] = [Math.cos(a) * r, hub + Math.sin(a) * r];
-    for (const s of [-1.05, 1.05]) k.beam([0, hub, s], [at[0], at[1], s], 0.13, steel);
-    k.box(at[0], at[1], 0, 0.16, 0.16, 2.3, steel);
-    const color = ['#e5432f', '#ffc53d', '#35b9c8', '#6cbf4b'][i % 4];
-    k.box(at[0], at[1] - 1.5, 0, 1.9, 1, 1.7, { color, bevel: 0.2, ...flat });
-    k.box(at[0], at[1] - 0.65, 0, 1.6, 0.9, 1.4, { color: '#3c5a6c', ...flat });
-    k.tube(at[0], at[1] - 0.06, 0, 0.5, 1.4, 0.4, { color, sides: 12, ...flat });
+    for (const s of [-1.35, 1.35]) k.beam([0, hub, s], [at[0], at[1], s], 0.34, steel);
+    k.box(at[0], at[1], 0, 0.4, 0.4, 3.2, steel);
+    // A tub with a waist, glass all round, and a striped hat.
+    const color = ['#e5432f', '#ffc53d', '#2fb4c6', '#6cbf4b'][i % 4];
+    k.tube(at[0], at[1] - 3.1, 0, 1.75, 1.35, 1.5, { color, sides: 14, ...flat });
+    k.tube(at[0], at[1] - 2.3, 0, 1.9, 1.9, 0.3, { color: '#fff3dc', sides: 14, ...flat });
+    k.tube(at[0], at[1] - 1.55, 0, 1.45, 1.45, 1.3, { color: '#4b7690', sides: 14, ...flat });
+    k.tube(at[0], at[1] - 0.45, 0, 0.25, 2.2, 1, { color, sides: 14, ...flat });
   }
 }
 
@@ -155,7 +172,7 @@ export function daylight(
   const { position: p, normal, color } = geometry.attributes;
   const air = new Color(haze),
     warm = new Color('#ffd79a'),
-    cool = new Color('#7093dc');
+    cool = new Color('#94b2ec');
   for (let i = 0; i < p.count; i++) {
     n.fromBufferAttribute(normal, i);
     hue.fromBufferAttribute(color, i);

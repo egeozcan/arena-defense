@@ -9,6 +9,7 @@ import {
   GREY,
   INK,
   LAMP,
+  LEATHER,
   NIGHT,
   RED,
   RUBBER,
@@ -25,12 +26,13 @@ import type { Vec } from './vehicle-parts';
 const DOWN = '#f2a200',
   SHINGLES = ['#ffd034', '#ffb90a', '#ffa200'],
   /** Feathers are neither lacquer nor padding, and the roof keeps the sun off them. */
-  PLUMAGE: Finish = [0.7, 0, 0.09],
+  PLUMAGE: Finish = [0.77, 0, 0.09],
   CLOTH: Finish = [0.92, 0, 0.03],
-  GLOVE = '#efdfba',
-  STRAP = '#c08a4c',
-  SEAM = '#a98a5f',
-  LEATHER: Finish = [0.74, 0, 0.12];
+  GLOVE = '#c98a4b',
+  STRAP = '#8a5328',
+  SEAM = '#6e4524',
+  /** Gloves are held in the light, and shine through a little as skin does. */
+  WORN: Finish = [0.7, 0, 0.06];
 
 /** The colour of a machine, dyed into cloth: a shade deeper than the paint. */
 const canvas = (paint: string) => `#${new Color(paint).multiplyScalar(0.5).getHexString()}`;
@@ -130,10 +132,10 @@ function glove(kit: CockpitKit, spot: Spot, grip: number, thumb: number, guard: 
       }),
     );
   };
-  kit.skin(shell(0, Math.PI * 2, 0, 0, 8), GLOVE, LEATHER, true);
+  kit.skin(shell(0, Math.PI * 2, 0, 0, 8), GLOVE, WORN, true);
   kit.skin(shell(0.42, Math.PI - 0.42, 0.0032, 2, 8), guard, CLOTH, true);
   // A broad strap guards the knuckles.
-  kit.skin(shell(0.1, Math.PI - 0.1, 0.0058, 1, 4), STRAP, LEATHER, true);
+  kit.skin(shell(0.1, Math.PI - 0.1, 0.0058, 1, 4), STRAP, WORN, true);
   // Around the grip, by angle: from behind it over the top and down on the far side.
   const curl = (x: number, degrees: number, off: number): Vec => {
     const a = (degrees * Math.PI) / 180,
@@ -151,15 +153,15 @@ function glove(kit: CockpitKit, spot: Spot, grip: number, thumb: number, guard: 
         0.0012 * Math.sin(t * Math.PI * 3) ** 2 -
         0.003 * (fold(t, 0.34) + fold(t, 0.66)),
       GLOVE,
-      LEATHER,
+      WORN,
     );
   // It is dark where two fingers meet.
   for (const x of [-FINGER / 2, FINGER / 2])
     kit.pipe(
       [8, 50, 96, 140].map((a) => curl(x, a, 0.0158)),
       0.0032,
-      '#6b5236',
-      LEATHER,
+      '#4a2c16',
+      WORN,
     );
   // The thumb comes round the near side of the grip and hooks over it.
   kit.limb(
@@ -172,7 +174,7 @@ function glove(kit: CockpitKit, spot: Spot, grip: number, thumb: number, guard: 
     ],
     (t) => 0.0186 - 0.0036 * t - 0.0028 * fold(t, 0.58),
     GLOVE,
-    LEATHER,
+    WORN,
   );
 }
 
@@ -202,7 +204,7 @@ function cuffs(
     ],
     at(0),
     GLOVE,
-    { rot, finish: LEATHER },
+    { rot, finish: WORN },
   );
   kit.turned(
     [
@@ -213,7 +215,7 @@ function cuffs(
     ],
     at(0),
     SEAM,
-    { rot, finish: LEATHER },
+    { rot, finish: WORN },
   );
   // Feathers stick out between the glove and the sleeve, one ring over the other.
   kit.bar(at(0.05), at(length), 0.032, DOWN, PLUMAGE, 0.05, 20);
@@ -280,7 +282,7 @@ function steeringWheel(kind: VehicleKind, paint: string): Controls {
   // Leather sewn round the rim where it is held, between two painted bands.
   for (const s of [-1, 1]) {
     const from = Math.PI / 2 + s * 0.8 - 0.42;
-    kit.ring(RIM, 0.0182, [0, 0, 0], '#4b3426', { rot: [0, 0, from], finish: SATIN }, 0.84);
+    kit.ring(RIM, 0.0182, [0, 0, 0], '#4b3426', { rot: [0, 0, from], finish: LEATHER }, 0.84);
     for (const a of [from, from + 0.84])
       kit.at([0, 0, 0], [0, 0, a], () =>
         kit.at([RIM, 0, 0], [0, 0, 0], () =>

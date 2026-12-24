@@ -70,11 +70,12 @@ export const THRESHER_R = 0.31;
 export const THRESHER: Vec = [1.38, 0.74, -0.2];
 /** The knife that stands up at each end of the header, seen from its side as [ahead, up]. */
 const TALL_KNIFE = (() => {
-  const FOOT = 0.18,
-    HIGH = 1.62;
+  const FOOT = 0.2,
+    HIGH = 1.5,
+    TEETH = 9;
   /** The front of its beam at a height from 0 to 1: upright, then leaning out over the crop. */
   const front = (t: number): [number, number] => [0.46 + 0.36 * t ** 2.2, FOOT + HIGH * t];
-  const thick = (t: number) => 0.3 - 0.17 * t;
+  const thick = (t: number) => 0.34 - 0.16 * t;
   const steps = Array.from({ length: 13 }, (_, i) => i / 12);
   const beam: [number, number][] = [
     ...steps.map(front),
@@ -88,14 +89,37 @@ const TALL_KNIFE = (() => {
       ...steps.map((t): [number, number] => [front(t)[0] - from, front(t)[1]]),
       ...[...steps].reverse().map((t): [number, number] => [front(t)[0] - to, front(t)[1]]),
     ],
-    knives: Array.from({ length: 8 }, (_, i) => {
-      const t = 0.08 + (i / 7) * 0.84;
-      return { at: front(t), lean: lean(t) };
+    /** One blade with even teeth, like that of a hedge trimmer. */
+    saw: [
+      ...Array.from({ length: TEETH }, (_, i) => {
+        const [low, high] = [(i + 0.06) / TEETH, (i + 0.94) / TEETH];
+        const tooth = (t: number, out: number): [number, number] => {
+          const a = lean(t),
+            [z, y] = front(t);
+          return [z + Math.cos(a) * out, y - Math.sin(a) * out];
+        };
+        return [
+          tooth(low, 0.03),
+          tooth(low + 0.3 / TEETH, 0.24),
+          tooth(high - 0.3 / TEETH, 0.24),
+          tooth(high, 0.03),
+        ];
+      }).flat(),
+      ...[...steps].reverse().map((t): [number, number] => [front(t)[0] - 0.06, front(t)[1]]),
+    ],
+    /** Windows that make the beam a frame: each between two heights, a hand from either edge. */
+    windows: [
+      [0.2, 0.42],
+      [0.47, 0.67],
+      [0.72, 0.88],
+    ].map(([a, b]): [number, number][] => {
+      const mid = (a + b) / 2,
+        back = (t: number): [number, number] => [front(t)[0] - thick(t) + 0.055, front(t)[1]],
+        fore = (t: number): [number, number] => [front(t)[0] - 0.085, front(t)[1]];
+      return [fore(a), fore(mid), fore(b), back(b - 0.025), back(mid), back(a + 0.04)];
     }),
-    guards: Array.from({ length: 9 }, (_, i) => {
-      const t = 0.02 + (i / 8) * 0.96;
-      return { at: front(t), lean: lean(t) };
-    }),
+    /** Where the bolts of the blade go. */
+    bolts: Array.from({ length: TEETH }, (_, i) => front((i + 0.5) / TEETH)),
     top: front(1),
   };
 })();
@@ -439,37 +463,33 @@ export function harvesterTools(u: VehicleUpgrades, paint: string, turning: boole
                   width={0.17}
                   bevel={0.012}
                   color={gun}
-                  outline={TALL_KNIFE.rail(-0.03, 0.05)}
+                  outline={TALL_KNIFE.rail(-0.012, 0.045)}
                 />
-                <Plate
-                  width={0.158}
-                  bevel={0.006}
-                  color="#f3e6c8"
-                  outline={TALL_KNIFE.rail(0.085, 0.115)}
+                <Plate width={0.05} bevel={0.016} color="#e8eef0" outline={TALL_KNIFE.saw} />
+                {TALL_KNIFE.windows.map((outline, i) => (
+                  <Plate key={i} width={0.156} bevel={0.004} color={gun} outline={outline} />
+                ))}
+                <Bolts
+                  way={s > 0 ? 'x' : '-x'}
+                  r={0.017}
+                  at={TALL_KNIFE.bolts.map(([z, y]): Vec => [s * 0.085, y, z - 0.012])}
                 />
-                {TALL_KNIFE.knives.map(({ at: [z, y], lean }) => (
-                  <group key={y} position={[0, y, z + 0.02]} rotation={[-lean, 0, 0]}>
-                    <group rotation={[0, 0, Math.PI / 2]}>
-                      <mesh geometry={knifeSection(0.19, 0.27, 0.022)} castShadow receiveShadow>
-                        <Coat color="#e3eaee" finish="metal" />
-                      </mesh>
-                    </group>
-                  </group>
-                ))}
-                {TALL_KNIFE.guards.map(({ at: [z, y], lean }) => (
-                  <group key={y} position={[0, y, z]} rotation={[-lean, 0, 0]}>
-                    <Spun
-                      way="z"
-                      color={iron}
-                      outline={[
-                        [0.036, 0],
-                        [0.032, 0.12],
-                        [0.008, 0.36],
-                        [0, 0.37],
-                      ]}
-                    />
-                  </group>
-                ))}
+                {/* It folds up on a pin as thick as an arm, in a fork of the table. */}
+                <Spun
+                  way="x"
+                  at={[-0.16, 0.27, 0.3]}
+                  color={gun}
+                  outline={[
+                    [0, 0],
+                    [0.13, 0],
+                    [0.15, 0.03],
+                    [0.15, 0.29],
+                    [0.13, 0.32],
+                    [0, 0.32],
+                  ]}
+                />
+                <Band at={[0, 0.27, 0.3]} way="x" r={0.152} wide={0.2} color={unique} />
+                <Bolts way={s > 0 ? 'x' : '-x'} r={0.05} at={[[s * 0.165, 0.27, 0.3]]} />
                 {/* The motor that drives it sits on top, under a cap in the colour of the kit. */}
                 <Spun
                   at={[-0.13, TALL_KNIFE.top[1], TALL_KNIFE.top[0] - 0.08]}
@@ -498,7 +518,17 @@ export function harvesterTools(u: VehicleUpgrades, paint: string, turning: boole
                 />
                 {/* A ram behind it leans the knife out and holds it there. */}
                 <Paint position={[0, 0.24, -0.24]} size={[0.17, 0.16, 0.2]} color={gun} />
-                <Ram from={[0, 0.3, -0.24]} to={[0, 1.02, 0.3]} r={0.062} accent={unique} />
+                <Ram from={[0, 0.3, -0.24]} to={[0, 1.02, 0.28]} r={0.072} accent={unique} />
+                <Line
+                  points={[
+                    [-s * 0.05, 0.36, -0.3],
+                    [-s * 0.09, 0.8, -0.12],
+                    [-s * 0.1, 1.2, 0.2],
+                    [-s * 0.09, TALL_KNIFE.top[1] - 0.08, TALL_KNIFE.top[0] - 0.2],
+                  ]}
+                  r={0.034}
+                  fitting={unique}
+                />
               </group>
             )}
           </Both>
@@ -570,7 +600,7 @@ export function harvesterTools(u: VehicleUpgrades, paint: string, turning: boole
 }
 
 /** The head that blows fog: how high, how far behind the middle, and to how many sides. */
-const FOG = { y: 2.98, z: -1.12, horns: 8 };
+const FOG = { y: 2.86, z: -1.12, horns: 8 };
 /** On the tank, whose middle is at y 1.354, z .662. */
 export function sprayerTank(u: VehicleUpgrades, paint: string) {
   return (
@@ -725,18 +755,18 @@ export function sprayerTank(u: VehicleUpgrades, paint: string) {
                   points={[
                     [s * 0.5, 1.2, 0.04],
                     [s * 0.46, 1.9, 0],
-                    [s * 0.2, 2.5, 0],
-                    [s * 0.12, FOG.y - 0.2, 0],
+                    [s * 0.3, 2.2, 0],
+                    [s * 0.17, FOG.y - 0.56, 0],
                   ]}
-                  r={0.05}
+                  r={0.062}
                 />
                 <Rod from={[s * 0.45, 1.86, 0]} to={[0, 2.16, 0]} radius={0.028} color={iron} />
                 <Line
                   points={[
                     [s * 0.36, 1.3, -0.12],
                     [s * 0.34, 1.86, -0.17],
-                    [s * 0.12, 2.36, -0.18],
-                    [s * 0.07, FOG.y - 0.24, -0.09],
+                    [s * 0.2, 2.2, -0.19],
+                    [s * 0.1, FOG.y - 0.5, -0.17],
                   ]}
                   r={0.045}
                   fitting={unique}
@@ -749,10 +779,11 @@ export function sprayerTank(u: VehicleUpgrades, paint: string) {
               color={paint}
               sides={32}
               outline={[
-                [0.12, -0.3],
-                [0.2, -0.27],
-                [0.23, -0.2],
-                [0.34, -0.14],
+                [0.15, -0.62],
+                [0.17, -0.6],
+                [0.19, -0.42],
+                [0.24, -0.26],
+                [0.34, -0.15],
                 [0.36, -0.09],
                 [0.36, 0.09],
                 [0.34, 0.14],
@@ -762,6 +793,8 @@ export function sprayerTank(u: VehicleUpgrades, paint: string) {
               ]}
             />
             <Band at={[0, -0.115, 0]} r={0.35} wide={0.035} color={gun} />
+            <Band at={[0, -0.57, 0]} r={0.19} wide={0.09} color={gun} />
+            <Band at={[0, -0.4, 0]} r={0.2} wide={0.035} color={unique} />
             <Band at={[0, 0.115, 0]} r={0.35} wide={0.035} color={unique} />
             <Spun
               at={[0, 0.28, 0]}

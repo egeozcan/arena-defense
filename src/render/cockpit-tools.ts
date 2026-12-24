@@ -361,27 +361,47 @@ function bladeWear(kit: CockpitKit, back: (y: number) => Vec, paint: string) {
       for (const h of [-0.085, 0.085]) kit.ball(0.014, [x, h, -0.012], SILVER, { finish: STEEL });
   });
   // Earth that never quite falls off: along the edge, in the corners and at the foot of the ribs.
-  const mud = ['#5a3b22', '#6d4a2c', '#4a2f1b'];
+  const mud = ['#6b4528', '#7d5433', '#573820'];
   const clod = (x: number, h: number, ahead: number, r: number) =>
-    kit.ball(
-      r,
-      [x, h, ahead],
-      mud[Math.floor(rng.next() * 3)],
-      { finish: MATT, rot: [0, 0, rng.next() * 3] },
-      [1.2 + rng.next() * 0.7, 0.5 + rng.next() * 0.3, 0.6],
-    );
+    kit.clod(r, [x, h, ahead], mud[Math.floor(rng.next() * 3)], rng);
   // It has dried on in cakes, thick in the middle and crumbling at both ends.
   for (const [at, long, high] of [
     [-1.12, 0.17, 0.04],
     [-0.5, 0.34, 0.062],
     [0.34, 0.2, 0.046],
     [0.9, 0.3, 0.066],
-  ])
-    for (let i = 0; i < 15; i++) {
-      const t = (i / 14) * 2 - 1 + (rng.next() - 0.5) * 0.1,
-        r = high * (0.35 + 0.65 * (1 - t * t)) * (0.75 + rng.next() * 0.45);
-      clod(at + t * long, 0.636 + r * 0.25, 0.1 + rng.next() * 0.03, r);
+  ]) {
+    const heap = (t: number) => high * 1.25 * (1 - t * t) ** 0.6 * (0.7 + rng.next() * 0.5);
+    kit.crust(
+      Array.from({ length: 17 }, (_, i) => {
+        const t = (i / 16) * 2 - 1,
+          top = heap(t);
+        // From the near edge up over the crest and down on the far side.
+        return [
+          [-0.05, 0],
+          [-0.052, 0.45],
+          [-0.02, 0.92],
+          [0.02, 1],
+          [0.07, 0.6],
+          [0.1, 0],
+        ].map(([z, h]): Vec => [
+          at + t * long + (rng.next() - 0.5) * 0.012,
+          0.615 + h * top + (h ? (rng.next() - 0.5) * 0.014 : 0),
+          0.1 + z * (0.8 + rng.next() * 0.3),
+        ]);
+      }),
+      mud[0],
+    );
+    for (let i = 0; i < 11; i++) {
+      const t = rng.next() * 2 - 1;
+      clod(
+        at + t * long * 1.12,
+        0.636 + heap(t) * 0.7 * rng.next(),
+        0.045 + rng.next() * 0.05,
+        0.009 + rng.next() ** 2 * 0.02,
+      );
     }
+  }
   for (const x of [-1.05, -0.42, 0.42, 1.05])
     for (let i = 0; i < 6; i++) {
       const h = 0.16 + rng.next() ** 2 * 0.16,
@@ -418,7 +438,7 @@ function bladeWear(kit: CockpitKit, back: (y: number) => Vec, paint: string) {
 function bulldozer(paint: string, tiers: VehicleUpgrades): CockpitTool {
   const kind = 'bulldozer';
   const root = new Group(),
-    height = tiers.unique >= 4 ? 0.9 : 0.85;
+    height = tiers.unique >= 4 ? 0.7 : 0.64;
   const blade = new Group();
   blade.position.set(0, height, 1.5);
   blade.scale.x = vehicleAppearance(kind, tiers).toolWidth;
@@ -1569,7 +1589,7 @@ function excavator(paint: string, tiers: VehicleUpgrades): CockpitTool {
   const L1 = 1.06,
     L2 = 0.78;
   const shoulder = new Vector3(...seen(0.185, 0.93, 1.02)),
-    rest = new Vector3(...seen(0.415, 0.665, 2.15));
+    rest = new Vector3(...seen(0.385, 0.62, 2.05));
   // Boom and stick are built along z from their lower joint.
   const girder = (
     kit: CockpitKit,
@@ -1701,7 +1721,7 @@ function excavator(paint: string, tiers: VehicleUpgrades): CockpitTool {
     return { mesh: part(root, kit, undefined, true), side: s * 0.128 };
   });
   const stickKit = new CockpitKit(kind);
-  girder(stickKit, L2, '#ffd050', 0.09, 0.058, 0.014);
+  girder(stickKit, L2, paint, 0.09, 0.058, 0.014);
   stickKit.bar([-0.125, 0, 0], [0.125, 0, 0], 0.115, INK, SATIN);
   stickKit.bar([-0.14, 0, 0], [0.14, 0, 0], 0.062, GOLD);
   stickKit.bar([-0.15, 0, 0], [0.15, 0, 0], 0.03, SILVER, CHROME);
@@ -1771,6 +1791,7 @@ function excavator(paint: string, tiers: VehicleUpgrades): CockpitTool {
   scoop.bar([-w * 0.62, 0, 0], [w * 0.62, 0, 0], 0.07, GOLD);
   scoop.bar([-w * 0.7, 0, 0], [w * 0.7, 0, 0], 0.034, SILVER, CHROME);
   const bucket = part(root, scoop, undefined, true);
+  bucket.scale.setScalar(1.3);
   const muzzle = muzzleAt(bucket as unknown as Group, [0, -0.35, -0.3]);
 
   const pin = rest.clone(),

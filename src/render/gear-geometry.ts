@@ -4,13 +4,11 @@ import {
   type BufferGeometry,
   Color,
   CylinderGeometry,
-  ExtrudeGeometry,
   LatheGeometry,
-  Shape,
   TorusGeometry,
   Vector2,
 } from 'three';
-import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { wheelDetailMatrices } from './running-gear';
 import { UPGRADE_COLORS } from './vehicle-appearance';
 
@@ -191,24 +189,39 @@ function rimFace(style: RimStyle, r: number): BufferGeometry[] {
   }
 }
 
-/** A band of steel bent over the tread and down both shoulders of a tyre; x points outwards. */
-function gripStrap(r: number) {
-  const skin: [number, number][] = [
-    [0.236, -r * 0.2],
-    [0.23, -r * 0.07],
-    [0.178, 0.024],
-    [0.06, 0.048],
+/**
+ * A run of chain over the tread and down both shoulders of a wheel that lies with its axle along
+ * y. With a twist it crosses at a slant.
+ */
+function chainRun(r: number, twist = 0) {
+  const over: [number, number][] = [
+    [-0.236, -r * 0.17],
+    [-0.222, -0.035],
+    [-0.15, 0.03],
+    [-0.05, 0.044],
+    [0.05, 0.044],
+    [0.15, 0.03],
+    [0.222, -0.035],
+    [0.236, -r * 0.17],
   ];
-  const over = [...skin, ...skin.map(([y, x]): [number, number] => [-y, x]).reverse()];
-  const under = over.map(([y, x]): [number, number] => [y * 0.88, x - 0.045]).reverse();
-  const shape = new Shape([...over, ...under].map(([y, x]) => new Vector2(y, x)));
-  const band = new ExtrudeGeometry(shape, {
-    depth: 0.1,
-    bevelSize: 0.01,
-    bevelThickness: 0.01,
-    bevelSegments: 1,
-  });
-  return mergeVertices(band.translate(0, 0, -0.05).rotateZ(-Math.PI / 2));
+  return mergeGeometries(
+    over.slice(1).map(([y, x], i) => {
+      const [y0, x0] = over[i],
+        long = Math.hypot(y - y0, x - x0);
+      // Every other link stands on its edge, as they do in any chain, and those that lie flat
+      // are the ones that bite.
+      return tint(
+        new TorusGeometry(0.036, 0.0165, 6, 12)
+          .scale(1, (long + 0.05) / 0.105, 1)
+          .rotateY(i % 2 ? Math.PI / 2 : 0.35)
+          .rotateZ(Math.atan2(y - y0, x - x0) - Math.PI / 2)
+          .rotateX((-twist * r) / 0.47)
+          .translate(r + (x + x0) / 2, (y + y0) / 2, 0)
+          .rotateY((twist * (y + y0)) / 0.944),
+        i % 2 ? '#aab5ba' : '#8996a0',
+      );
+    }),
+  );
 }
 
 export function wheelGeometry(radius: number, chains: boolean, style: RimStyle = 'spoke') {
@@ -252,31 +265,30 @@ export function wheelGeometry(radius: number, chains: boolean, style: RimStyle =
   ]);
   const parts = [disk, back, axle, ...rimFace(style, r)];
   if (chains) {
-    // Forged grips are strapped over the tread, each clamped to a cable on either side.
-    const strap = tint(gripStrap(r), '#5b666e');
-    const bar = tint(new BoxGeometry(0.075, 0.18, 0.062), '#76828a');
-    const clamp = tint(new BoxGeometry(0.075, 0.04, 0.085), UPGRADE_COLORS.traction);
+    // Runs of chain cross the tread, each shackled to a cable on either side.
+    // Between two that go straight lies one that slants, so the wheel never leaves the chain.
+    for (let i = 0; i < 8; i++)
+      parts.push(
+        chainRun(r).rotateY((i * Math.PI) / 4),
+        chainRun(r, i % 2 ? 0.5 : -0.5).rotateY(((i + 0.5) * Math.PI) / 4),
+      );
+    const shackle = tint(
+      new CylinderGeometry(0.05, 0.056, 0.036, 14).scale(1, 1, 1.25),
+      UPGRADE_COLORS.traction,
+    );
     const bolt = tint(new CylinderGeometry(0.021, 0.024, 0.03, 6), '#e4e9ea');
-    for (const matrix of straps) {
-      parts.push(strap.clone().applyMatrix4(matrix));
+    for (const matrix of straps)
       for (const side of [-1, 1])
         parts.push(
-          // Two bars set like an arrow bite into the ground.
-          bar
-            .clone()
-            .rotateX(side * 0.62)
-            .translate(0.052, side * 0.066, 0)
-            .applyMatrix4(matrix),
-          clamp
+          shackle
             .clone()
             .translate(-r * 0.15, side * 0.226, 0)
             .applyMatrix4(matrix),
           bolt
             .clone()
-            .translate(-r * 0.15, side * 0.26, 0)
+            .translate(-r * 0.15, side * 0.254, 0)
             .applyMatrix4(matrix),
         );
-    }
     for (const side of [-1, 1])
       parts.push(
         tint(
@@ -364,10 +376,16 @@ export function trackShoeGeometry(wide: boolean) {
     '#c3cbca',
   );
   const caps = [-1, 1].flatMap((side) => [
-    tint(new BoxGeometry(0.05, 0.075, 0.147).translate(side * 0.29, 0.006, 0), '#2f3c44'),
+    tint(new BoxGeometry(0.05, 0.075, 0.152).translate(side * 0.29, 0.006, 0), '#2f3c44'),
     tint(
-      new BoxGeometry(0.02, 0.05, 0.112).translate(side * 0.32, 0.008, 0),
+      new BoxGeometry(0.02, 0.03, 0.15).translate(side * 0.32, 0.018, 0),
       UPGRADE_COLORS.traction,
+    ),
+    tint(
+      new CylinderGeometry(0.018, 0.02, 0.014, 6)
+        .rotateZ((-side * Math.PI) / 2)
+        .translate(side * 0.322, -0.014, 0),
+      '#d6dcd8',
     ),
     tint(new BoxGeometry(0.085, 0.024, 0.112).translate(side * 0.268, 0.052, 0), '#4a5a62'),
   ]);
@@ -387,7 +405,7 @@ const heads = (at: [number, number][], x: number) =>
   );
 
 export function carrierGeometry(paint: string, style: TrackStyle = 'wheels') {
-  const core = tint(new BoxGeometry(0.4, 0.55, 1.8).translate(0, 0.39, 0), '#1c2a2e');
+  const core = tint(new BoxGeometry(0.4, 0.55, 1.8).translate(0, 0.39, 0), '#3b4b56');
   if (style === 'girder') {
     // A crane's: two flanges and the web between them, pierced to save weight.
     const parts = [
@@ -426,7 +444,11 @@ export function carrierGeometry(paint: string, style: TrackStyle = 'wheels') {
       tint(new BoxGeometry(0.1, 0.19, 1.02).translate(0.232, 0.3, 0.08), paint),
       tint(new BoxGeometry(0.02, 0.05, 1.04).translate(0.284, 0.226, 0.08), '#26323b'),
       tint(new BoxGeometry(0.02, 0.032, 0.94).translate(0.284, 0.372, 0.08), '#26323b'),
-      tint(new BoxGeometry(0.11, 0.1, 0.36).translate(0.215, 0.62, 0), '#354452'),
+      // Ribs brace the frame above it, and between them you look at steel, not into the dark.
+      ...[-0.34, -0.12, 0.1, 0.32, 0.54].map((z) =>
+        tint(new BoxGeometry(0.05, 0.2, 0.05).translate(0.215, 0.49, z), '#55656f'),
+      ),
+      tint(new BoxGeometry(0.075, 0.05, 1.2).translate(0.215, 0.6, 0.08), paint),
       // The rod that keeps the belt taut, in its guide.
       tint(
         new CylinderGeometry(0.032, 0.032, 0.42, 14)

@@ -639,20 +639,20 @@ export function buildStage(
       );
       // The mill on its rise, and the pride of the county parked behind the fence.
       on(-41, edge - 74, 0.5, () => crookedMill(k, 1.25));
-      on(-20, edge - 15, 0.42, () => countyDuck(k, 0.62));
+      on(-18.6, edge - 13, 0.36, () => countyDuck(k, 0.66));
       ranchFence(k, -52, 44, edge);
       for (const [x, y, z, turn] of [
-        [-10.2, 0, -8.2, -0.2],
-        [-12.1, 0, -8.7, 0.12],
-        [-11.2, 0.86, -8.4, -0.05],
+        [-11.9, 0, -8.2, -0.2],
+        [-13.8, 0, -8.7, 0.12],
+        [-12.9, 0.86, -8.4, -0.05],
       ])
         bale(k, x, y, z, 1.7, 0.86, 0.95, turn);
       // What has come loose lies in drifts at their foot.
       for (const [x, z, wide] of [
-        [-9.3, -7.7, 1.5],
-        [-11.3, -7.9, 2.2],
-        [-13.2, -8.3, 1.2],
-        [-8.3, -8.6, 0.9],
+        [-11.0, -7.7, 1.5],
+        [-13.0, -7.9, 2.2],
+        [-14.9, -8.3, 1.2],
+        [-10.0, -8.6, 0.9],
       ]) {
         k.mound(x, -0.01, z, wide * 0.55, 0.11, { color: '#dcb865', made: 'straw' });
         k.stalks(x, 0.05, z, wide * 1.7, 0.08, 0.9, 60, 0.24, { color: '#ecd08a', vary: 0.3 });

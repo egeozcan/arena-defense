@@ -759,10 +759,10 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
   // The yard was poured in fields, as the money came in: each has a mix of its own, and no two
   // slabs in it are of quite one tone.
   const mixes = [
-    ['#aba69b', '#a19c92', '#b4afa3'],
-    ['#8b939c', '#838b95', '#969da4'],
-    ['#bcae97', '#b1a38d', '#c6b9a2'],
-    ['#7b8089', '#868a91', '#747983'],
+    ['#aca598', '#a59f94', '#b2ab9d'],
+    ['#9aa0a4', '#939aa0', '#a2a7a9'],
+    ['#b9ab94', '#b0a28d', '#c0b39c'],
+    ['#8c9098', '#949799', '#878c94'],
   ];
   const field = (i: number, k: number) =>
     [0, 0, 1, 1, 1, 2, 2, 0, 0, 3, 3, 0][(i + (k > 3 ? 7 : k > 1 ? 4 : 0)) % 12];
@@ -953,6 +953,31 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
   p.blob(gx + gw / 2, gz + (d - gz) / 2 + 0.5, gw / 2 + 0.3, (d - gz) / 2 + 0.8, 0.12, 34, 6);
   ctx.fillStyle = '#c4a06c';
   ctx.fill();
+  // No tipped load ends in a line: it has slid out over the slabs in tongues on either side.
+  for (let i = 0; i < 26; i++) {
+    const side = i % 2 ? 1 : -1,
+      z = gz + 1 + (Math.floor(i / 2) / 12) * (d - gz - 1),
+      reach = p.between(0.5, 1.5);
+    p.stain(
+      gx + gw / 2 + side * (gw / 2 + reach * 0.5),
+      z,
+      reach + 1,
+      p.between(0.8, 1.5),
+      '190,150,96',
+      0.6,
+    );
+    p.blob(
+      gx + gw / 2 + side * (gw / 2 + reach * 0.32),
+      z,
+      reach,
+      p.between(0.5, 1.1),
+      0.34,
+      14,
+      2,
+    );
+    ctx.fillStyle = '#c8a570';
+    ctx.fill();
+  }
   // Trodden out toward the road, until only a film of it is left on the slabs.
   for (let i = 0; i < 70; i++) {
     const t = p.rng.next();
@@ -995,6 +1020,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
   }
   relief.ctx.restore();
   ctx.save();
+  p.blob(gx + gw / 2, gz + (d - gz) / 2 + 0.5, gw / 2 + 0.9, (d - gz) / 2 + 0.8, 0.16, 30, 5);
   ctx.clip();
   for (let i = 0; i < 50; i++)
     p.stain(

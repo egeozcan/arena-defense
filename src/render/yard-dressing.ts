@@ -498,12 +498,12 @@ function sandbank(k: PropKit, w: number, d: number) {
     [cx, cz] = [w * 0.5, d * 0.79 + 0.5];
   const line: [number, number][] = [];
   for (let i = 0; i <= 150; i++) {
-    const a = Math.PI * (0.94 + (i / 150) * 1.12),
+    const a = Math.PI * (0.76 + (i / 150) * 1.48),
       [c, s] = [Math.cos(a), Math.sin(a)],
       r = (Math.abs(c) ** 6 + Math.abs(s) ** 6) ** (-1 / 6);
     const wave =
       1 +
-      0.045 * Math.sin(i * 0.19 + 1) +
+      0.06 * Math.sin(i * 0.19 + 1) +
       0.03 * Math.sin(i * 0.43) +
       0.012 * Math.sin(i * 0.97 + 2);
     line.push([cx + c * r * (half + 0.05) * wave, cz + s * r * (deep + 0.45) * wave]);
@@ -514,8 +514,8 @@ function sandbank(k: PropKit, w: number, d: number) {
     [1.5, 0.75],
     (x, z) => {
       const wheel = z < cz - deep + 1 ? Math.min(...crossed.map((at) => Math.abs(x - at))) : 9;
-      // It runs out to nothing at both ends, where the bed meets the edge of the yard.
-      const end = Math.min(1, Math.max(0, (cz + deep * 0.75 - z) / 3.5));
+      // It runs out low at both ends, where the bed meets the edge of the yard.
+      const end = 0.34 + 0.66 * Math.min(1, Math.max(0, (cz + deep * 0.8 - z) / 4));
       const heave = 0.23 + 0.08 * Math.sin(x * 1.3 + z * 0.9) + 0.06 * Math.sin(x * 3.1 - z * 2.3);
       const gap = Math.min(1, Math.max(0, (wheel - 0.7) / 1.8));
       return heave * end * gap * gap * (3 - 2 * gap);
