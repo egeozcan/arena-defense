@@ -12,7 +12,7 @@ const NIGHT = '#15202a',
   CREAM = '#fff1cb',
   BROW = '#5a3412',
   /** The roof keeps the sun off. */
-  LIT = 0.5;
+  LIT = 0.66;
 const sides = [-1, 1],
   looker = new Vector3();
 

@@ -373,7 +373,7 @@ function farm(k: Town, w: number, d: number, above: boolean) {
   // South: ripe fields across the road, a second homestead behind them.
   wheat(k, w * 0.2, d + 17, 26, 9.4, 0.03);
   wheat(k, w * 0.98, d + 17.5, 22, 9.8, -0.05);
-  k.stand([w * 0.55, d + 19, Math.PI + 0.12], 10, 10, () =>
+  k.stand([w * (above ? 0.62 : 0.55), d + (above ? 21 : 19), Math.PI + 0.12], 10, 10, () =>
     house(k, {
       w: 9.4,
       d: 7,
@@ -402,7 +402,7 @@ function farm(k: Town, w: number, d: number, above: boolean) {
       Array.from({ length: 8 }, (_, i) => [-34 + i * 17, LOW, d + 11.4]),
       7,
     );
-  bales(k, [w * 0.14, d + 10, 0.1], 4);
+  bales(k, [w * (above ? 0.02 : 0.14), d + 10, 0.1], 4);
   bales(k, [w * 0.76, d + 10.6, -0.1], 3);
   bales(k, [w + 16, d * 0.1, 0.1], 3);
   // East and west of the gates, clear of both lanes.
@@ -447,7 +447,7 @@ function farm(k: Town, w: number, d: number, above: boolean) {
   }
   if (above) {
     // The same landmarks, near enough to be in the picture.
-    k.stand([w * 0.33, d + 13, 1.15], 5, 6, () => countyDuck(k, 0.72));
+    k.stand([w * 0.22, d + 11.5, 1.0], 5, 6, () => countyDuck(k, 0.8));
     k.stand([-13, d - 13.5, 0.75], 6, 6, () => crookedMill(k, 0.8));
     return;
   }

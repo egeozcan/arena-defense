@@ -414,8 +414,8 @@ function barnFloor(arena: Arena, scale: number, marks: number) {
   for (const { path, alpha, ...how } of barnRuts(w, d)) p.tracks(path, mud, alpha, how);
 
   // A walkway along the barn, and planks where the gates open.
-  // Oiled every spring, so that it is a good deal darker and redder than the field.
-  const deck = ['#8f5f3a', '#7f5233', '#9a6942', '#744829', '#875836'];
+  // Grey with weather and brown with boots: darker than the field, but no louder.
+  const deck = ['#7a6858', '#6c5c4e', '#857263', '#625346', '#736252'];
   boards(p, [0, 0, w * 0.34 - 0.6, 1.65], deck, { board: 0.55 });
   boards(p, [w * 0.57 + 0.6, 0, w * 0.43 - 0.6, 1.65], deck, { board: 0.55 });
   for (const right of [false, true]) {
@@ -429,7 +429,7 @@ function barnFloor(arena: Arena, scale: number, marks: number) {
   }
 
   // Slippery straw covers the whole bay near the road, up to a sill in the floor.
-  boards(p, [0, d - 6, w, 6], ['#80502f', '#8b5936', '#744627', '#94623d', '#7b4c2c'], {
+  boards(p, [0, d - 6, w, 6], ['#706053', '#7b6a5c', '#66574b', '#847264', '#6c5c50'], {
     board: 1,
     length: 9,
   });
@@ -440,7 +440,7 @@ function barnFloor(arena: Arena, scale: number, marks: number) {
       d - 3 + p.between(-0.9, 0.9),
       p.between(1.4, 4),
       p.between(0.1, 0.34),
-      p.pick(['196,150,102', '178,130,84', '212,170,120']),
+      p.pick(['186,156,122', '166,138,108', '204,174,136']),
       0.34,
     );
   // It lies in drifts, and the boards look through between them.
@@ -832,8 +832,8 @@ function badge(p: Painter, x: number, z: number, r: number) {
   ctx.translate(x, z);
   // It is read from the corner that everyone looks from.
   ctx.rotate(-Math.PI / 4);
-  ctx.globalAlpha = 0.95;
-  round(0, 0, 1, 1, '#e3a837');
+  ctx.globalAlpha = 0.72;
+  round(0, 0, 1, 1, '#d8a94e');
   round(0, 0, 0.9, 0.9, white);
   round(0, 0, 0.84, 0.84, '#2f7f88');
   // Head, cheek, beak and eye.
@@ -892,7 +892,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
   const slabs = yardSlabs(w, d);
   p.fill(CONCRETE);
   // The yard was poured as the money came in, and each slab has a mix of its own.
-  const mixes = ['#9ca4a6', '#858f97', '#b0b2aa', '#7c868f', '#a5a197', '#8e999e', '#b4b7b1'];
+  const mixes = ['#a3a49f', '#828b92', '#b7b2a3', '#76808a', '#a99d8c', '#8d979b', '#bcb9ad'];
   slabs.forEach(([x, z, a, b], i) => {
     p.rect(x, z, a, b, mixes[(i * 5 + 2) % mixes.length]);
     // Each has settled at a height of its own.
@@ -1012,8 +1012,8 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
   for (let i = 0; i < 6; i++) {
     const x = w / 2 - 24 + i * 8 + 4;
     if (Math.abs(x - 33) < 4.4 || x < 8 || x > w - 8) continue;
-    const tone = i % 2 ? '#2f7f88' : '#c96a3a';
-    p.rect(x - 3.4, 2.4, 6.8, 5.4, tone, 0.94);
+    const tone = i % 2 ? '#4a7f87' : '#b3714c';
+    p.rect(x - 3.4, 2.4, 6.8, 5.4, tone, 0.82);
     p.line(
       [
         [x - 3.4, 7.8],
@@ -1025,7 +1025,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
       0.3,
       0.95,
     );
-    p.text(String(++bay), x, 5, 4, white, 0.96);
+    p.text(String(++bay), x, 5, 3.4, white, 0.78);
     // Paint goes where wheels go: in two bands that lead in from the open side, in flakes.
     for (const side of [-1.25, 1.25])
       for (let n = 0; n < 70; n++) {

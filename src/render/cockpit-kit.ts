@@ -449,6 +449,8 @@ function decalSheet(kind: VehicleKind) {
 export const cabinSun = {
   uCab: { value: new Matrix4() },
   uSunAt: { value: new Vector3(0, 1, 0) },
+  /** The driver's arms in the seat's own space, each from its knuckles to its elbow. */
+  uArms: { value: Array.from({ length: 4 }, () => new Vector3(0, -9, 0)) },
 };
 /**
  * The cab as the sun knows it: a windscreen between two posts, a window on each side, and a roof.
@@ -457,7 +459,25 @@ export const cabinSun = {
  */
 const cabin = /* glsl */ `
   uniform vec3 uSunAt;
+  uniform vec3 uArms[4];
   varying vec3 vCab;
+  /** What the arms take from a place: x of the sky above it, y of the sun. They spare themselves. */
+  vec2 underArms(vec3 p, vec3 n, vec3 toSun) {
+    vec2 left = vec2(1.0);
+    for (int i = 0; i < 2; i++) {
+      vec3 hand = uArms[i * 2], arm = uArms[i * 2 + 1] - hand;
+      float along = clamp(dot(p - hand, arm) / dot(arm, arm), 0.0, 1.0);
+      vec3 over = hand + arm * along - p;
+      float far = length(over), other = smoothstep(0.062, 0.088, far);
+      left.x *= 1.0 - other * 0.85 * min(1.0, 0.0052 / (far * far)) * clamp(dot(n, over / far) + 0.35, 0.0, 1.0);
+      for (int k = 0; k < 4; k++) {
+        vec3 ball = hand + arm * (float(k) * 0.24) - p;
+        float ahead = dot(ball, toSun), off = length(ball - toSun * ahead);
+        left.y = min(left.y, 1.0 - other * step(0.0, ahead) * smoothstep(0.074, 0.046, off));
+      }
+    }
+    return left;
+  }
   float pane(float v, float low, float high, float blur) {
     return smoothstep(low - blur, low + blur, v) * smoothstep(high + blur, high - blur, v);
   }
@@ -504,7 +524,7 @@ export function cockpitMaterial(kind: VehicleKind) {
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec3 vSurf; varying vec3 vPart; uniform sampler2D uDetail; uniform sampler2D uLeather; uniform mat3 normalMatrix;
+        `#include <common>\nvarying vec3 vSurf; varying vec3 vPart; uniform sampler2D uDetail; uniform sampler2D uLeather; uniform mat3 normalMatrix; uniform mat4 uCab;
         vec3 slope = vec3(0.0); float soft = 0.0;${cabin}
         /** Reads a picture from the three sides of a solid, each as far as the surface faces it. */
         vec3 hide(sampler2D skin, vec3 p, vec3 n, float scale, float strong, inout vec3 slope) {
@@ -562,9 +582,19 @@ export function cockpitMaterial(kind: VehicleKind) {
         `#include <lights_fragment_end>
         float within = smoothstep(1.03, 0.97, vCab.z) * step(abs(vCab.x), 1.5) * step(0.05, vCab.z);
         float sunny = mix(1.0, sunInCab(vCab), within);
+        vec3 aside = normalize(mat3(uCab) * (transpose(mat3(viewMatrix)) * normal));
+        vec2 arms = mix(vec2(1.0), underArms(vCab, aside, normalize(uSunAt * vec3(1.0, 0.6, 1.0))), within);
+        sunny *= arms.y;
         reflectedLight.directDiffuse *= sunny * (1.0 - 0.3 * soft) * (1.0 + 0.3 * within);
         reflectedLight.directSpecular *= sunny * (1.0 - 0.72 * soft);
         reflectedLight.indirectDiffuse *= 1.0 + 0.3 * soft - 0.3 * within;
+        // The windscreen is where the light comes in: down in the footwell little of it is left,
+        // and the eye is led up and out.
+        float deep = within * smoothstep(-0.2, -0.62, -vViewPosition.y / vViewPosition.z);
+        float room = arms.x * (1.0 - 0.62 * deep * (1.0 - vSurf.z));
+        reflectedLight.indirectDiffuse *= room;
+        reflectedLight.indirectSpecular *= room;
+        reflectedLight.directDiffuse *= 1.0 - 0.35 * deep;
         // What faces the driver faces away from a sun ahead. Padding and plumage let it creep over
         // the edge all the same, so that the patch of light and the shadow of the post show.
         float tilt = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
@@ -578,11 +608,11 @@ export function cockpitMaterial(kind: VehicleKind) {
         float bare = smoothstep(0.4, 0.55, vSurf.y);
         if (bare > 0.0) {
           float up = (transpose(mat3(viewMatrix)) * reflect(-normalize(vViewPosition), normal)).y;
-          vec3 room = mix(vec3(0.05, 0.07, 0.1), vec3(0.5, 0.4, 0.3), smoothstep(-0.95, -0.2, up));
-          room = mix(room, vec3(0.04, 0.055, 0.08), exp(-pow((up - 0.02) * 6.0, 2.0)));
-          room = mix(room, vec3(0.86, 0.94, 1.0), smoothstep(0.1, 0.6, up));
+          vec3 around = mix(vec3(0.05, 0.07, 0.1), vec3(0.5, 0.4, 0.3), smoothstep(-0.95, -0.2, up));
+          around = mix(around, vec3(0.04, 0.055, 0.08), exp(-pow((up - 0.02) * 6.0, 2.0)));
+          around = mix(around, vec3(0.86, 0.94, 1.0), smoothstep(0.1, 0.6, up)) * room;
           reflectedLight.indirectSpecular =
-            mix(reflectedLight.indirectSpecular, room * diffuseColor.rgb * 0.9, bare);
+            mix(reflectedLight.indirectSpecular, around * diffuseColor.rgb * 0.9, bare);
           reflectedLight.directDiffuse *= 1.0 - 0.6 * bare;
           reflectedLight.indirectDiffuse *= 1.0 - 0.6 * bare;
         }`,

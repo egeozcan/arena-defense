@@ -1,4 +1,5 @@
 import type { Material, WebGLProgramParametersWithUniforms } from 'three';
+import { sunlight } from './sunlight';
 import { detailTexture } from './surface-paint';
 
 const FINISHES = [
@@ -28,6 +29,7 @@ const vertexBody = /* glsl */ `
   vAbout = mat3(modelMatrix) * position;
   vHeight = (modelMatrix * vec4(position, 1.0)).y;`;
 const fragmentHead = /* glsl */ `
+  uniform vec3 uSun;
   uniform sampler2D uDetail;
   varying vec3 vBody;
   varying vec3 vBodyN;
@@ -232,6 +234,7 @@ for (const finish of FINISHES) {
   keys[finish] = () => `body-${finish}`;
   compile[finish] = (shader) => {
     shader.uniforms.uDetail = { value: detailTexture() };
+    shader.uniforms.uSun = sunlight.uSun;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>${vertexHead}`)
       .replace('#include <project_vertex>', `${vertexBody}\n#include <project_vertex>`);
@@ -254,6 +257,17 @@ for (const finish of FINISHES) {
       .replace(
         '#include <lights_fragment_maps>',
         mirrors[finish] ?? '#include <lights_fragment_maps>',
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `if (!isOrthographic) {
+          // With the sun behind it a machine is drawn by the light that spills round its edges.
+          vec3 toward = normalize(vViewPosition), sunward = normalize((viewMatrix * vec4(uSun, 0.0)).xyz);
+          float behind = smoothstep(0.1, 0.75, -dot(toward, sunward));
+          float edge = pow(1.0 - clamp(dot(toward, normal), 0.0, 1.0), 3.0) * smoothstep(-0.25, 0.5, dot(normal, sunward));
+          outgoingLight += vec3(1.0, 0.8, 0.52) * edge * behind * 0.9 * (0.35 + 0.65 * diffuseColor.rgb);
+        }
+        #include <opaque_fragment>`,
       )
       .replace(
         'vec3 totalSpecular =',

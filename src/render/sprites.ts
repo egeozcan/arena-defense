@@ -43,7 +43,10 @@ export const SHAPE = {
   smoke: 20,
   /** The same cloud with fire in it, that burns out as it ages. */
   blast: 21,
-  /** Powder that came down on the floor: a ragged stain with specks thrown clear of it. */
+  /**
+   * Paint that came down on the floor: a ragged splat with drops thrown clear of it. Its parameter
+   * comes from `smoke()`: which splat it is, and how far it has dried.
+   */
   powder: 22,
 } as const;
 /** Which of many clouds it is, a whole number, and its age from 0 to 1, as one parameter. */
@@ -231,7 +234,9 @@ const fragmentShader = /* glsl */ `
       float wide = (0.34 - 0.22 * param) * (0.75 + 0.25 * sin(angle * 3.0 + vColor.r * 9.0));
       float rim = inside(r - 0.97);
       float body = smoothstep(0.97 - wide, 0.965, r);
-      float torn = smoothstep(param * 1.5 - 1.0, param * 1.5 - 0.7, sin(angle * 7.0 + vColor.g * 20.0) * 0.5 + 0.5);
+      // Drawn with a dry brush: it breaks up into strokes, each shorter than the one before.
+      float hair = cloudy(vec2(angle * 2.6 + vColor.g * 20.0, r * 9.0));
+      float torn = smoothstep(param * 1.25 - 0.42, param * 1.25 - 0.3, hair * 0.7 + 0.3 * (sin(angle * 5.0 + vColor.r * 9.0) * 0.5 + 0.5));
       a = rim * (body * body * body * 0.85 + smoothstep(0.045, 0.0, abs(r - 0.945)) * 0.55) * torn;
       color = mix(color, vec3(1.0, 0.995, 0.96), smoothstep(0.86, 0.95, r) * (1.0 - param * 0.5));
     } else if (shape == 19) {
@@ -289,7 +294,7 @@ const fragmentShader = /* glsl */ `
         color = mix(color, vec3(1.0, 0.98, 0.84), smoothstep(1.02, 1.16, heat));
       }
     } else if (shape == 22) {
-      float seed = param;
+      float seed = floor(param) * 1.37, dry = smoothstep(0.0, 0.9, fract(param));
       vec2 way = vP / max(r, 1e-3);
       // A splat: round in the middle, with tongues that were thrown out further than the rest.
       float reach = 0.46 + 0.2 * cloudy(way * 1.7 + seed);
@@ -312,7 +317,11 @@ const fragmentShader = /* glsl */ `
       float sunny = max(0.0, dot(way, normalize(vec2(-0.79, 0.61))) + 0.15);
       float gleam = smoothstep(0.06, 0.085, body) * smoothstep(0.15, 0.11, body) * sunny;
       gleam += smoothstep(0.74, 0.8, grain) * smoothstep(0.12, 0.2, body) * 0.6;
-      color = mix(color, vec3(1.0, 0.985, 0.94), min(0.8, gleam * 0.85));
+      color = mix(color, vec3(1.0, 0.985, 0.94), min(0.8, gleam * 0.85) * (1.0 - dry));
+      // It dries into the floor, dull and dusty, and leaves the bright colours to what still flies.
+      vec3 dull = mix(vec3(dot(color, vec3(0.3, 0.59, 0.11))), color, 0.62) * vec3(0.7, 0.66, 0.68);
+      color = mix(color, dull, dry);
+      a *= 1.0 - dry * (0.3 + 0.25 * smoothstep(0.55, 0.3, grain));
     } else {
       // Four chevrons marching toward +y, fading out at both ends of the lane.
       float lane = vP.y * 0.5 + 0.5;

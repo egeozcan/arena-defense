@@ -1,4 +1,4 @@
-import { Euler, Group, MathUtils, Quaternion, Vector3 } from 'three';
+import { Euler, Group, MathUtils, Object3D, Quaternion, Vector3 } from 'three';
 import type { VehicleKind } from '../sim/data';
 import {
   CHROME,
@@ -27,10 +27,22 @@ import type { Vec } from './vehicle-parts';
 const /** Feathers are neither lacquer nor padding, and the roof keeps the sun off them. */
   DOWNY: Finish = [0.77, 0, 0.09],
   CLOTH: Finish = [0.92, 0, 0.03],
-  GLOVE = '#fff0cf',
-  SEAM = '#c4a67c',
-  /** Soft buckskin. */
-  HIDE: Finish = [0.7, 0, 0.12];
+  /** The pale buckskin of a glove, and the thread that holds it together. */
+  BUCKSKIN = '#f0d9ae',
+  SEAM = '#fff4d6',
+  HIDE: Finish = [0.8, 0, 0.05];
+
+/** The canvas on the back of the gloves: always a colour that stands out from the machine. */
+const CANVAS: Record<VehicleKind, string> = {
+  harvester: '#b8372f',
+  sprayer: '#3c7f45',
+  excavator: '#2d5877',
+  crane: '#1f6d78',
+  baler: '#6b45ad',
+  blower: '#1f8490',
+  bulldozer: '#2d5877',
+  mixer: '#2c5fa8',
+};
 
 /** What the driver wears: the cloth, its turned up cuff and a band sewn round it. */
 type Sleeve = [cloth: string, cuff: string, band: string];
@@ -52,6 +64,8 @@ export interface Hold {
 }
 export interface Controls {
   root: Group;
+  /** Marks that move with the hands: the knuckles and the elbow of either arm. */
+  arms: Object3D[];
   move: (hold: Hold) => void;
 }
 
@@ -64,7 +78,10 @@ interface Hand {
   thumb: number;
   /** How fast the grip falls away to both sides, if it is the rim of a wheel. */
   bend?: number;
+  /** The thumb goes round the grip from below. Otherwise it is pressed against the near side. */
+  hooked?: boolean;
   sleeve: Sleeve;
+  canvas: string;
   feathers: Plumage;
   /** Colour of the trim round its cuff. */
   guard: string;
@@ -114,9 +131,14 @@ const BACK = [
  * A stuffed glove, as anybody wears in a cartoon who has work to do: three fat fingers go over the
  * grip and close on its far side, and the thumb lies along the near one.
  */
-function glove(kit: CockpitKit, spot: Spot, { grip, thumb, bend = 0 }: Hand) {
+function glove(
+  kit: CockpitKit,
+  spot: Spot,
+  { grip, thumb, bend = 0, hooked = false, canvas }: Hand,
+) {
   const round = (v: number) => Math.sign(v) * Math.abs(v) ** 0.9,
     steps = 32;
+  // Canvas for the back, cut off at the knuckles where the leather begins.
   kit.skin(
     BACK.map(([down, wide, thick]) =>
       Array.from({ length: steps + 1 }, (_, i) => {
@@ -124,8 +146,8 @@ function glove(kit: CockpitKit, spot: Spot, { grip, thumb, bend = 0 }: Hand) {
         return spot(down, round(Math.cos(a)) * wide, round(Math.sin(a)) * thick);
       }),
     ),
-    GLOVE,
-    HIDE,
+    canvas,
+    CLOTH,
     true,
   );
   /** A point on the back of it, or a little above. */
@@ -164,8 +186,8 @@ function glove(kit: CockpitKit, spot: Spot, { grip, thumb, bend = 0 }: Hand) {
         curl(x, 222, THICK),
       ],
       // Stuffed between the joints, drawn in at each of them.
-      (t) => THICK * (0.98 + 0.06 * Math.sin(t * Math.PI * 5 + 0.4) - 0.1 * Math.max(0, t - 0.8)),
-      GLOVE,
+      (t) => THICK * (0.97 + 0.085 * Math.sin(t * Math.PI * 5 + 0.4) - 0.1 * Math.max(0, t - 0.8)),
+      BUCKSKIN,
       HIDE,
       across,
     );
@@ -182,32 +204,54 @@ function glove(kit: CockpitKit, spot: Spot, { grip, thumb, bend = 0 }: Hand) {
         curl(x, 132, THICK + 0.0065),
       ],
       0.0052,
-      '#8d6a45',
+      '#5e3417',
       CLOTH,
     );
   }
-  // Three darts are sewn down the back.
+  // The leather ends in a welt across the knuckles, and three darts are sewn down the back.
+  kit.pipe(
+    Array.from({ length: 9 }, (_, i) => {
+      const side = (i / 8) * 2 - 1;
+      return upon(0.021 - 0.006 * Math.cos(side * Math.PI * 3), side * 0.05, 0.0012);
+    }),
+    0.0034,
+    BUCKSKIN,
+    HIDE,
+  );
   for (const i of [-1, 0, 1])
-    kit.pipe(
-      [0.026, 0.038, 0.05, 0.06].map((down) =>
-        upon(down, i * (0.024 - (down - 0.026) * 0.16), 0.0006),
-      ),
-      0.0017,
-      SEAM,
-      CLOTH,
-    );
+    for (let n = 0; n < 4; n++) {
+      const [from, to] = [0.032 + n * 0.0088, 0.0375 + n * 0.0088];
+      kit.pipe(
+        [from, (from + to) / 2, to].map((down) =>
+          upon(down, i * (0.026 - (down - 0.026) * 0.16), 0.0008),
+        ),
+        0.0016,
+        SEAM,
+        CLOTH,
+      );
+    }
   // The thumb leaves the wrist on its side and is pressed along the grip.
   const along = (x: number, y: number, z: number): Vec => [thumb * x, y - bend * x * x, -grip - z];
   kit.limb(
     [
-      along(0.026, -0.052, 0.022),
-      along(0.052, -0.036, 0.028),
-      along(0.072, -0.014, 0.026),
-      along(0.09, 0.001, 0.0205),
-      along(0.108, 0.008, 0.0185),
+      ...(hooked
+        ? [
+            along(0.02, -0.05, 0.02),
+            along(0.045, -0.043, 0.026),
+            along(0.066, -0.032, 0.016),
+            along(0.077, -0.026, -0.006),
+            along(0.079, -0.021, -0.026),
+          ]
+        : [
+            along(0.02, -0.05, 0.02),
+            along(0.043, -0.036, 0.0285),
+            along(0.058, -0.016, 0.0275),
+            along(0.0665, 0.004, 0.0215),
+            along(0.07, 0.019, 0.012),
+          ]),
     ],
-    (t) => 0.0205 * (1.02 + 0.07 * Math.sin(t * Math.PI * 2.4) - 0.1 * t),
-    GLOVE,
+    (t) => 0.0208 * (1.02 + 0.09 * Math.sin(t * Math.PI * 2.4) - 0.1 * t),
+    BUCKSKIN,
     HIDE,
   );
 }
@@ -286,6 +330,15 @@ function cuffs(
   turned(0.054, 0.0645, 0.017, band);
 }
 
+/** Two marks for the shade that an arm casts, in the frame of what the hand holds. */
+function marks(hand: Vec, elbow: Vec) {
+  return [hand, elbow].map((at) => {
+    const mark = new Object3D();
+    mark.position.set(...at);
+    return mark;
+  });
+}
+
 /** The hand at a grip that is turned by `lean` around z; its elbow is given in the outer frame. */
 function hold(kit: CockpitKit, at: Vec, lean: number, hand: Hand) {
   const elbow = new Vector3(...hand.elbow)
@@ -354,24 +407,35 @@ function steeringWheel(kind: VehicleKind, paint: string): Controls {
   kit.disc('sticker', 0.043, [0, 0, -0.0315]);
   kit.ring(0.046, 0.004, [0, 0, -0.027], SILVER, { finish: CHROME });
   kit.bar([0, 0, 0.02], [0, -0.02, 0.3], 0.03, INK, SATIN);
-  for (const s of [-1, 1])
-    hold(kit, [-s * Math.sin(0.86) * RIM, Math.cos(0.86) * RIM, 0], s * 0.86, {
-      elbow: [-s * 0.34, -0.16, -0.2],
+  const wheel = new Group(),
+    turn = new Group(),
+    arms: Object3D[] = [];
+  // Nobody holds a wheel with both hands alike: one sits higher and has its thumb hooked in, the
+  // other lies lower with the thumb stretched out along the rim.
+  for (const s of [-1, 1]) {
+    const angle = s < 0 ? 0.76 : 0.98,
+      at: Vec = [-s * Math.sin(angle) * RIM, Math.cos(angle) * RIM, 0],
+      elbow: Vec = [-s * (s < 0 ? 0.33 : 0.35), s < 0 ? -0.13 : -0.17, -0.2];
+    hold(kit, at, s * angle, {
+      elbow,
       grip: 0.0182,
       thumb: s,
       bend: 0.5 / RIM,
+      hooked: s < 0,
       sleeve: SLEEVES[kind],
+      canvas: CANVAS[kind],
       feathers: PLUMAGE[kind],
       guard: paint,
     });
-  const wheel = new Group(),
-    turn = new Group();
+    arms.push(...marks([at[0], at[1], -0.03], elbow));
+  }
+  turn.add(...arms);
   wheel.position.set(...HUB);
   wheel.rotation.x = LEAN;
   turn.add(kit.build());
   wheel.add(turn);
   root.add(wheel);
-  return { root, move: ({ steer }) => void (turn.rotation.z = steer * 0.62) };
+  return { root, arms, move: ({ steer }) => void (turn.rotation.z = steer * 0.62) };
 }
 
 /** What sits on top of a lever, under the thumb: every machine has something else there. */
@@ -435,7 +499,8 @@ function crown(kit: CockpitKit, kind: VehicleKind, s: number) {
 
 /** Two levers in rubber boots, one for each track, with something to push on top. */
 function trackLevers(kind: VehicleKind, paint: string): Controls {
-  const root = new Group();
+  const root = new Group(),
+    arms: Object3D[] = [];
   const levers = [-1, 1].map((s) => {
     const kit = new CockpitKit(kind),
       lever = new Group();
@@ -486,22 +551,28 @@ function trackLevers(kind: VehicleKind, paint: string): Controls {
     );
     crown(kit, kind, s);
     // The grip stands up, so the hand lies on its side around it.
-    hold(kit, [0, 0.168, -0.002], s * 1.2, {
-      elbow: [s * 0.13, -0.13, -0.17],
+    const elbow: Vec = [s * (s < 0 ? 0.15 : 0.12), s < 0 ? -0.1 : -0.14, -0.17];
+    hold(kit, [0, s < 0 ? 0.176 : 0.162, -0.002], s * (s < 0 ? 1.1 : 1.28), {
+      elbow,
       grip: 0.022,
       thumb: s,
+      hooked: s > 0,
       sleeve: SLEEVES[kind],
+      canvas: CANVAS[kind],
       feathers: PLUMAGE[kind],
       guard: INK,
     });
     lever.position.set(...seen(0.5 - s * 0.128, 1.06, 0.6));
     lever.rotation.order = 'YXZ';
-    lever.add(kit.build());
+    const own = marks([0, 0.168, -0.03], elbow);
+    lever.add(kit.build(), ...own);
+    arms.push(...own);
     root.add(lever);
     return { lever, s };
   });
   return {
     root,
+    arms,
     move: ({ steer, throttle }) => {
       for (const { lever, s } of levers) {
         // A turn pushes one ahead and pulls the other back.

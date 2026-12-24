@@ -35,8 +35,8 @@ const MOODS: Record<ArenaKind, Mood> = {
  * long shadows run toward the player, and everything ahead has a rim of light.
  */
 export const DRIVEN: Record<ArenaKind, Partial<Mood>> = {
-  barn: { key: '#ffd796', sky: '#b9d3ff', bounce: '#b98a56', power: 4.8, sun: [-18, 15.5, 25] },
-  yard: { key: '#ffcf8e', sky: '#b6ccff', bounce: '#b38a60', power: 4.8, sun: [-19, 15, 25] },
+  barn: { key: '#ffd796', sky: '#b9d3ff', bounce: '#b98a56', power: 5.4, sun: [-18, 15.5, 25] },
+  yard: { key: '#ffcf8e', sky: '#b6ccff', bounce: '#b38a60', power: 5.4, sun: [-19, 15, 25] },
 };
 const RUSH = { key: '#ffd593', sky: '#f3dcc4' };
 
@@ -132,11 +132,11 @@ export function Lighting({
   const reach = Math.hypot(width, depth) / 2 + 3;
   return (
     <>
-      <ambientLight intensity={driven ? 0.3 : 0.55} color={driven ? '#cdd6ff' : '#c9c6ff'} />
+      <ambientLight intensity={driven ? 0.26 : 0.55} color={driven ? '#b9c8ff' : '#c9c6ff'} />
       <hemisphereLight
         key={`${kind}${driven}`}
         ref={fill}
-        args={[mood.sky, mood.bounce, driven ? 1.05 : 1]}
+        args={[mood.sky, mood.bounce, driven ? 0.95 : 1]}
       />
       <directionalLight
         key={`${kind}${reach}${driven}`}
@@ -158,7 +158,7 @@ export function Lighting({
       />
       <directionalLight position={[22, 14, -20]} intensity={0.55} color="#9fd0ff" />
       {/* Bright ground and sky opposite the sun give form to the sides that it does not reach. */}
-      {driven && <directionalLight position={[9, 9, -16]} intensity={1.35} color="#ffe6c0" />}
+      {driven && <directionalLight position={[9, 9, -16]} intensity={0.72} color="#e6e2ea" />}
     </>
   );
 }

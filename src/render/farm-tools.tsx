@@ -801,6 +801,8 @@ function Baler({
   working,
 }: VehicleToolProps) {
   const bale = useRef<Group>(null);
+  // The first press is a modest one. It is every upgrade that makes a cannon of it.
+  const bore = 0.86 + 0.14 * Math.min(1, (tiers.attack + tiers.unique) / 5);
   useFrame(({ clock }) => {
     if (!bale.current) return;
     const age =
@@ -883,7 +885,12 @@ function Baler({
           />
         </group>
       ))}
-      <group ref={upper} userData={moving} position={[0, PRESS.height, 0]}>
+      <group
+        ref={upper}
+        userData={moving}
+        position={[0, PRESS.height - 0.47 * (1 - bore), 0]}
+        scale={bore}
+      >
         {/* A slewing ring: the gear under it stands still in the eye, the bolts do not. */}
         <Shaft at={[0, -0.47, 0]} axis="y" r={0.56} length={0.075} color={steel} facets={40} />
         {Array.from({ length: 28 }, (_, i) => (

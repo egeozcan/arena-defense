@@ -43,8 +43,9 @@ const LAMPS: Lamp[] = [
   { at: [-9, 7, 8], color: tint([0.55, 0.72, 1], 0.62), reach: 16, size: 1.4 },
   { at: [6, 7, 11], color: tint([1, 0.86, 0.7], 0.6), reach: 16, size: 1.4 },
 ];
-const SKY = [0.36, 0.44, 0.58] as const;
-const GROUND = [0.36, 0.33, 0.33] as const;
+// Kept low: the room is a backdrop, and the lamps pick out what is worth a look.
+const SKY = [0.27, 0.33, 0.45] as const;
+const GROUND = [0.29, 0.265, 0.27] as const;
 const BACK_WALL = -6.2;
 
 /** Whether any of the solids lies between a point and the point (dx, dy, dz) further. */

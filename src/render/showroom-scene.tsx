@@ -197,14 +197,14 @@ function Lights({ stage }: { stage: RefObject<Stage> }) {
           position={[-9.5, 10.5, -10.5]}
           penumbra={0.7}
           decay={0}
-          intensity={34}
+          intensity={46}
           color="#a5d2ff"
         />
         <spotLight
           position={[10.5, 7.5, -8.4]}
           penumbra={0.7}
           decay={0}
-          intensity={24}
+          intensity={32}
           color="#ffd39a"
         />
       </group>

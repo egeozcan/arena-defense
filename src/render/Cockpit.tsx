@@ -169,6 +169,10 @@ export function Cockpit({
     s.steer += (input.current.steer - s.steer) * ease;
     s.throttle += (input.current.throttle - s.throttle) * ease;
     controls.move(s);
+    controls.arms.forEach((mark, i) => {
+      mark.updateWorldMatrix(true, false);
+      mark.getWorldPosition(cabinSun.uArms.value[i]).applyMatrix4(cabinSun.uCab.value);
+    });
 
     const pace = Math.min(1, Math.abs(v.speed) / 12);
     // Dials sweep 270 degrees, from lower left to lower right.

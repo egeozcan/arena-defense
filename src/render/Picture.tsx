@@ -76,7 +76,7 @@ export const OVERVIEW: Look = {
   low: [0.004, 0.0, 0.034],
   high: [0.026, 0.012, -0.02],
   rim: 0,
-  air: 0.42,
+  air: 0.62,
 };
 export const DRIVING: Look = {
   ...OVERVIEW,
