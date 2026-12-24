@@ -40,7 +40,7 @@ const GOLD = '#ffc53d';
 // What a pop shows by its rank: size of its star, strokes of light, scraps and their life.
 // In the cab every pop leads; from above scraps are few, small and soon gone.
 const SPEND = [
-  { star: 1.5, sparks: 9, scraps: 11, life: 0.72 },
+  { star: 1.5, sparks: 9, scraps: 9, life: 0.72 },
   { star: 0.78, sparks: 3, scraps: 4, life: 0.42 },
   { star: 0.46, sparks: 0, scraps: 1, life: 0.28 },
 ];
@@ -61,22 +61,37 @@ const readHit = (hit: ImpactEvent) => ({
   grand: false,
 });
 
-/** A torn scrap of rubber: a soft uneven oval, cupped like the balloon it came from. */
+/**
+ * A torn scrap of rubber: rounded where the balloon was whole, ragged along the tear, and rolled up
+ * to one side as rubber does when nothing holds it any more.
+ */
 function shredGeometry() {
-  const steps = 11;
+  const rim: [number, number][] = [
+    [-1, -0.1],
+    [-0.82, 0.42],
+    [-0.36, 0.74],
+    [0.22, 0.7],
+    [0.72, 0.4],
+    [1.22, 0.06],
+    [0.62, -0.02],
+    [0.44, -0.44],
+    [0.12, -0.2],
+    [-0.2, -0.62],
+    [-0.46, -0.26],
+  ];
   const at: number[] = [];
-  const point = (i: number, scale: number) => {
-    const angle = ((i % steps) / steps) * Math.PI * 2;
-    const r = (0.84 + 0.2 * Math.cos(angle * 2 + 0.6) + 0.1 * Math.sin(angle * 3)) * scale;
-    const x = Math.cos(angle) * r,
-      y = Math.sin(angle) * r;
-    return [x, y, -(x * x + y * y) * 0.55];
-  };
-  for (let i = 0; i < steps; i++) {
-    const [a, b] = [point(i, 0.55), point(i + 1, 0.55)],
-      [c, d] = [point(i, 1), point(i + 1, 1)];
-    at.push(0, 0, 0, ...a, ...b, ...a, ...c, ...d, ...a, ...d, ...b);
-  }
+  const point = ([x, y]: [number, number], scale: number) => [
+    x * scale,
+    y * scale,
+    -(x * x * 0.42 + y * y * 0.8) * scale * scale,
+  ];
+  rim.forEach((from, i) => {
+    const to = rim[(i + 1) % rim.length],
+      [a, b] = [point(from, 0.5), point(to, 0.5)],
+      [c, d] = [point(from, 1), point(to, 1)];
+    // Turned the other way round than the clock, so that the face is the outside.
+    at.push(0, 0, 0, ...b, ...a, ...a, ...d, ...c, ...a, ...b, ...d);
+  });
   const scrap = new BufferGeometry();
   scrap.setAttribute('position', new Float32BufferAttribute(at, 3));
   const smooth = mergeVertices(scrap);
@@ -312,12 +327,13 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         );
     }
     const scraps = sim.traces?.scraps ?? [];
-    for (let i = 0; i < scraps.length; i += thin < 1 ? 3 : 1) {
+    // Some fly to where nobody looks. What stays is large enough not to pass for straw.
+    for (let i = 0; i < scraps.length; i += thin < 1 ? 4 : 2) {
       const s = scraps[i],
         age = now - s.tick - LANDING;
       if (age < 0) continue;
       const size =
-        s.size * bold * Math.min(1, age / 6, Math.max(0, SCRAP_TICKS - LANDING - age) / 90);
+        s.size * 1.5 * bold * Math.min(1, age / 6, Math.max(0, SCRAP_TICKS - LANDING - age) / 90);
       if (size <= 0.01) continue;
       obj.position.set(s.x, 0.1 + size * 0.2, s.z);
       obj.rotation.set(-Math.PI / 2 + 0.16 * Math.sin(s.turn * 5), 0.2 * Math.cos(s.turn), s.turn);
@@ -747,7 +763,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             scale *
               clear(obj.position.x, obj.position.y, obj.position.z) *
               (0.52 + rise * 0.4) *
-              (overview ? 0.62 : share < 0.6 ? 0.8 : 1) *
+              (overview ? 0.82 : share < 0.6 ? 0.8 : 1) *
               Math.min(1, (life - age) / 0.28) *
               (0.75 + drag * 0.25),
           );

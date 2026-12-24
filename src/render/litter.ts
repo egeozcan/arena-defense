@@ -59,6 +59,49 @@ function weed(k: PropKit, x: number, z: number, s: number) {
   });
 }
 
+/** Low rows of what the wind and the wheels have pushed against the edge of an arena. */
+function windrows(k: PropKit, arena: Arena) {
+  const { width: w, depth: d, kind } = arena,
+    barn = kind === 'barn',
+    [from, to] = gateSpan(d);
+  const row = (line: [number, number][], h: number, wide: number) =>
+    k.bank(
+      line,
+      [wide, 0.1],
+      (x, z) =>
+        h *
+        Math.max(0, 0.45 + 0.4 * Math.sin(x * 0.8 + z * 1.1) + 0.25 * Math.sin(x * 2.3 - z * 1.7)),
+      { color: barn ? '#c8a677' : '#c2a272', made: 'stone' },
+    );
+  const span = (a: number, b: number) => {
+    const steps = Math.ceil(Math.abs(b - a) / 0.36);
+    return Array.from({ length: steps + 1 }, (_, i) => a + ((b - a) * i) / steps);
+  };
+  // `bank` runs out to the left of the way it is drawn.
+  for (const [a, b] of [
+    [0.2, from - 0.6],
+    [to + 0.6, d - (barn ? 6.4 : 0.3)],
+  ]) {
+    row(
+      span(b, a).map((z) => [0.08, z]),
+      0.2,
+      1.3,
+    );
+    row(
+      span(a, b).map((z) => [w - 0.08, z]),
+      0.2,
+      1.3,
+    );
+  }
+  if (barn)
+    // Against the sill of the straw bay.
+    row(
+      span(w - 0.3, 0.3).map((x) => [x, d - 6.2]),
+      0.13,
+      0.9,
+    );
+}
+
 export function litter(k: PropKit, arena: Arena, rich: boolean) {
   const { width: w, depth: d, kind } = arena,
     barn = kind === 'barn';
@@ -92,6 +135,7 @@ export function litter(k: PropKit, arena: Arena, rich: boolean) {
       made: barn ? 'straw' : 'stone',
     });
   if (!rich) return;
+  windrows(k, arena);
   stones(k, arena, barn ? 120 : 170);
   if (barn) {
     for (let i = 0; i < 150; i++) {

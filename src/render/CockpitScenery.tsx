@@ -83,6 +83,61 @@ function hoarding(k: Town, spot: Spot, h: number) {
   });
 }
 
+/** What the gangs keep by the west road: pipes, a drum of cable and two green cabins. */
+function depot(k: Town, x: number, z: number) {
+  k.stand([x, z, 0.5], 12, 6, () => {
+    for (const [i, row] of [3, 2, 1].entries())
+      for (let n = 0; n < row; n++)
+        k.tube(-3.4 + (n - (row - 1) / 2) * 1.3, 0.62 + i * 1.12, 0, 0.62, 0.62, 5, {
+          color: ['#c9c4b6', '#b7b2a6', '#d3cdbd'][(i + n) % 3],
+          rx: Math.PI / 2,
+          sides: 20,
+          made: 'stone',
+        });
+    for (const [i, row] of [3, 2, 1].entries())
+      for (let n = 0; n < row; n++)
+        for (const s of [-1, 1])
+          k.tube(-3.4 + (n - (row - 1) / 2) * 1.3, 0.62 + i * 1.12, s * 2.48, 0.46, 0.46, 0.08, {
+            color: '#4b463f',
+            rx: Math.PI / 2,
+            sides: 18,
+            made: 'plain',
+          });
+    for (const s of [-0.62, 0.62])
+      k.tube(1.2, 1.05, s - 1, 1.05, 1.05, 0.14, {
+        color: '#b98a54',
+        rx: Math.PI / 2,
+        sides: 24,
+        made: 'wood',
+      });
+    k.tube(1.2, 1.05, -1, 0.74, 0.74, 1.2, {
+      color: '#e2572f',
+      rx: Math.PI / 2,
+      sides: 22,
+      made: 'metal',
+    });
+    for (const [i, u] of [4.2, 5.7].entries()) {
+      k.box(u, 1.15, -0.8, 1.25, 2.3, 1.25, {
+        color: i ? '#3f8f6a' : '#35808f',
+        made: 'painted',
+        bevel: 0.05,
+      });
+      k.box(u, 2.36, -0.8, 1.36, 0.16, 1.36, { color: CREAM, made: 'plain', bevel: 0.05 });
+      k.box(u, 1.1, -0.15, 0.82, 1.9, 0.06, { color: CREAM, made: 'painted' });
+    }
+  });
+  for (const [a, b, s] of [
+    [-6, 5.4, 1.25],
+    [-9, 2, 0.95],
+    [7.6, 7, 1.1],
+    [-4, -7.4, 0.9],
+  ])
+    k.plant(x + a, LOW, z + b, s, a > 0 ? 'round' : 'pine', {
+      color: a > 0 ? '#7fae4a' : '#3f8a5c',
+      ry: k.random() * 6,
+    });
+}
+
 function yard(k: Town, w: number, d: number, above: boolean) {
   // North, behind the concrete wall: two buildings going up, a crane between them.
   k.stand([w * 0.27, -21, 0.06], 17, 13, () => risingTower(k, 14.4, 10.8, 5));
@@ -138,7 +193,17 @@ function yard(k: Town, w: number, d: number, above: boolean) {
   ];
   for (const [u, out, plan] of street)
     k.stand([w * u, d + out, Math.PI], plan.w, plan.d, () => house(k, plan));
-  k.stand([w * 0.73, d + 24, Math.PI - 0.1], 14, 11, () => risingTower(k, 10.8, 7.2, 4, '#e0813a'));
+  // From above one tower going up is enough. A warehouse takes this corner then.
+  if (above)
+    k.stand([w * 0.76, d + 20, Math.PI - 0.05], 15, 9, () => {
+      shed(k, 14, 5.2, 8.4, '#c9603f', SLATE, 2);
+      silo(k, -9.6, 0.4, 1.7, 7.4, '#e2e6df', '#4f9fae');
+    });
+  else
+    k.stand([w * 0.73, d + 24, Math.PI - 0.1], 14, 11, () =>
+      risingTower(k, 10.8, 7.2, 4, '#e0813a'),
+    );
+  depot(k, -19, d * 0.76);
   k.stand([w * 0.585, d + 25, 0], 5, 5, () => {
     for (const [a, b] of [
       [-1.5, -1.5],

@@ -312,13 +312,13 @@ function crateGeometry() {
     parts.push(paint(new BoxGeometry(...size).translate(...at), hue));
   const y = -0.78;
   box([1.12, 0.66, 0.88], [0, y, 0], '#f0b840');
-  for (const x of [-0.3, 0.3]) box([0.1, 0.7, 0.92], [x, y, 0], '#8a5a24');
+  for (const x of [-0.3, 0.3]) box([0.1, 0.7, 0.92], [x, y, 0], '#a83a2b');
   for (const side of [-1, 1]) {
-    box([1.24, 0.12, 0.12], [0, y - 0.31, side * 0.44], '#a86c2c');
-    box([1.24, 0.12, 0.12], [0, y + 0.33, side * 0.44], '#c98a3e');
-    box([0.12, 0.12, 0.98], [side * 0.56, y + 0.33, 0], '#c98a3e');
-    box([0.12, 0.12, 0.98], [side * 0.56, y - 0.31, 0], '#a86c2c');
-    for (const end of [-1, 1]) box([0.12, 0.7, 0.12], [side * 0.56, y, end * 0.44], '#b67832');
+    box([1.24, 0.12, 0.12], [0, y - 0.31, side * 0.44], '#a83a2b');
+    box([1.24, 0.12, 0.12], [0, y + 0.33, side * 0.44], '#d65a42');
+    box([0.12, 0.12, 0.98], [side * 0.56, y + 0.33, 0], '#d65a42');
+    box([0.12, 0.12, 0.98], [side * 0.56, y - 0.31, 0], '#a83a2b');
+    for (const end of [-1, 1]) box([0.12, 0.7, 0.12], [side * 0.56, y, end * 0.44], '#bf4a35');
   }
   // Straw tufts break up the top.
   for (let i = 0; i < 6; i++)

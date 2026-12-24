@@ -61,6 +61,31 @@ export function lattice(px: number, py: number, seed: number) {
   };
 }
 
+/**
+ * Round grains of many sizes, light and dark, on a square of `size` that wraps around. Noise made
+ * on a lattice shows its squares as soon as light rakes over it; this has no direction at all.
+ */
+export function grains(size: number, count: number, low: number, high: number, seed: number) {
+  const rng = new Random(seed),
+    f = new Float32Array(size * size);
+  for (let n = 0; n < count; n++) {
+    const r = low + (high - low) * rng.next() ** 2,
+      [x, y] = [rng.next() * size, rng.next() * size],
+      weight = rng.next() - 0.5,
+      reach = Math.ceil(r);
+    for (let dy = -reach; dy <= reach; dy++)
+      for (let dx = -reach; dx <= reach; dx++) {
+        const [px, py] = [Math.floor(x) + dx, Math.floor(y) + dy],
+          out = 1 - ((px - x) ** 2 + (py - y) ** 2) / (r * r);
+        if (out > 0) f[(py & (size - 1)) * size + (px & (size - 1))] += weight * out * out;
+      }
+  }
+  let sum = 0;
+  for (const value of f) sum += value * value;
+  const wide = 4.4 * Math.sqrt(sum / f.length);
+  return f.map((value) => Math.min(1, Math.max(0, 0.5 + value / wide)));
+}
+
 let detail: DataTexture | undefined;
 /**
  * Four seamless reliefs in one picture, two metres wide: timber grain, straw, mineral and worn
@@ -74,7 +99,8 @@ export function detailTexture() {
     warp = lattice(4, 6, 7),
     blotch = lattice(9, 9, 11),
     mottle = lattice(31, 31, 13),
-    grit = lattice(128, 128, 17),
+    grit = grains(SIZE, 30000, 1.6, 6, 17),
+    lumps = grains(SIZE, 2600, 5, 22, 18),
     scratch = lattice(6, 220, 19);
   // Straw is laid stalk by stalk: every stalk covers what is under it, lit along its back.
   const straw = new Float32Array(SIZE * SIZE).fill(0.12),
@@ -101,8 +127,8 @@ export function detailTexture() {
       const rings = 0.5 + 0.5 * Math.sin((v + bend) * Math.PI * 2 * 14);
       const crack = Math.max(0, fibre(u, v + bend * 0.3) - 0.8) * 3.4;
       const wood = 0.3 * rings + 0.42 * fine(u, v + bend) + 0.32 * fibre(u, v + bend) - crack;
-      const rough = 0.42 * blotch(u, v) + 0.33 * mottle(u, v) + 0.25 * grit(u, v);
-      const pit = Math.max(0, 0.26 - mottle(v, u)) * 1.9;
+      const rough = 0.34 * blotch(u, v) + 0.33 * lumps[y * SIZE + x] + 0.33 * grit[y * SIZE + x];
+      const pit = Math.max(0, 0.24 - lumps[x * SIZE + y]) * 1.5;
       const wear = 0.55 * blotch(v, u) + 0.25 * scratch(u, v) + 0.2 * mottle(u + 0.5, v);
       [wood, straw[y * SIZE + x], rough - pit, wear].forEach((value, k) => {
         pixels[i + k] = Math.min(255, Math.max(0, value * 255));
@@ -164,6 +190,10 @@ const tint = /* glsl */ `
     vec4 near4 = texture2D(uDetail, at);
     vec4 wide4 = texture2D(uDetail, at * 0.23 + 0.37);
     float grain = dot(near4, mask);
+    vec2 along = dFdx(at), down = dFdy(at);
+    vec2 climb = vec2(
+      dot(textureGrad(uDetail, at + along, along, down), mask),
+      dot(textureGrad(uDetail, at + down, along, down), mask)) - grain;
     float broad = wide4.b;
     vec3 base = diffuseColor.rgb;
     // How close the nearest rim of a board or block is, in metres.
@@ -174,7 +204,7 @@ const tint = /* glsl */ `
       base *= mix(vec3(0.56, 0.5, 0.47), vec3(1.16, 1.13, 1.06), smoothstep(0.12, 0.88, grain));
       base = mix(base, base * vec3(0.86, 0.9, 0.96) + 0.018, smoothstep(0.45, 0.75, broad));
       base = mix(base, min(base * 1.5 + 0.05, vec3(1.0)), worn * 0.42);
-      surfaceRelief = grain * 0.022;
+      surfaceSlope = climb * 0.022;
     } else if (isSurface(2.0)) {
       base *= mix(0.8, 1.08, smoothstep(0.15, 0.8, grain));
       base *= mix(0.86, 1.07, broad);
@@ -182,11 +212,10 @@ const tint = /* glsl */ `
       float flake = smoothstep(0.6, 0.7, broad * 0.62 + (1.0 - grain) * 0.34 + worn * 0.26);
       vec3 bare = mix(vec3(0.21, 0.13, 0.075), vec3(0.46, 0.33, 0.2), grain);
       base = mix(base, bare, flake * 0.82);
-      surfaceRelief = grain * 0.012 - flake * 0.012;
+      surfaceSlope = climb * 0.012;
       surfaceGloss = 0.22 * (1.0 - flake);
     } else if (isSurface(3.0)) {
       // Stalks over tufts of stalks, so it is straw from across the yard as well.
-      vec2 along = dFdx(at), down = dFdy(at);
       float tuft = textureGrad(uDetail, at * 0.4 + 0.21, along * 0.4, down * 0.4).g;
       float stalks = grain * 0.6 + tuft * 0.4;
       vec3 under = base * vec3(0.4, 0.31, 0.22);
@@ -194,14 +223,12 @@ const tint = /* glsl */ `
       base *= mix(0.9, 1.08, smoothstep(0.35, 0.7, tuft));
       base = mix(base, base * vec3(0.9, 1.0, 0.72), smoothstep(0.6, 0.8, broad) * 0.5);
       base = mix(base, min(base * 1.25 + 0.03, vec3(1.0)), worn * 0.4);
-      surfaceSlope = 0.03 * vec2(
-        textureGrad(uDetail, at + along, along, down).g - grain,
-        textureGrad(uDetail, at + down, along, down).g - grain);
+      surfaceSlope = climb * 0.03;
     } else if (isSurface(4.0)) {
       base *= mix(0.74, 1.14, smoothstep(0.18, 0.72, grain));
       base *= mix(vec3(0.84, 0.87, 0.9), vec3(1.07, 1.05, 1.0), broad);
       base = mix(base, min(base * 1.24 + 0.03, vec3(1.0)), worn * 0.5);
-      surfaceRelief = grain * 0.03;
+      surfaceSlope = climb * 0.026;
     } else if (isSurface(5.0) || isSurface(6.0)) {
       base *= mix(0.86, 1.08, smoothstep(0.25, 0.7, grain));
       float rust = smoothstep(0.62, 0.78, wide4.a * 0.75 + near4.b * 0.3 + worn * 0.17);

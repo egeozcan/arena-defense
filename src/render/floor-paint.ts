@@ -18,7 +18,7 @@ export const PUDDLES: Record<Arena['kind'], Puddle[]> = {
 };
 
 /** Marks on the height of a floor, per metre. */
-const RELIEF = 26;
+const RELIEF = { fine: 40, plain: 24 };
 
 /** Where balloons drift in: the middle half of both short sides. */
 export function gateSpan(depth: number): [number, number] {
@@ -108,6 +108,46 @@ function straw(p: Painter, x: number, z: number, w: number, d: number, count: nu
   }
 }
 
+/**
+ * A way that wheels keep to. They have packed the middle hard and dark, and pushed what was loose
+ * out to both sides, where it lies pale, dry and higher than the rest.
+ */
+function way(p: Painter, half: number, at: (x: number) => number) {
+  const { width: w, relief } = p;
+  const bell = () => (p.rng.next() + p.rng.next() + p.rng.next()) / 1.5 - 1;
+  for (let i = 0; i < 420; i++) {
+    const x = p.rng.next() * w;
+    p.stain(
+      x,
+      at(x) + bell() * half * 0.9,
+      p.between(0.5, 1.9),
+      p.between(0.25, 0.7),
+      p.pick(['120,86,56', '142,104,70', '108,78,54']),
+      0.13,
+    );
+  }
+  for (let i = 0; i < 900; i++) {
+    const x = p.rng.next() * w,
+      side = i % 2 ? 1 : -1,
+      // Here it was pushed up in a heap, there it was driven flat again.
+      heap = 0.5 + 0.5 * Math.sin(x * 0.9 + side * 2.1 + half) * Math.sin(x * 0.37 + side),
+      z = at(x) + side * half + bell() * 0.42;
+    if (p.rng.next() > 0.25 + heap * 0.75) continue;
+    const [rx, rz] = [p.between(0.25, 1), p.between(0.12, 0.34)];
+    p.stain(x, z, rx, rz, p.pick(['244,222,178', '236,208,160', '250,232,196']), 0.24);
+    relief?.add(() => relief.stain(x, z, rx * 0.8, rz * 0.9, '255,0,0', 0.1));
+  }
+  // Crumbs that rolled off it on both sides.
+  for (let i = 0; i < 2600; i++) {
+    const x = p.rng.next() * w,
+      s = p.between(0.03, 0.13) * (0.6 + p.rng.next()),
+      z = at(x) + (i % 2 ? 1 : -1) * half + bell() * 1.1;
+    p.stain(x + s * 0.5, z - s * 0.4, s * 1.3, s, '74,50,34', 0.5);
+    p.stain(x, z, s, s * 0.8, p.pick(['238,214,170', '222,192,146', '206,176,134']), 0.95);
+    if (s > 0.09) relief?.add(() => relief.stain(x, z, s * 1.2, s, '255,0,0', 0.3));
+  }
+}
+
 /** Damp ground around standing rain; the water itself is a `Pool`. */
 function damp(p: Painter, [x, z, rx, rz]: Puddle, rgb: string) {
   p.relief?.add(() => p.relief!.stain(x, z, rx * 1.75, rz * 1.8, '255,0,0', 0.12));
@@ -162,11 +202,11 @@ function shade(p: Painter, arena: Arena, rgb: string) {
   p.stain(w * 0.5, d * 0.5, w * 0.56, d * 0.56, '255,234,190', 0.2);
 }
 
-function barnFloor(arena: Arena, scale: number) {
+function barnFloor(arena: Arena, scale: number, marks: number) {
   const { width: w, depth: d } = arena;
   const p = new Painter(w, d, scale, 611);
   const { ctx } = p;
-  const relief = (p.relief = new Relief(w, d, RELIEF, 613));
+  const relief = (p.relief = new Relief(w, d, marks, 613));
   // Ground that has been walked on for years is nowhere flat.
   for (let i = 0; i < 260; i++) {
     const deep = i % 2,
@@ -198,16 +238,11 @@ function barnFloor(arena: Arena, scale: number) {
     );
   }
   // Two trodden ways between the gates.
-  for (const z of [d * 0.36, d * 0.62])
-    for (let i = 0; i < 22; i++)
-      p.stain(
-        (i / 21) * w,
-        z + Math.sin(i * 0.8 + z) * 0.7,
-        3.6,
-        p.between(1.3, 2),
-        '226,199,156',
-        0.2,
-      );
+  for (const [z, half] of [
+    [d * 0.36, 2.3],
+    [d * 0.62, 1.9],
+  ])
+    way(p, half, (x) => z + Math.sin(x * 0.36 + z) * 0.7);
   p.speckle(['#665040', '#e4d2b2', '#846a50'], 5200, 0.03, 0.1, 0.34);
   for (let i = 0; i < 46; i++) {
     const x = p.rng.next() * w,
@@ -236,8 +271,24 @@ function barnFloor(arena: Arena, scale: number) {
     ctx.stroke();
     ctx.globalAlpha = 1;
   };
-  ring(6.3, 0.34, 0.5);
-  ring(5.7, 0.1, 0.42);
+  ring(6.3, 0.34, 0.62);
+  ring(5.7, 0.1, 0.5);
+  // Lime comes off in flakes, not in a haze: earth shows through with an edge to it.
+  for (let i = 0; i < 520; i++) {
+    const a = p.rng.next() * Math.PI * 2,
+      r = 6.3 + p.between(-0.22, 0.22);
+    p.blob(
+      w / 2 + Math.cos(a) * r,
+      17.4 + Math.sin(a) * r,
+      p.between(0.04, 0.26),
+      p.between(0.03, 0.14),
+      0.7,
+      7,
+      2,
+    );
+    ctx.fillStyle = p.pick(['#b8966c', '#a98960', '#c2a27a']);
+    ctx.fill();
+  }
   ctx.save();
   ctx.translate(w / 2, 17.4);
   ctx.beginPath();
@@ -269,10 +320,10 @@ function barnFloor(arena: Arena, scale: number) {
 
   // Tyre tracks: long arcs through the ways and turning loops.
   const mud = '#5a3c24';
-  p.tracks([5, 13, 16, 12, 28, 15, 43, 13], mud, 0.14);
-  p.tracks([5, 22.6, 18, 25, 26, 20, 43, 23], mud, 0.14);
-  p.tracks([6, 15.4, 20, 9, 30, 9.6, 42, 18], mud, 0.2, { gauge: 1.7, width: 0.4 });
-  p.tracks([12, 27, 22, 24, 30, 29, 40, 24.4], mud, 0.17, { gauge: 1.7, width: 0.4 });
+  p.tracks([5, 13, 16, 12, 28, 15, 43, 13], mud, 0.26);
+  p.tracks([5, 22.6, 18, 25, 26, 20, 43, 23], mud, 0.24);
+  p.tracks([6, 15.4, 20, 9, 30, 9.6, 42, 18], mud, 0.34, { gauge: 1.7, width: 0.4 });
+  p.tracks([12, 27, 22, 24, 30, 29, 40, 24.4], mud, 0.28, { gauge: 1.7, width: 0.4 });
 
   // A walkway along the barn, and planks where the gates open.
   const deck = ['#a57d53', '#96704a', '#b08a60', '#8b6643', '#9d7a55'];
@@ -496,11 +547,11 @@ function hazard(p: Painter, x: number, z: number, w: number, d: number, alpha = 
   ctx.restore();
 }
 
-function yardFloor(arena: Arena, scale: number) {
+function yardFloor(arena: Arena, scale: number, marks: number) {
   const { width: w, depth: d } = arena;
   const p = new Painter(w, d, scale, 907);
   const { ctx } = p;
-  const relief = (p.relief = new Relief(w, d, RELIEF, 911));
+  const relief = (p.relief = new Relief(w, d, marks, 911));
   const slab = 5.333;
   p.fill('#a99b88');
   // Cast slabs, no two of one tone; a few were poured again later.
@@ -590,7 +641,7 @@ function yardFloor(arena: Arena, scale: number) {
   const road = d * 0.47,
     half = 2.9;
   p.rect(0, road - half - 0.16, w, half * 2 + 0.32, '#4a4a4c', 0.7);
-  p.rect(0, road - half, w, half * 2, '#4f5a65');
+  p.rect(0, road - half, w, half * 2, '#465263');
   // Tarmac lies a little higher than the slabs, on a kerb of its own making.
   relief.rect(0, road - half - 0.1, w, half * 2 + 0.2, '#a000ff');
   for (let i = 0; i < 60; i++)
@@ -610,8 +661,8 @@ function yardFloor(arena: Arena, scale: number) {
       road + p.between(-1, 1) * half,
       p.between(1.5, 5),
       p.between(0.3, 0.9),
-      p.pick(['44,52,62', '150,150,146']),
-      0.3,
+      p.pick(['38,46,60', '132,136,140']),
+      0.26,
     );
   for (const [x, z, a, b] of [
     [13, road - 2.6, 4.2, 2.3],
@@ -619,9 +670,9 @@ function yardFloor(arena: Arena, scale: number) {
     [45, road - 1.7, 3.4, 3],
     [52.8, road + 0.6, 4.6, 1.7],
   ]) {
-    p.rect(x, z, a, b, '#454e59');
-    relief.rect(x - 0.08, z - 0.08, a + 0.16, b + 0.16, '#5000ff');
-    relief.rect(x, z, a, b, '#b400ff');
+    p.rect(x, z, a, b, '#3b4554');
+    relief.rect(x - 0.05, z - 0.05, a + 0.1, b + 0.1, '#8600ff');
+    relief.rect(x, z, a, b, '#ae00ff');
     ctx.strokeStyle = '#343b43';
     ctx.lineWidth = 0.13;
     ctx.globalAlpha = 0.9;
@@ -648,23 +699,23 @@ function yardFloor(arena: Arena, scale: number) {
     0.75,
     [2.6, 2],
   );
-  p.wear(0, road - half, w, half * 2, '#56616c', 900, 0.5);
+  p.wear(0, road - half, w, half * 2, '#4d5a6b', 900, 0.5);
 
   // Loose gravel near the trench: slow going, and it has to look that way.
   const [gx, gw, gz] = [w * 0.38, w * 0.24, d * 0.58];
   p.foot(gx + gw / 2, (gz + d) / 2 + 1, gw + 0.2, d - gz + 2, 0.9, 0.5, '60,48,34');
-  p.blob(gx + gw / 2, gz + (d - gz) / 2 + 0.5, gw / 2 + 0.1, (d - gz) / 2 + 0.6, 0.035, 60, 10);
+  p.blob(gx + gw / 2, gz + (d - gz) / 2 + 0.5, gw / 2 + 0.3, (d - gz) / 2 + 0.8, 0.12, 34, 6);
   ctx.fillStyle = '#c4a06c';
   ctx.fill();
   // Tipped on the slabs and never spread: high at its rim, in soft waves within.
   relief.blob(
     gx + gw / 2,
     gz + (d - gz) / 2 + 0.5,
-    gw / 2 + 0.35,
-    (d - gz) / 2 + 0.85,
-    0.035,
-    60,
-    10,
+    gw / 2 + 0.55,
+    (d - gz) / 2 + 1.05,
+    0.12,
+    34,
+    6,
   );
   relief.ctx.fillStyle = '#a80000';
   relief.ctx.fill();
@@ -774,12 +825,14 @@ function yardFloor(arena: Arena, scale: number) {
     if (i < 17) chip(p, x, z, sx, sz, p.between(0.35, 0.95));
     if (i % 3 === 0) crack(p, x, z, Math.atan2(sz, sx) + p.between(-0.3, 0.3), p.between(1.7, 3));
   }
-  const rubber = '#33383c';
-  p.tracks([4, 21, 18, 21, 24, 26, 20, 38], rubber, 0.24);
-  p.tracks([60, 24, 48, 24, 42, 16, 46, 4], rubber, 0.24);
-  p.tracks([12, 4, 14, 14, 26, 14, 34, 19], rubber, 0.2, { gauge: 1.8 });
-  p.tracks([56, 44, 50, 34, 44, 30, 44, 24], rubber, 0.2, { gauge: 1.8 });
-  p.tracks([8, 44, 24, 44, 14, 28, 8, 28], rubber, 0.14, { gauge: 1.4, tread: false });
+  // On something as hard as this, wheels leave their rubber and hardly a dent.
+  const rubber = '#33383c',
+    press = 0.12;
+  p.tracks([4, 21, 18, 21, 24, 26, 20, 38], rubber, 0.24, { press });
+  p.tracks([60, 24, 48, 24, 42, 16, 46, 4], rubber, 0.24, { press });
+  p.tracks([12, 4, 14, 14, 26, 14, 34, 19], rubber, 0.2, { gauge: 1.8, press });
+  p.tracks([56, 44, 50, 34, 44, 30, 44, 24], rubber, 0.2, { gauge: 1.8, press });
+  p.tracks([8, 44, 24, 44, 14, 28, 8, 28], rubber, 0.14, { gauge: 1.4, tread: false, press });
   for (const [x, z, r] of [
     [22, 13.6, 1.5],
     [50.6, 12.2, 1.1],
@@ -876,7 +929,9 @@ export function floorPainting(arena: Arena, fine: boolean) {
   let painting = painted.get(key);
   if (!painting) {
     const floor =
-      arena.kind === 'barn' ? barnFloor(arena, fine ? 42 : 24) : yardFloor(arena, fine ? 38 : 20);
+      arena.kind === 'barn'
+        ? barnFloor(arena, fine ? 42 : 24, fine ? RELIEF.fine : RELIEF.plain)
+        : yardFloor(arena, fine ? 38 : 20, fine ? RELIEF.fine : RELIEF.plain);
     const relief = floor.relief!.texture();
     relief.colorSpace = NoColorSpace;
     painting = {

@@ -73,13 +73,14 @@ function marks(
   floor.add(
     SHAPE.shadow,
     LAY.floor,
-    x,
+    // Away from the sun, by as much as it floats: that is how the eye tells its height.
+    x + (y - ground) * 0.34,
     ground + 0.085,
-    z,
+    z - (y - ground) * 0.27,
     spread,
     spread,
     SHADE,
-    0.2 + 0.36 * Math.exp(-bottom * 0.42),
+    0.28 + 0.36 * Math.exp(-bottom * 0.42),
   );
   if (unreachable > 0.02) {
     const ring = Math.max(width, height) * 1.68 * (1.35 - 0.35 * unreachable);

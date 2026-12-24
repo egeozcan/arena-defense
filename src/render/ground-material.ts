@@ -9,7 +9,7 @@ import {
   RGBAFormat,
 } from 'three';
 import { Random } from '../sim/data';
-import { detailTexture, lattice } from './surface-paint';
+import { detailTexture, grains, lattice } from './surface-paint';
 
 // The paintings of floor and land say what is where. Close to the ground they run out of detail:
 // here every kind of ground gets its own relief, which light can rake over.
@@ -92,10 +92,10 @@ function groundRelief() {
   if (relief) return relief;
   const pixels = new Uint8Array(SIZE * SIZE * 4);
   const lump = lattice(12, 12, 5),
-    crumb = lattice(38, 38, 7),
-    grit = lattice(150, 150, 9),
+    crumb = grains(SIZE, 5200, 4, 15, 7),
+    grit = grains(SIZE, 36000, 1.4, 4.4, 9),
     swell = lattice(5, 5, 21),
-    pore = lattice(70, 70, 23),
+    pore = grains(SIZE, 9000, 2, 8, 23),
     sweep = lattice(3, 40, 25);
   const loose = pebbles(190, 3, 11, 31, 0),
     gravel = pebbles(4200, 5, 17, 33, 0.08),
@@ -103,12 +103,13 @@ function groundRelief() {
   for (let y = 0; y < SIZE; y++)
     for (let x = 0; x < SIZE; x++) {
       const [u, v] = [x / SIZE, y / SIZE],
-        i = y * SIZE + x;
-      const clods = Math.max(0, lump(u, v) * 0.6 + crumb(u, v) * 0.4 - 0.42) * 1.5;
-      const earth = 0.2 + 0.24 * crumb(v, u) + 0.2 * grit(u, v) + clods * 0.5;
+        i = y * SIZE + x,
+        j = x * SIZE + y;
+      const clods = Math.max(0, lump(u, v) * 0.6 + crumb[i] * 0.4 - 0.42) * 1.5;
+      const earth = 0.2 + 0.24 * crumb[j] + 0.2 * grit[i] + clods * 0.5;
       const poured =
-        0.44 + 0.24 * grit(v, u) + 0.2 * swell(u, v) + 0.16 * sweep(u + swell(v, u) * 0.2, v);
-      const hole = Math.max(0, 0.2 - pore(u, v)) * 2.6;
+        0.44 + 0.24 * grit[j] + 0.2 * swell(u, v) + 0.16 * sweep(u + swell(v, u) * 0.2, v);
+      const hole = Math.max(0, 0.2 - pore[i]) * 2.6;
       [Math.max(earth, loose[i] * 0.95), poured - hole, gravel[i], lawn[i]].forEach((value, k) => {
         pixels[i * 4 + k] = Math.min(255, Math.max(0, value * 255));
       });
@@ -131,6 +132,9 @@ const head = /* glsl */ `
   uniform vec2 uSize;
   vec2 groundLean = vec2(0.0);
   varying vec3 vPlaceW;
+  /** The place that is looked at, once the ground has been given its depth. */
+  vec3 groundPlace = vec3(0.0);
+  vec2 groundUv = vec2(0.0), groundDx = vec2(0.0), groundDy = vec2(0.0);
   float groundGloss = 0.0;
   /** Two scales, turned against each other, so that no copy shows. */
   vec4 reliefAt(vec2 p) {
@@ -152,10 +156,34 @@ const head = /* glsl */ `
     return mix(rise, stalk * 0.05, smoothstep(0.3, 0.55, groundCover.x + (stalk - 0.5) * 0.5) * step(0.02, groundCover.x));
   }`;
 
+/** Metres between the deepest rut and the highest rim, as the painting of the height counts them. */
+const DEEP = 0.26;
+/** Follows the eye down into ruts and up against their rims, for whoever stands on the ground. */
+const parallax = /* glsl */ `
+    if (!isOrthographic) {
+      vec3 eye = cameraPosition - vPlaceW;
+      float deep = ${DEEP.toFixed(2)} * (1.0 - smoothstep(15.0, 30.0, length(eye)));
+      if (deep > 0.002 && eye.y > 0.1) {
+        vec2 run = -eye.xz / max(eye.y, length(eye.xz) * 0.16) * deep;
+        vec2 uvRun = vec2(run.x, -run.y) / uSize;
+        float level = 0.8, high = 0.0, before = 0.0, step1 = 0.05;
+        for (int i = 0; i < 13; i++) {
+          high = textureGrad(uLay, vMapUv + uvRun * (0.5 - level), groundDx, groundDy).r;
+          if (high >= level) break;
+          before = level - high;
+          level -= step1;
+        }
+        float past = high - level;
+        level += step1 * clamp(past / max(past + before, 1e-4), 0.0, 1.0);
+        groundUv += uvRun * (0.5 - level);
+        groundPlace.xz += run * (0.5 - level);
+      }
+    }`;
+
 /** How each kind of ground takes the light. Weights: earth, concrete, stones, lawn and straw. */
 const matters = /* glsl */ `
   {
-    vec2 p = vPlaceW.xz;
+    vec2 p = groundPlace.xz;
     vec4 h = reliefAt(p);
     float straw = 0.0;
     float earth = 0.0, poured = 0.0, stones = 0.0, lawn = 0.0, boards = 0.0, tar = 0.0;
@@ -187,28 +215,40 @@ const matters = /* glsl */ `
 const lay = /* glsl */ `
     {
       vec2 texel = 1.0 / vec2(textureSize(uLay, 0));
-      vec3 here = texture2D(uLay, vMapUv).rgb;
+      vec3 here = texture2D(uLay, groundUv).rgb;
       // Cracks wander a little, or they would show the grid they are painted on.
       vec2 stray = (vec2(h.g, chips.b) + vec2(chips.g, h.b) - 1.0) * texel * 1.9;
-      float e = texture2D(uLay, vMapUv + vec2(texel.x, 0.0)).r, w = texture2D(uLay, vMapUv - vec2(texel.x, 0.0)).r;
-      float n = texture2D(uLay, vMapUv + vec2(0.0, texel.y)).r, s = texture2D(uLay, vMapUv - vec2(0.0, texel.y)).r;
-      groundLean = vec2(e - w, s - n) / (2.0 * texel * uSize) * 0.2;
+      float e = texture2D(uLay, groundUv + vec2(texel.x, 0.0)).r, w = texture2D(uLay, groundUv - vec2(texel.x, 0.0)).r;
+      float n = texture2D(uLay, groundUv + vec2(0.0, texel.y)).r, s = texture2D(uLay, groundUv - vec2(0.0, texel.y)).r;
+      groundLean = vec2(e - w, s - n) / (2.0 * texel * uSize) * ${DEEP.toFixed(2)};
       // Read wide, or the steps of the painting show along every crack.
       float line = 0.0;
       for (int i = 0; i < 8; i++) {
         float a = float(i) * 0.785;
-        line += texture2D(uLay, vMapUv + stray + vec2(cos(a), sin(a)) * texel * (i % 2 == 0 ? 0.55 : 1.15)).g * 0.125;
+        line += texture2D(uLay, groundUv + stray + vec2(cos(a), sin(a)) * texel * (i % 2 == 0 ? 0.55 : 1.15)).g * 0.125;
       }
       // Hollows lie in their own shade and hold the damp; rims are dry and pale.
-      float around = texture2D(uLay, vMapUv, 3.5).r;
-      float cavity = clamp((here.r - around) * 3.4, -1.0, 1.0);
-      c *= 1.0 + (cavity < 0.0 ? cavity * 0.4 : cavity * 0.17);
+      float around = texture2D(uLay, groundUv, 3.5).r;
+      float cavity = clamp((here.r - around) * 3.6, -1.0, 1.0);
+      // From above it is a drawing of a floor, and heavy lines would only be in the way.
+      float heavy = isOrthographic ? 0.42 : 1.0;
+      c = mix(c, cavity < 0.0 ? mix(c, c * vec3(0.5, 0.47, 0.48), -cavity) : mix(c, c * vec3(1.26, 1.24, 1.18), cavity), heavy);
+      #ifdef RICH_GROUND
+        // Rims throw a shade of their own, away from the sun.
+        float hidden = 0.0;
+        for (int i = 1; i <= 7; i++) {
+          float off = 0.012 + 0.0105 * float(i * i);
+          float rim = textureLod(uLay, groundUv + SUN * off / uSize, 0.0).r;
+          hidden = max(hidden, (rim - here.r) * ${DEEP.toFixed(2)} - off * 0.27);
+        }
+        c *= mix(vec3(1.0), vec3(0.56, 0.56, 0.68), smoothstep(0.0, 0.016, hidden) * heavy);
+      #endif
       // A crack is cut where the painting only says that there is one.
       float split = line * 1.3 + (h.g - 0.6) * 0.4 + (chips.b - 0.5) * 0.2;
       float open = smoothstep(0.48, 0.66, split) * smoothstep(0.1, 0.24, line);
       float lip = smoothstep(0.16, 0.48, split) * (1.0 - open) * smoothstep(0.04, 0.16, line);
       // From high up a crack is a thin grey line, not a black one.
-      float near = 1.0 - smoothstep(0.02, 0.05, max(length(dFdx(p)), length(dFdy(p))));
+      float near = 1.0 - smoothstep(0.02, 0.05, max(length(dFdx(vPlaceW.xz)), length(dFdy(vPlaceW.xz))));
       c = mix(c * (1.0 + lip * 0.16), base * mix(vec3(0.62, 0.6, 0.6), vec3(0.24, 0.23, 0.25), near), open);
       groundGloss *= 1.0 - open;
     }`;
@@ -219,8 +259,8 @@ const bumps = /* glsl */ `
   normal = normalize(normal - (viewMatrix * vec4(groundLean.x, 0.0, groundLean.y, 0.0)).xyz);
   {
     // Measured on the ground and not from pixel to pixel, which would print its little squares.
-    vec2 p = vPlaceW.xz;
-    float pixel = max(length(dFdx(p)), length(dFdy(p)));
+    vec2 p = groundPlace.xz;
+    float pixel = max(length(dFdx(vPlaceW.xz)), length(dFdy(vPlaceW.xz)));
     float keep = 1.0 - smoothstep(0.05, 0.22, pixel);
     if (keep > 0.0) {
       float reach = max(0.011, pixel * 0.35), here = groundRise(p);
@@ -258,9 +298,9 @@ export function groundMaterial({ map, matter, relief, size, bed, rich, lookup }:
       ? // Whatever is green on the painting of the land is grass.
         `lawn = smoothstep(-0.004, 0.05, base0.g - base0.r);
          earth = 1.0 - lawn;`
-      : `vec3 m = texture2D(uMatter, vMapUv).rgb;
+      : `vec3 m = texture2D(uMatter, groundUv).rgb;
          stones = m.r; straw = m.g; boards = m.b;
-         tar = texture2D(uLay, vMapUv).b;
+         tar = texture2D(uLay, groundUv).b;
          ${bed === 'earth' ? 'earth' : 'poured'} = (1.0 - boards) * (1.0 - tar);`;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, lookup?.uniforms, {
@@ -277,10 +317,19 @@ export function groundMaterial({ map, matter, relief, size, bed, rich, lookup }:
         'vPlaceW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#include <project_vertex>',
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>${head}${lookup?.head ?? ''}`)
+      .replace(
+        '#include <common>',
+        `#include <common>
+        ${rich ? '#define RICH_GROUND' : ''}
+        #define SUN vec2(-0.86, -0.5)
+        ${head}${lookup?.head ?? ''}`,
+      )
       .replace(
         '#include <map_fragment>',
-        `#include <map_fragment>
+        `groundPlace = vPlaceW; groundUv = vMapUv;
+        groundDx = dFdx(vMapUv); groundDy = dFdy(vMapUv);
+        ${rich && relief ? parallax : ''}
+        diffuseColor *= textureGrad(map, groundUv, groundDx, groundDy);
         ${lookup?.body ?? ''}
         ${matters
           .replace('GROUND_WEIGHTS', `vec3 base0 = diffuseColor.rgb;\n${weights}`)

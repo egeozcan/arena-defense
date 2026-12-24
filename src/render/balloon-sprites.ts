@@ -94,10 +94,12 @@ const fragmentShader = /* glsl */ `
   float blossom(vec2 p) {
     return min(length(petal(p) - vec2(0.0, 0.72)) - 0.46, length(p) - 0.8);
   }
-  float plated(vec2 p) {
+  // A tin balloon, almost square, with two belts that stand out on all four sides.
+  float belts(vec2 p) {
     vec2 q = abs(p);
-    return max(box(p, vec2(0.98), 0.1), (q.x + q.y) * 0.7071 - 1.16);
+    return min(box(q, vec2(1.1, 0.2), 0.07), box(q, vec2(0.2, 1.1), 0.07));
   }
+  float plated(vec2 p) { return min(box(p, vec2(0.98), 0.6), belts(p)); }
   float dart(vec2 p) {
     float x = abs(p.x);
     float nose = length(vec2(x + 1.42, p.y + 0.1)) - 2.24;
@@ -151,10 +153,20 @@ const fragmentShader = /* glsl */ `
   // Raising a colour to a power keeps its shadows rich instead of grey.
   vec3 rubber(vec3 base, vec3 n) {
     float sun = dot(n, normalize(vec3(-0.5, 0.66, 0.56)));
-    vec3 deep = pow(base, vec3(1.8)) * vec3(0.66, 0.58, 0.76);
-    vec3 lit = min(base * 1.18 + 0.04, vec3(1.0));
-    vec3 color = mix(deep, base, smoothstep(-0.62, 0.3, sun));
-    return mix(color, mix(lit, vec3(1.0, 0.95, 0.82), 0.22), smoothstep(0.45, 1.05, sun));
+    vec3 deep = pow(base, vec3(1.9)) * vec3(0.56, 0.48, 0.7);
+    vec3 lit = min(base * 1.22 + 0.06, vec3(1.0));
+    vec3 color = mix(deep, base, smoothstep(-0.66, 0.42, sun));
+    color = mix(color, mix(lit, vec3(1.0, 0.95, 0.82), 0.3), smoothstep(0.4, 1.02, sun));
+    // Light goes in at the top and comes out again, saturated, on the far side.
+    float through = smoothstep(0.35, 0.95, -dot(n.xy, vec2(-0.6, 0.8))) * smoothstep(0.02, 0.5, n.z);
+    return mix(color, min(base * vec3(1.12, 0.96, 0.9) + vec3(0.1, 0.02, 0.0), vec3(1.0)), through * 0.62);
+  }
+  /** Polished tin holds a small picture of the yard: sky above, a bright horizon, earth below. */
+  vec3 tin(vec3 n) {
+    float up = 2.0 * n.z * n.y + (n.y * 0.35 - n.x * 0.16);
+    vec3 sky = mix(vec3(0.97, 0.98, 1.0), vec3(0.46, 0.66, 0.93), smoothstep(0.02, 0.85, up));
+    vec3 land = mix(vec3(0.3, 0.27, 0.36), vec3(0.8, 0.68, 0.58), smoothstep(-0.02, -0.95, up));
+    return mix(land, sky, smoothstep(-0.05, 0.05, up));
   }
   vec3 dome(vec2 q) { return vec3(q, sqrt(max(0.04, 1.0 - dot(q, q)))); }
   float gloss(vec2 p, vec2 at, vec2 size) {
@@ -173,8 +185,10 @@ const fragmentShader = /* glsl */ `
     float chosen = smoothstep(0.1, 0.5, vBody.a), heals = step(0.5, vState.z) * (1.0 - mass);
 
     // A dark line in the balloon's own hue parts neighbours; a bright one says something.
-    float line = css * mix(clamp(0.11 / css, 1.35, 2.6), 3.2, max(chosen, heals * (0.75 - vCrowd.x * 0.45)));
-    vec3 ink = pow(base, vec3(1.7)) * vec3(0.24, 0.21, 0.3) + vec3(0.03, 0.03, 0.07);
+    float line = css * mix(clamp(0.085 / css, 1.1, 2.0), 3.2, max(chosen, heals * (0.75 - vCrowd.x * 0.45)));
+    vec3 ink = pow(base, vec3(1.6)) * vec3(0.42, 0.32, 0.46) + vec3(0.03, 0.02, 0.07);
+    // The big ones need an edge that no yellow machine has.
+    if (kind == 3.0) ink = vec3(0.4, 0.13, 0.1);
     // Seen as one of many: a round body in the shade, and no more than a hint of its hue.
     float grey = dot(base, vec3(0.3, 0.55, 0.15));
     vec3 crowd = mix(mix(vec3(grey), vec3(0.45, 0.36, 0.62), 0.55), base, 0.56) * vec3(0.72, 0.68, 0.82);
@@ -195,7 +209,7 @@ const fragmentShader = /* glsl */ `
       color = mix(color, mix(vec3(0.93, 0.6, 0.12), vec3(1.0, 0.86, 0.4), smoothstep(0.9, 1.35, p.y)), inside(tuft(p)));
       float c = crate(p);
       vec2 q = p - vec2(0.0, -1.9);
-      vec3 wood = mix(vec3(0.62, 0.36, 0.13), vec3(0.86, 0.56, 0.24), smoothstep(-0.5, 0.5, q.y));
+      vec3 wood = mix(vec3(0.56, 0.15, 0.12), vec3(0.87, 0.31, 0.22), smoothstep(-0.5, 0.5, q.y));
       vec3 hay = mix(vec3(0.86, 0.58, 0.14), vec3(1.0, 0.82, 0.34), smoothstep(-0.4, 0.4, q.y));
       color = mix(color, wood, inside(c));
       color = mix(color, hay, inside(box(vec2(abs(q.x) - 0.33, q.y), vec2(0.23, 0.29), 0.03)));
@@ -212,7 +226,7 @@ const fragmentShader = /* glsl */ `
       vec2 leaf = p - 0.72 * vec2(sin(turn), cos(turn));
       n = normalize(mix(dome(p * 0.82), dome(leaf / 0.5), 0.55));
     } else if (kind == 2.0) n = dome(vec2(p.x * 1.15, (p.y + 0.1) * (p.y > -0.1 ? 0.55 : 0.95)));
-    else if (kind == 4.0) n = normalize(vec3(p * 0.62, 0.8));
+    else if (kind == 4.0) n = dome(p * 0.86 * (1.0 - 0.06 * abs(p.yx)));
     vec3 skin = rubber(base, n);
     float reach = length(p);
     if (kind == 1.0) {
@@ -223,14 +237,21 @@ const fragmentShader = /* glsl */ `
       skin = mix(skin, pow(base, vec3(2.0)) * vec3(0.5, 0.42, 0.6), inside(core - 0.09) * 0.85);
       skin = mix(skin, rubber(vInner.rgb, dome(p / 0.62)), inside(core));
     } else if (kind == 4.0) {
-      // The balloon bulges out of a square steel frame with a bolt on every corner.
+      // The belts bend with the body: the wider it bulges, the wider they look.
+      skin = mix(tin(n), tin(n) * base * 1.5, 0.3) * (0.72 + 0.28 * smoothstep(0.0, 0.55, n.z));
+      float bulge = 0.8 + 0.28 * n.z;
+      float belt = min(abs(p.x), abs(p.y)) - 0.19 * bulge;
+      vec3 webbing = rubber(vec3(0.27, 0.4, 0.72), n);
+      skin = mix(skin, skin * vec3(0.4, 0.42, 0.58), inside(belt - 0.08) * 0.7);
+      skin = mix(skin, webbing, inside(min(belt, belts(p) + 0.0)));
+      // A buckle where they cross and a rivet at every end.
       vec2 q = abs(p);
-      vec3 frame = mix(vec3(0.24, 0.31, 0.46), vec3(0.5, 0.6, 0.78), smoothstep(-1.1, 1.1, p.y - p.x));
-      frame = mix(frame, vec3(0.8, 0.88, 0.98), inside(abs(d + max(0.07, css)) - css * 0.45) * smoothstep(0.0, 1.2, p.y - p.x));
-      float bulge = length(p) - 0.76;
-      skin = mix(frame, ink, inside(bulge - max(0.07, css * 0.9)));
-      skin = mix(skin, rubber(base, dome(p / 0.8)), inside(bulge));
-      skin = mix(skin, vec3(1.0, 0.99, 0.94), inside(length(q - 0.75) - max(0.13, css)));
+      float far = max(q.x, q.y), near = min(q.x, q.y);
+      skin = mix(skin, webbing * 0.42, inside(length(vec2(far - 0.72, near)) - max(0.135, css * 1.6)));
+      skin = mix(skin, vec3(1.0, 0.99, 0.95), inside(length(vec2(far - 0.72, near + 0.012)) - max(0.095, css)));
+      skin = mix(skin, webbing * 0.42, inside(box(p, vec2(0.27), 0.08)));
+      skin = mix(skin, mix(vec3(0.66, 0.72, 0.84), vec3(1.0), smoothstep(-0.2, 0.2, p.y - p.x)), inside(box(p, vec2(0.22), 0.06)));
+      skin = mix(skin, webbing * 0.6, inside(box(p, vec2(0.1), 0.03)));
     } else if (kind == 2.0) {
       // One bold arrow, as on the sign for everything that flies too high.
       vec2 q = vec2(abs(p.x), p.y - 0.02);
@@ -257,9 +278,11 @@ const fragmentShader = /* glsl */ `
       skin = mix(skin, mix(base, vec3(1.0, 0.8, 0.55), 0.5), rim * smoothstep(0.35, 1.0, -p.y) * 0.2);
     }
     // A crisp window of light says rubber, whatever the shape.
-    vec2 at = kind == 1.0 ? vec2(-0.2, 0.26) : kind == 2.0 ? vec2(-0.46, 0.2) : kind == 4.0 ? vec2(-0.3, 0.36) : vec2(-0.44, 0.52);
-    vec2 size = kind == 1.0 ? vec2(0.17, 0.1) : kind == 2.0 ? vec2(0.24, 0.1) : vec2(0.27, 0.145);
+    vec2 at = kind == 1.0 ? vec2(-0.2, 0.26) : kind == 2.0 ? vec2(-0.46, 0.2) : kind == 4.0 ? vec2(-0.52, 0.56) : vec2(-0.44, 0.52);
+    vec2 size = kind == 1.0 ? vec2(0.17, 0.1) : kind == 2.0 ? vec2(0.24, 0.1) : kind == 4.0 ? vec2(0.17, 0.1) : vec2(0.27, 0.145);
     skin = mix(skin, vec3(1.0), gloss(p, at, size) * 0.93 * (1.0 - mass));
+    // And a small one beside it, as on the balloons seen from the ground.
+    skin = mix(skin, vec3(1.0), gloss(p, at + vec2(-0.2, -0.24) * (kind == 1.0 ? 0.6 : 1.0), size * vec2(0.3, 0.42)) * 0.75 * (1.0 - mass));
     color = mix(color, skin, inside(d));
 
     if (armor > 0.5) {
@@ -288,7 +311,7 @@ const fragmentShader = /* glsl */ `
 
     // Each one throws a soft shade on those behind it.
     float thrown = outline(p - vec2(0.1, -0.16), kind, armor, flees) - line;
-    float shade = (1.0 - smoothstep(-0.15, 0.42, thrown)) * vCrowd.x * (0.62 - 0.42 * mass);
+    float shade = (1.0 - smoothstep(-0.15, 0.42, thrown)) * vCrowd.x * (0.66 - 0.42 * mass);
     float alpha = all + shade * (1.0 - all);
     if (alpha < 0.02) discard;
     vec3 seen = color * all + vec3(0.07, 0.05, 0.16) * (alpha - all);

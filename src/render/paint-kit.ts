@@ -103,7 +103,8 @@ export class Painter {
     path: [number, number, number, number, number, number, number, number],
     color: string,
     alpha: number,
-    { gauge = 1.6, width = 0.34, tread = true } = {},
+    /** `press`: how much of it goes into the ground, which is little where that is hard. */
+    { gauge = 1.6, width = 0.34, tread = true, press = 1 } = {},
   ) {
     const { ctx } = this;
     for (const line of this.wheelLines(path, gauge)) {
@@ -111,7 +112,7 @@ export class Painter {
       this.line(line, color, width, alpha * 0.6);
       if (tread) this.line(line, color, width * 0.92, alpha, [0.09, 0.13]);
       ctx.lineCap = 'round';
-      this.relief?.rut(line, width, alpha, tread);
+      if (press) this.relief?.rut(line, width, alpha * press, tread);
     }
   }
 

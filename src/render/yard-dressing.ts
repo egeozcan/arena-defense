@@ -53,6 +53,58 @@ function cone(k: PropKit, x: number, y: number, z: number, s = 1) {
   k.tube(x, y + 0.42 * s, z, 0.05 * s, 0.21 * s, 0.72 * s, { color: '#d97a35', sides: 10 });
   k.tube(x, y + 0.44 * s, z, 0.105 * s, 0.155 * s, 0.17 * s, { color: '#efe8d5', sides: 10 });
 }
+type Livery = (k: PropKit, length: number, face: number, s: number) => void;
+const MILK = '#efe4c8';
+/** The shipping lines of this harbour, each with a mark that can be told from across the yard. */
+const LINES: Livery[] = [
+  // Slanted bars and a word.
+  (k, length, face, s) => {
+    k.box(-length * 0.12, 1.45, face, length * 0.5, 0.62, 0.03, { color: MILK, made: 'painted' });
+    for (let i = 0; i < 3; i++)
+      k.box(-length * 0.3 + i * 0.36, 1.45, face + s * 0.02, 0.2, 0.62, 0.03, {
+        color: i % 2 ? MILK : INK,
+        rz: -0.5,
+        made: 'plain',
+      });
+    for (let i = 0; i < 4; i++)
+      k.box(-length * 0.06 + i * 0.32, 1.45, face + s * 0.02, 0.2, i % 2 ? 0.2 : 0.34, 0.03, {
+        color: INK,
+        made: 'plain',
+      });
+  },
+  // A duck in a round window.
+  (k, length, face, s) => {
+    const flat = { rx: Math.PI / 2, sides: 24, made: 'plain' as const },
+      x = -length * 0.14;
+    k.tube(x, 1.32, face, 0.82, 0.82, 0.05, { color: MILK, ...flat });
+    k.tube(x, 1.32, face + s * 0.02, 0.7, 0.7, 0.05, { color: '#2c5a6e', ...flat });
+    k.tube(x - 0.1, 1.14, face + s * 0.04, 0.4, 0.4, 0.05, { color: '#ffd04a', ...flat });
+    k.tube(x + 0.14, 1.58, face + s * 0.045, 0.26, 0.26, 0.05, { color: '#ffd04a', ...flat });
+    k.box(x + 0.44, 1.54, face + s * 0.045, 0.26, 0.12, 0.05, { color: '#f08a2c', made: 'plain' });
+    k.box(x + 0.2, 1.64, face + s * 0.07, 0.07, 0.07, 0.04, { color: INK, made: 'plain' });
+  },
+  // Two broad bands from end to end.
+  (k, length, face) => {
+    k.box(0, 0.86, face, length * 0.94, 0.42, 0.03, { color: MILK, made: 'painted' });
+    k.box(0, 0.46, face, length * 0.94, 0.2, 0.03, { color: '#f2b53e', made: 'painted' });
+    k.box(-length * 0.34, 1.8, face, 0.9, 0.5, 0.03, { color: MILK, made: 'painted' });
+  },
+  // Sold twice, painted over: two doors were patched with whatever was there.
+  (k, length, face, s) => {
+    k.box(-length * 0.26, 1.2, face, 1.3, 1.5, 0.03, { color: '#8b8f8a', made: 'painted' });
+    k.box(length * 0.08, 0.8, face, 0.9, 0.8, 0.03, { color: '#a5583a', made: 'metal' });
+    for (const [x, y] of [
+      [-0.3, 1.5],
+      [0, 1.72],
+      [0.34, 1.4],
+    ])
+      k.box(length * 0.1 + x, y, face + s * 0.01, 0.12, 0.5, 0.03, {
+        color: MILK,
+        rz: x * 0.6,
+        made: 'plain',
+      });
+  },
+];
 function container(
   k: PropKit,
   x: number,
@@ -82,30 +134,16 @@ function container(
     }
     for (let i = 0; i < length - 0.6; i += 0.6)
       k.box(-length / 2 + 0.5 + i, 2.5, 0, 0.3, 0.05, 2.1, { color, vary: 0.1 });
+    const line = LINES[Math.floor(k.random() * LINES.length)];
     // The mark of the line it sails for, its number, and a plate by the doors.
     for (const s of [-1, 1]) {
-      const face = s * 1.23;
-      k.box(-length * 0.12, 1.45, face, length * 0.5, 0.62, 0.03, {
-        color: '#efe4c8',
-        made: 'painted',
-      });
-      for (let i = 0; i < 3; i++)
-        k.box(-length * 0.3 + i * 0.36, 1.45, face + s * 0.02, 0.2, 0.62, 0.03, {
-          color: i % 2 ? '#efe4c8' : INK,
-          rz: -0.5,
-          made: 'plain',
-        });
-      for (let i = 0; i < 4; i++)
-        k.box(-length * 0.06 + i * 0.32, 1.45, face + s * 0.02, 0.2, i % 2 ? 0.2 : 0.34, 0.03, {
-          color: INK,
-          made: 'plain',
-        });
+      line(k, length, s * 1.23, s);
       for (let i = 0; i < 6; i++)
-        k.box(length * 0.28 + i * 0.17, 2.1, face, 0.1, 0.16, 0.03, {
+        k.box(length * 0.28 + i * 0.17, 2.1, s * 1.23, 0.1, 0.16, 0.03, {
           color: '#efe4c8',
           made: 'plain',
         });
-      k.box(length * 0.36, 0.7, face, 0.62, 0.42, 0.03, { color: AMBER, made: 'painted' });
+      k.box(length * 0.36, 0.7, s * 1.23, 0.62, 0.42, 0.03, { color: AMBER, made: 'painted' });
     }
   });
 }
@@ -431,14 +469,28 @@ function kerbs(k: PropKit, w: number, road: number, oily: (x: number, z: number)
     for (let x = 0; x < w; x += 1.28) {
       // A stone has gone here and there, and another has sunk.
       const luck = k.random();
-      if (luck < 0.05 || oily(x + 0.64, road + side * 3.06)) continue;
-      k.box(x + 0.64, luck < 0.16 ? 0.005 : 0.03, road + side * 3.06, 1.24, 0.09, 0.34, {
+      if (oily(x + 0.64, road + side * 3.06)) continue;
+      k.box(x + 0.64, luck < 0.16 ? 0.012 : 0.03, road + side * 3.06, 1.262, 0.1, 0.3, {
         color: luck > 0.7 ? '#c3b7a2' : '#b3a792',
-        bevel: 0.03,
+        bevel: 0.026,
         vary: 0.16,
         made: 'stone',
       });
     }
+  // Sand blows up against the outer face and stays there, higher in some places than in others.
+  for (const side of [-1, 1]) {
+    const line: [number, number][] = [];
+    for (let x = -0.2; x <= w + 0.2; x += 0.34) line.push([side * (x - w / 2) + w / 2, 0]);
+    k.bank(
+      line.map(([x]) => [x, road + side * 3.24]),
+      [0.62, 0.06],
+      (x) =>
+        oily(x, road + side * 3.06)
+          ? 0
+          : 0.035 + 0.05 * Math.max(0, Math.sin(x * 0.7 + side) + 0.6 * Math.sin(x * 1.9)),
+      { color: '#c6a676', made: 'stone' },
+    );
+  }
 }
 /** The sand was tipped on the slabs, and its rim still stands where no wheel has crossed it. */
 function sandbank(k: PropKit, w: number, d: number) {
@@ -448,8 +500,12 @@ function sandbank(k: PropKit, w: number, d: number) {
   for (let i = 0; i <= 150; i++) {
     const a = Math.PI * (0.94 + (i / 150) * 1.12),
       [c, s] = [Math.cos(a), Math.sin(a)],
-      r = (Math.abs(c) ** 10 + Math.abs(s) ** 10) ** -0.1;
-    const wave = 1 + 0.012 * Math.sin(i * 0.41) + 0.01 * Math.sin(i * 0.97 + 2);
+      r = (Math.abs(c) ** 6 + Math.abs(s) ** 6) ** (-1 / 6);
+    const wave =
+      1 +
+      0.045 * Math.sin(i * 0.19 + 1) +
+      0.03 * Math.sin(i * 0.43) +
+      0.012 * Math.sin(i * 0.97 + 2);
     line.push([cx + c * r * (half + 0.05) * wave, cz + s * r * (deep + 0.45) * wave]);
   }
   const crossed = [cx - half + 3, cx - half + 13];
@@ -527,7 +583,7 @@ const always: Builder = (d) => {
   for (const x of [-1.6, w + 1.6]) for (const s of [15, 33]) cone(k, x, LOW, s, 1.15);
   kerbs(k, w, z * 0.47, (x, y) =>
     (arena.surfaces ?? []).some(
-      (s) => Math.abs(x - s.x) < s.w / 2 + 0.7 && Math.abs(y - s.z) < s.d / 2 + 0.3,
+      (s) => Math.abs(x - s.x) < s.w / 2 + 0.2 && Math.abs(y - s.z) < s.d / 2 + 0.1,
     ),
   );
   sandbank(k, w, z);

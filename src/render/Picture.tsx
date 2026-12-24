@@ -48,6 +48,8 @@ export interface Look {
   sharp?: [number, number];
   /** How far the air takes the colours of everything beyond that piece. */
   air?: number;
+  /** Lifts what lies between dark and bright: 1 leaves it, less makes it lighter. */
+  middle?: number;
   contrast: number;
   vibrance: number;
   /** Added to dark and to bright parts. */
@@ -64,21 +66,24 @@ export const OVERVIEW: Look = {
   bloom: 0.5,
   from: 0.86,
   blur: 0.0026,
-  focus: [-2, -1, 12, 36],
-  contrast: 0.22,
-  vibrance: 0.2,
+  focus: [-2, -1, 16, 48],
+  middle: 0.86,
+  contrast: 0.24,
+  vibrance: 0.16,
   low: [-0.006, -0.002, 0.022],
   high: [0.022, 0.008, -0.022],
-  rim: 0.34,
-  air: 1,
+  rim: 0.14,
+  air: 0.5,
 };
 export const DRIVING: Look = {
   ...OVERVIEW,
   reach: 0.6,
   clouds: 0.42,
   blur: 0,
+  middle: 1,
   contrast: 0.2,
-  rim: 0.38,
+  vibrance: 0.14,
+  rim: 0.3,
 };
 export const GARAGE: Look = {
   reach: 0.55,
@@ -103,9 +108,10 @@ export const STAGE: Look = {
   from: 0.88,
   blur: 0.0034,
   focus: [0, 0.1, 40, 130],
+  middle: 1,
   contrast: 0.22,
   vibrance: 0.18,
-  rim: 0.4,
+  rim: 0.32,
 };
 
 const cover = new BufferGeometry().setAttribute(
@@ -179,6 +185,7 @@ class Darkroom {
     uFocus: new Vector4(),
     uBlur: 0,
     uSharp: new Vector2(),
+    uMiddle: 1,
     uContrast: 0,
     uVibrance: 0,
     uLow: new Vector3(),
@@ -229,6 +236,7 @@ class Darkroom {
     u.uFocus.value.set(...(look.focus ?? [-2, -1, 1e5, 1e6]));
     u.uSharp.value.set(...(look.sharp ?? [0, 0]));
     u.uBlur.value = (look.blur ?? 0) * this.picture.height;
+    u.uMiddle.value = look.middle ?? 1;
     u.uContrast.value = look.contrast;
     u.uVibrance.value = look.vibrance;
     u.uLow.value.set(...look.low);

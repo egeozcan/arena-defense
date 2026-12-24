@@ -148,6 +148,7 @@ export const DEVELOP = /* glsl */ `
   uniform float uBlur;
   /** Half the size of the sharp piece of land. Zero: distance from the camera decides. */
   uniform vec2 uSharp;
+  uniform float uMiddle;
   uniform float uContrast;
   uniform float uVibrance;
   uniform vec3 uLow;
@@ -198,6 +199,7 @@ export const DEVELOP = /* glsl */ `
     float light = dot(c, vec3(0.3, 0.59, 0.11));
     float rich = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
     c = mix(vec3(light), c, 1.0 + uVibrance * (1.0 - rich));
+    c = pow(max(c, 0.0), vec3(uMiddle));
     c = mix(c, c * c * (3.0 - 2.0 * c), uContrast);
     c += uLow * (1.0 - smoothstep(0.0, 0.55, light)) + uHigh * smoothstep(0.45, 1.0, light);
     vec2 off = (at - 0.5) * vec2(1.0, 0.86);

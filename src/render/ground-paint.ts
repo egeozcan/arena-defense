@@ -268,7 +268,7 @@ function nearGround(kind: ArenaKind, w: number, d: number, scale: number) {
 }
 
 /** Everything further out, kept quiet: large, pale, nearly flat shapes. */
-function farGround(kind: ArenaKind) {
+function farGround(kind: ArenaKind, w: number, d: number) {
   const p = new Painter(LAND, LAND, 2048 / LAND, 4021);
   const { ctx } = p;
   const barn = kind === 'barn';
@@ -324,6 +324,36 @@ function farGround(kind: ArenaKind) {
         p.stain(x, z, r, r * 0.9, '66,112,54', 0.8);
         p.stain(x - r * 0.25, z - r * 0.3, r * 0.5, r * 0.4, '142,180,84', 0.6);
       }
+  // Both lanes go on to somewhere: they do not end where the painting of the near ground does.
+  for (const side of [0, 1]) {
+    ctx.save();
+    ctx.translate(LAND / 2 + (side ? w / 2 : -w / 2), LAND / 2 - d / 2);
+    if (side) ctx.scale(-1, 1);
+    const [from, to] = gateSpan(d),
+      z = (from + to) / 2;
+    const path: [number, number][] = [
+      [-10, z - 0.7],
+      [-13, z - 1],
+      [-24, z - 3],
+      [-38, z - 5.4],
+      [-56, z - 5.6],
+      [-78, z - 1],
+      [-104, z + 6],
+      [-140, z + 9],
+    ];
+    p.line(path, barn ? '#97a556' : '#c49a62', barn ? 6.2 : 7.6, 0.6);
+    p.line(path, barn ? '#c2a273' : '#6b757c', barn ? 5 : 6.2);
+    if (barn)
+      for (const s of [-0.9, 0.9])
+        p.line(
+          path.map(([x, y]) => [x, y + s]),
+          '#7a5a38',
+          0.5,
+          0.4,
+        );
+    else p.line(path, '#e9e3cd', 0.24, 0.6, [2.4, 2.4]);
+    ctx.restore();
+  }
   if (!barn)
     for (const at of [2.5, 6.5]) {
       p.rect(at * cell - 2, 0, 4, LAND, '#8d8b74', 0.55);
@@ -359,6 +389,6 @@ function once(key: string, paint: () => Painter) {
 export function groundTextures(kind: ArenaKind, w: number, d: number, fine: boolean) {
   return {
     near: once(`near${kind}${fine}`, () => nearGround(kind, w, d, fine ? 21 : 11)),
-    far: once(`far${kind}`, () => farGround(kind)),
+    far: once(`far${kind}`, () => farGround(kind, w, d)),
   };
 }
