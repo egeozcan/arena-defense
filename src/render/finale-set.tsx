@@ -167,12 +167,12 @@ function rutGeometry() {
     uv: number[] = [],
     paint: number[] = [],
     index: number[] = [];
-  const COLUMNS = 26,
+  const COLUMNS = 46,
     HALF = 0.62;
   for (const [n, track] of TRACKS.entries()) {
     const curve = new CatmullRomCurve3(track.map(([x, z]) => new Vector3(x, 0, z)));
     const long = curve.getLength(),
-      rows = Math.round(long / 0.055);
+      rows = Math.round(long / 0.034);
     for (const wheel of [-1, 1]) {
       const first = at.length / 3;
       for (let i = 0; i <= rows; i++) {
@@ -184,15 +184,21 @@ function rutGeometry() {
             out = wheel * 1.05 + v * HALF;
           const [x, z] = [p.x - along.z * out, p.z + along.x * out];
           const rough = noise(x * 2.3 + n * 9, z * 2.3),
-            crumb = noise(x * 12, z * 12 + 5);
+            crumb = noise(x * 12, z * 12 + 5),
+            // Dry earth breaks: it stands in lumps with cracks between them, not in waves.
+            cell = Math.abs(noise(x * 8.5 + 3, z * 8.5) - 0.5) * 2,
+            broken = Math.min(1, cell * 3.2) * 0.7 + 0.5 * noise(x * 27, z * 27);
           // Not every wheel pressed as hard all the way.
           const deep = 0.5 + 0.5 * noise(t * 9 + n * 5 + wheel, 3);
           const side = Math.abs(v),
             lip = Math.exp(-(((side - 0.7) / 0.13) ** 2));
+          // A tractor's bars take turns left and right of the middle and lean back from it. Each
+          // has cut a clean slot; what stands between them is what it left.
+          const turn = (t * long) / 0.42 - side * 0.8 + (v < 0 ? 0 : 0.5);
           const lug = MathUtils.smoothstep(
-            Math.sin(((t * long) / 0.34 + side * 0.75) * Math.PI * 2),
-            -0.15,
-            0.35,
+            Math.abs(turn - Math.floor(turn) - 0.5) * 2 + (crumb - 0.5) * 0.16,
+            0.36,
+            0.5,
           );
           const bed = side < 0.58 ? 1 : 0;
           const edge = MathUtils.smoothstep(1 - side, 0, 0.12);
@@ -200,7 +206,7 @@ function rutGeometry() {
             x,
             -0.012 +
               edge * 0.02 +
-              lip * deep * (0.045 + 0.06 * rough + 0.055 * crumb) +
+              lip * deep * (0.02 + 0.05 * rough + 0.075 * broken) +
               bed * lug * deep * 0.045,
             z,
           );
@@ -208,7 +214,7 @@ function rutGeometry() {
           const tone =
             0.9 +
             0.2 * noise(x * 0.16 + 9, z * 0.2) +
-            lip * deep * 0.2 -
+            lip * deep * (0.34 * Math.min(1, broken) - 0.14) -
             bed * (1 - lug * 0.75) * deep * 0.5;
           // Down in it the earth is still damp: browner than what the sun has dried.
           paint.push(tone, tone * (1 - bed * deep * 0.12), tone * (1 - bed * deep * 0.16));
@@ -324,7 +330,16 @@ function plantTrees(
       pick = rng.next();
     if (noise(x * 0.07 + row, row * 0.31) < 0.44 || clear(x, z)) continue;
     n++;
-    const shape = pick < 0.16 ? 'pine' : pick < 0.62 ? 'broad' : 'round';
+    const shape =
+      pick < 0.14
+        ? 'pine'
+        : pick < 0.3
+          ? 'poplar'
+          : pick < 0.5
+            ? 'birch'
+            : pick < 0.8
+              ? 'broad'
+              : 'apple';
     grow(x, z, 1.5 + size * 1.2, shape, i);
     if (pick > 0.55) grow(x + 1.8, z + 0.9, 1.1 + size * 0.7, 'bush', i + 1);
   }
@@ -338,7 +353,7 @@ interface Piece {
   hue: string;
   high?: number;
 }
-const EARTH = ['#a8733f', '#8f5c30', '#bd8850', '#77492a'],
+const EARTH = ['#b27a42', '#9c6636', '#c48f55', '#87552f'],
   STRAW = ['#fff0bd', '#ffe08e', '#f2c566', '#d9a14d'],
   GRAVEL = ['#aaa89d', '#8d8f8b'];
 
@@ -373,14 +388,14 @@ function brokenGround() {
       const t = rng.next(),
         lip = i % 4;
       // Here the earth was dry and broke, a metre on it was damp and held.
-      if (noise(t * 21 + n * 7 + lip * 3, lip) < 0.36 + rng.next() * 0.3) continue;
+      if (noise(t * 17 + n * 7 + lip * 3, lip) < 0.5 + rng.next() * 0.16) continue;
       const p = curve.getPointAt(t),
         along = curve.getTangentAt(t),
         off = bell() * 0.2,
         out = (lip < 2 ? 1 : -1) * 1.05 + (lip % 2 ? 1 : -1) * 0.5 + off;
       const [x, z] = [p.x - along.z * out, p.z + along.x * out],
         near = Math.max(0, 1 - Math.abs(off) / 0.28),
-        size = 0.012 + rng.next() ** 3 * 0.075 * (0.4 + 0.6 * near);
+        size = 0.01 + rng.next() ** 4 * 0.1 * (0.35 + 0.65 * near);
       (size > 0.036 ? clods : crumbs).push({
         x,
         z,
@@ -390,7 +405,7 @@ function brokenGround() {
       });
     }
   });
-  for (let heap = 0; heap < 46; heap++) {
+  for (let heap = 0; heap < 34; heap++) {
     const beside = heap % 3 !== 0,
       from = clods[Math.floor(rng.next() * clods.length)];
     const [x, z] = beside
@@ -398,13 +413,13 @@ function brokenGround() {
       : [bell() * 14, 2 + bell() * 8];
     const way = rng.next() * 3,
       big = 0.5 + rng.next();
-    for (let i = 0; i < 40 * big; i++) {
-      const [a, b] = [bell() * 0.95 * big, bell() * 0.42 * big];
+    for (let i = 0; i < 95 * big; i++) {
+      const [a, b] = [bell() * 0.8 * big, bell() * 0.34 * big];
       straw.push({
         x: x + Math.cos(way) * a - Math.sin(way) * b,
         z: z + Math.sin(way) * a + Math.cos(way) * b,
-        size: 0.09 + rng.next() ** 2 * 0.24,
-        high: beside ? 0.03 : 0,
+        size: 0.08 + rng.next() ** 2 * 0.2,
+        high: (beside ? 0.03 : 0) + rng.next() * 0.04 * Math.max(0, 1 - Math.abs(b) * 4),
         hue: STRAW[Math.floor(rng.next() * 4)],
       });
     }

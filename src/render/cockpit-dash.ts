@@ -60,14 +60,14 @@ const PADDING: Record<VehicleKind, string> = {
   mixer: '#234a52',
 };
 
-/** Dashboards come from three makers, and each has a way with instruments. */
-type Maker = 'saddler' | 'foundry' | 'coachworks';
+/** Dashboards come from four makers, and each has a way with instruments. */
+type Maker = 'saddler' | 'foundry' | 'coachworks' | 'boilermaker';
 const MAKERS: Record<VehicleKind, Maker> = {
   harvester: 'saddler',
   baler: 'saddler',
   excavator: 'foundry',
   crane: 'foundry',
-  bulldozer: 'foundry',
+  bulldozer: 'boilermaker',
   sprayer: 'coachworks',
   blower: 'coachworks',
   mixer: 'coachworks',
@@ -177,6 +177,47 @@ const HOUSINGS: Record<Maker, Housing> = {
       { rot: [Math.PI / 2, 0, 0], finish: SATIN },
       36,
     );
+  },
+  /** A pressure gauge: cast iron and brass on a pipe, with a collar of bolts all around it. */
+  boilermaker(kit, r, paint) {
+    kit.turned(
+      [
+        [0, 0.09],
+        [r * 1.5, 0.09],
+        [r * 1.62, 0.076],
+        [r * 1.62, 0.012],
+        [r * 1.55, -0.002],
+        [r * 1.36, -0.006],
+        [r * 1.3, -0.022],
+        [r * 1.13, -0.03],
+        [r * 1.06, 0.004],
+        [0, 0.01],
+      ],
+      [0, 0, 0],
+      '#39434b',
+      { rot: [Math.PI / 2, 0, 0], finish: SATIN },
+      44,
+    );
+    kit.ring(r * 1.3, 0.0085, [0, 0, -0.02], GOLD, { finish: STEEL });
+    kit.ring(r * 1.63, 0.0062, [0, 0, 0.03], paint);
+    for (let i = 0; i < 10; i++) {
+      const a = ((i + 0.5) / 10) * Math.PI * 2;
+      kit.turned(
+        [
+          [0, 0.006],
+          [0.0072, 0.006],
+          [0.0066, -0.004],
+          [0, -0.006],
+        ],
+        [Math.cos(a) * r * 1.46, Math.sin(a) * r * 1.46, -0.006],
+        GOLD,
+        { rot: [Math.PI / 2, i, 0], finish: STEEL },
+        6,
+      );
+    }
+    // The pipe that brings the pressure, with a nut where it goes in.
+    kit.bar([0, -r * 1.5, 0.04], [0, -r * 3.4, 0.05], 0.013, GOLD, STEEL);
+    kit.bar([0, -r * 1.56, 0.04], [0, -r * 1.86, 0.04], 0.021, GOLD, STEEL, 0.021, 6);
   },
   /** A polished bullet on a stalk, as they were made for the first automobiles. */
   coachworks(kit, r, paint) {
@@ -364,6 +405,18 @@ const SECTIONS: Record<Maker, [number, number][]> = {
     [0.56, -0.64],
     [0.5, -0.76],
     [0.47, -0.86],
+  ],
+  boilermaker: [
+    [0.875, -0.86],
+    [0.874, -0.52],
+    [0.868, -0.486],
+    [0.85, -0.47],
+    [0.79, -0.466],
+    [0.74, -0.476],
+    [0.71, -0.51],
+    [0.68, -0.58],
+    [0.62, -0.72],
+    [0.58, -0.86],
   ],
   coachworks: [
     [0.875, -0.86],

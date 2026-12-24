@@ -225,6 +225,36 @@ function shade(p: Painter, arena: Arena, rgb: string) {
   p.stain(w * 0.5, d * 0.5, w * 0.56, d * 0.56, '255,234,190', 0.2);
 }
 
+interface Rut {
+  path: [number, number, number, number, number, number, number, number];
+  alpha: number;
+  gauge?: number;
+  width: number;
+  press?: number;
+}
+/** Where wheels run on the farm all day: long arcs through the ways and turning loops. */
+export const barnRuts = (w: number, d: number): Rut[] => [
+  // Two of them are in use every day and have worn deep.
+  { path: [5, 13, 16, 12, 28, 15, 43, 13], alpha: 0.34, width: 0.46, press: 2 },
+  { path: [5, 22.6, 18, 25, 26, 20, 43, 23], alpha: 0.32, width: 0.46, press: 2 },
+  { path: [6, 15.4, 20, 9, 30, 9.6, 42, 18], alpha: 0.34, gauge: 1.7, width: 0.4 },
+  { path: [12, 27, 22, 24, 30, 29, 40, 24.4], alpha: 0.28, gauge: 1.7, width: 0.4 },
+  // Out of the barn, once round the field and over to the hay.
+  {
+    path: [w * 0.46, 2, w * 0.5, 9, w * 0.34, 17, w * 0.41, d - 5],
+    alpha: 0.4,
+    width: 0.5,
+    press: 2.4,
+  },
+  {
+    path: [w * 0.44, 2, w * 0.4, 12, w * 0.62, 18, w * 0.57, d - 5],
+    alpha: 0.34,
+    gauge: 1.7,
+    width: 0.42,
+    press: 1.8,
+  },
+];
+
 function barnFloor(arena: Arena, scale: number, marks: number) {
   const { width: w, depth: d } = arena;
   const p = new Painter(w, d, scale, 611);
@@ -343,21 +373,7 @@ function barnFloor(arena: Arena, scale: number, marks: number) {
 
   // Tyre tracks: long arcs through the ways and turning loops.
   const mud = '#5a3c24';
-  // Two of them are in use every day and have worn deep.
-  p.tracks([5, 13, 16, 12, 28, 15, 43, 13], mud, 0.34, { width: 0.46, press: 2 });
-  p.tracks([5, 22.6, 18, 25, 26, 20, 43, 23], mud, 0.32, { width: 0.46, press: 2 });
-  p.tracks([6, 15.4, 20, 9, 30, 9.6, 42, 18], mud, 0.34, { gauge: 1.7, width: 0.4 });
-  p.tracks([12, 27, 22, 24, 30, 29, 40, 24.4], mud, 0.28, { gauge: 1.7, width: 0.4 });
-  // Out of the barn, once round the field and over to the hay.
-  p.tracks([w * 0.46, 2, w * 0.5, 9, w * 0.34, 17, w * 0.41, d - 5], mud, 0.4, {
-    width: 0.5,
-    press: 2.4,
-  });
-  p.tracks([w * 0.44, 2, w * 0.4, 12, w * 0.62, 18, w * 0.57, d - 5], mud, 0.34, {
-    gauge: 1.7,
-    width: 0.42,
-    press: 1.8,
-  });
+  for (const { path, alpha, ...how } of barnRuts(w, d)) p.tracks(path, mud, alpha, how);
 
   // A walkway along the barn, and planks where the gates open.
   const deck = ['#a57d53', '#96704a', '#b08a60', '#8b6643', '#9d7a55'];
@@ -746,10 +762,9 @@ function weeds(p: Painter, x: number, z: number, size: number) {
 }
 
 /**
- * Wind has combed the sand into long ripples across the light: a bright face and a dark back, that
- * swell, wander and run out. Under them lie a few broad dunes.
+ * Whoever pushed the sand about left it in broad swells, each with a bright face and a dark back.
  */
-function ripples(p: Painter, x: number, z: number, w: number, d: number) {
+function swells(p: Painter, x: number, z: number, w: number, d: number) {
   const [c, s] = [Math.cos(0.74), Math.sin(0.74)],
     middle: [number, number] = [x + w / 2, z + d / 2],
     span = Math.hypot(w, d) / 2;
@@ -761,34 +776,6 @@ function ripples(p: Painter, x: number, z: number, w: number, d: number) {
     p.stain(at[0] - s * 0.35, at[1] + c * 0.35, long, 0.8, '255,232,176', 0.42, 0.74);
     p.relief?.add(() => p.relief!.stain(at[0], at[1], long, 1.2, '255,0,0', 0.16, 0.74));
   }
-  p.ctx.lineCap = 'butt';
-  for (let v = -span, row = 0; v < span; v += 0.52, row++) {
-    const step = 0.35;
-    const at = (u: number, off: number): [number, number] => {
-      const wave = v + off + Math.sin(u * 0.62 + row * 0.55) * 0.2 + Math.sin(u * 0.21 + row) * 0.3;
-      return [middle[0] + c * u - s * wave, middle[1] + s * u + c * wave];
-    };
-    for (let u = -span; u < span; u += step) {
-      const swell = Math.max(
-        0,
-        0.3 + 0.7 * Math.sin(u * 0.47 + row * 1.3) * Math.sin(u * 0.19 + row * 0.41 + 1),
-      );
-      if (swell < 0.12) continue;
-      p.line(
-        [at(u, -0.1), at(u + step * 1.02, -0.1)],
-        '#7a5226',
-        0.17 * swell + 0.04,
-        0.34 * swell,
-      );
-      p.line(
-        [at(u, 0.06), at(u + step * 1.02, 0.06)],
-        '#fff0c2',
-        0.14 * swell + 0.03,
-        0.62 * swell,
-      );
-    }
-  }
-  p.ctx.lineCap = 'round';
 }
 
 function yardFloor(arena: Arena, scale: number, marks: number) {
@@ -956,7 +943,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
   const road = d * 0.47,
     half = 2.9;
   p.rect(0, road - half - 0.16, w, half * 2 + 0.32, '#4a4a4c', 0.7);
-  p.rect(0, road - half, w, half * 2, '#3a4356');
+  p.rect(0, road - half, w, half * 2, '#535967');
   // Tarmac lies a little higher than the slabs, on a kerb of its own making.
   relief.rect(0, road - half - 0.1, w, half * 2 + 0.2, '#a000ff');
   for (let i = 0; i < 60; i++)
@@ -976,7 +963,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
       road + p.between(-1, 1) * half,
       p.between(1.5, 5),
       p.between(0.3, 0.9),
-      p.pick(['38,46,60', '132,136,140']),
+      p.pick(['58,64,76', '146,148,150']),
       0.26,
     );
   for (const [x, z, a, b] of [
@@ -985,7 +972,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
     [45, road - 1.7, 3.4, 3],
     [52.8, road + 0.6, 4.6, 1.7],
   ]) {
-    p.rect(x, z, a, b, '#34425a');
+    p.rect(x, z, a, b, '#474f60');
     relief.rect(x - 0.05, z - 0.05, a + 0.1, b + 0.1, '#8600ff');
     relief.rect(x, z, a, b, '#ae00ff');
     ctx.strokeStyle = '#343b43';
@@ -1014,7 +1001,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
     0.75,
     [2.6, 2],
   );
-  p.wear(0, road - half, w, half * 2, '#465570', 700, 0.4);
+  p.wear(0, road - half, w, half * 2, '#6d7382', 700, 0.4);
   // Sand has blown in along both kerbs and lies in tongues over the line.
   for (let i = 0; i < 120; i++) {
     const s = i % 2 ? 1 : -1,
@@ -1107,7 +1094,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
       p.pick(['132,92,48', '236,204,142', '160,120,70']),
       0.3,
     );
-  ripples(p, gx, gz - 0.4, gw, d - gz + 0.4);
+  swells(p, gx, gz - 0.4, gw, d - gz + 0.4);
   for (let i = 0; i < 2600; i++) {
     const size = p.between(0.06, 0.2),
       x = gx + p.rng.next() * gw,

@@ -520,8 +520,15 @@ function sandbank(k: PropKit, w: number, d: number) {
       const gap = Math.min(1, Math.max(0, (wheel - 0.7) / 1.8));
       return heave * end * gap * gap * (3 - 2 * gap);
     },
-    { color: '#c9a067', made: 'stone' },
+    { color: '#d9b27a', made: 'stone' },
   );
+  // What the blade has pushed together stands in the corners that no wheel needs.
+  for (const [x, z, r, h] of [
+    [cx - half * 0.62, cz + deep * 0.62, 1.7, 0.62],
+    [cx - half * 0.36, cz + deep * 0.74, 1.15, 0.38],
+    [cx + half * 0.72, cz + deep * 0.66, 1.4, 0.5],
+  ])
+    k.mound(x, 0, z, r, h, { color: '#d9b27a', made: 'stone', lump: 0.16 });
 }
 
 const always: Builder = (d) => {
@@ -570,6 +577,19 @@ const always: Builder = (d) => {
     [w + 9, -8.6, 1.2],
   ])
     (rich ? pine : tree)(k, x, y, s);
+  // Birches come up by themselves wherever nobody has built for a while; poplars were planted.
+  for (const [x, y, s, kind] of [
+    [w + 8.4, 13.2, 1.05, 4],
+    [w + 9.8, 11.8, 0.85, 4],
+    [27.4, z + 11.4, 1, 4],
+    [-9.6, z + 3.4, 0.9, 4],
+    [40, z + 12.4, 1.05, 3],
+    [42.2, z + 12.6, 0.95, 3],
+    [44.4, z + 12.4, 1.1, 3],
+    [-10.4, 21.6, 1, 3],
+    [-10.8, 23.8, 1.1, 3],
+  ])
+    tree(k, x, y, s, kind);
   if (!rich) return;
   for (const [x, y, s] of [
     [-13.6, z + 4, 0.85],

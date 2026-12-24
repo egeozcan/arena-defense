@@ -626,57 +626,6 @@ export function bentTine(wire: number, long: number, bend: number) {
   });
 }
 
-/**
- * Vanes that overlap like the leaves of a shutter and together make a funnel along z, from one
- * radius to another. Seen from the front.
- */
-export function shutter(count: number, from: [number, number], to: [number, number], lift: number) {
-  return keep(`shutter${count},${from},${to},${lift}`, () => {
-    const steps = 10,
-      span = ((Math.PI * 2) / count) * 1.24,
-      [dr, dz] = [to[0] - from[0], to[1] - from[1]],
-      slope = Math.hypot(dr, dz);
-    const angle = (i: number, u: number, out: number) =>
-      (i / count) * Math.PI * 2 + (u + out * 0.22) * span;
-    const at: number[] = [],
-      normal: number[] = [],
-      uv: number[] = [];
-    const put = (i: number, u: number, out: number, drop = 0, edge = false) => {
-      const a = angle(i, u, out),
-        rho = from[0] + dr * out - lift * (1 - u) - drop;
-      at.push(Math.sin(a) * rho, Math.cos(a) * rho, from[1] + dz * out + lift * (1 - u));
-      // Each leaf is rolled a little tighter than the funnel, so that it catches a light of its own.
-      const n = edge ? [0, -1, 0] : [-dz / slope, (u - 0.5) * 0.7, dr / slope],
-        l = Math.hypot(...n);
-      normal.push(
-        (Math.sin(a) * n[0] + Math.cos(a) * n[1]) / l,
-        (Math.cos(a) * n[0] - Math.sin(a) * n[1]) / l,
-        n[2] / l,
-      );
-      uv.push(u, out);
-    };
-    for (let i = 0; i < count; i++) {
-      for (let k = 0; k < steps; k++) {
-        const [u, v] = [k / steps, (k + 1) / steps];
-        put(i, u, 0);
-        put(i, v, 0);
-        put(i, v, 1);
-        put(i, u, 0);
-        put(i, v, 1);
-        put(i, u, 1);
-      }
-      // The edge that lies on top of the neighbour.
-      put(i, 0, 0, -lift, true);
-      put(i, 0, 0, 0, true);
-      put(i, 0, 1, 0, true);
-      put(i, 0, 0, -lift, true);
-      put(i, 0, 1, 0, true);
-      put(i, 0, 1, -lift, true);
-    }
-    return build(at, normal, uv);
-  });
-}
-
 /** An outline moved inward by `d` along the normals of its edges. */
 function inset(outline: [number, number][], d: number) {
   const n = outline.length;

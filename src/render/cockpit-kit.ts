@@ -92,6 +92,28 @@ const CELL = {
 export type Decal = keyof typeof CELL;
 const SHEET = 1024;
 
+/** What the plates beside the dials say. No two crews agree on what matters. */
+const WARNINGS: Record<VehicleKind, [string, string]> = {
+  harvester: ['MIND', 'THE REEL'],
+  sprayer: ['DO NOT', 'DRINK'],
+  excavator: ['SWINGS', 'WIDE'],
+  crane: ['LOOK', 'UP'],
+  baler: ['KEEP', 'WINGS IN'],
+  blower: ['HOLD', 'YOUR HAT'],
+  bulldozer: ['NO', 'BRAKES'],
+  mixer: ['STILL', 'WET'],
+};
+const CREWS: Record<VehicleKind, string> = {
+  harvester: 'POP PATROL',
+  sprayer: 'GREEN WINGS',
+  excavator: 'DUCKWORTH 30T',
+  crane: 'HIGH FLYERS',
+  baler: 'BALE FORCE ONE',
+  blower: 'BIG BREEZE',
+  bulldozer: 'QUACK FORCE',
+  mixer: 'WET FEET CO.',
+};
+
 function star(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, points = 5) {
   ctx.beginPath();
   for (let i = 0; i < points * 2; i++) {
@@ -368,8 +390,7 @@ function decalSheet(kind: VehicleKind) {
     ctx.fillRect(56, 86, 12, 11);
     ctx.fillStyle = '#1f2f3c';
     ctx.font = '40px "Lilita One", Arial, sans-serif';
-    ctx.fillText('POP', 134, 60);
-    ctx.fillText('ZONE', 134, 100);
+    WARNINGS[kind].forEach((word, i) => ctx.fillText(word, 126, 60 + i * 40, 122));
   });
   cell('load', () => {
     ctx.fillStyle = CREAM;
@@ -400,7 +421,7 @@ function decalSheet(kind: VehicleKind) {
     ctx.fillStyle = CREAM;
     ctx.font = '40px "Lilita One", Arial, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('BALLOON CREW', w / 2, 47, w - 24);
+    ctx.fillText(CREWS[kind], w / 2, 47, w - 24);
   });
   cell('bale', (w, h) => {
     ctx.fillStyle = '#eeb547';
@@ -765,6 +786,63 @@ export class CockpitKit {
     this.add(tube, new Matrix4(), hue, finish);
     const tip = points[points.length - 1];
     this.ball(thick(1), tip, hue, { finish });
+  }
+
+  /**
+   * A feather along the points, flat across `side`: `wide` gives half its width from 0 at the root
+   * to 1 at the tip. A quill runs down its middle, and it is dusky at its root and its edges.
+   */
+  feather(
+    points: Vec[],
+    side: Vec,
+    wide: (t: number) => number,
+    thick: number,
+    hue: string,
+    finish: Finish,
+  ) {
+    const curve = new CatmullRomCurve3(points.map((p) => new Vector3(...p))),
+      rings = 30,
+      round = 20,
+      flat = new Vector3(...side).normalize();
+    const at = new Float32Array((rings + 1) * (round + 1) * 3),
+      dusk = new Float32Array((rings + 1) * (round + 1)),
+      index: number[] = [];
+    const [p, along, across, up] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+    for (let i = 0; i <= rings; i++) {
+      // Closer together towards the tip, which is round.
+      const t = 1 - (1 - i / rings) ** 1.35,
+        half = wide(t);
+      curve.getPoint(t, p);
+      curve.getTangent(t, along);
+      across.copy(flat).addScaledVector(along, -flat.dot(along)).normalize();
+      up.crossVectors(across, along);
+      const deep = thick * Math.min(1, half / thick) * (0.72 + 0.28 * Math.sin(Math.PI * t));
+      for (let k = 0; k <= round; k++) {
+        const a = (k / round) * Math.PI * 2,
+          x = Math.cos(a),
+          y = Math.sin(a) + 0.2 * Math.exp(-((x * 5) ** 2)) * Math.sign(Math.sin(a)) * (1 - t);
+        const n = i * (round + 1) + k;
+        at.set(
+          [
+            p.x + across.x * x * half + up.x * y * deep,
+            p.y + across.y * x * half + up.y * y * deep,
+            p.z + across.z * x * half + up.z * y * deep,
+          ],
+          n * 3,
+        );
+        dusk[n] = Math.min(1, Math.abs(x) ** 5 * 0.85 + Math.max(0, 0.4 - t) * 1.5);
+        if (i < rings && k < round) {
+          const [c, d] = [n + round + 1, n + round + 2];
+          index.push(n, c, n + 1, n + 1, c, d);
+        }
+      }
+    }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(at, 3));
+    g.setIndex(index);
+    g.computeVertexNormals();
+    g.setAttribute('dusk', new BufferAttribute(dusk, 1));
+    this.add(g, new Matrix4(), hue, finish);
   }
 
   ball(r: number, position: Vec, hue: string, { rot, finish = GLOSS }: Placing = {}, scale?: Vec) {

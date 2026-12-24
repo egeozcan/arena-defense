@@ -150,7 +150,15 @@ function Fender({
   return (
     <>
       <group position={[side * 0.9, front, 0.75]}>
-        <Arch r={front + 0.09} wide={0.5} from={0.66} to={2.7} crown={0.035} color={paint} />
+        <Arch
+          r={front + 0.09}
+          wide={0.5}
+          from={0.66}
+          to={2.7}
+          crown={0.035}
+          color={paint}
+          finish="moulded"
+        />
         {[0.64, 2.72].map((a) => (
           <Hem key={a} r={front + 0.125} a={a} wide={0.5} paint={paint} />
         ))}
@@ -196,7 +204,15 @@ function Fender({
         </group>
       </group>
       <group position={[side * 0.88, rear, -0.72]}>
-        <Arch r={rear + 0.1} wide={0.48} from={0.5} to={2.62} crown={0.03} color={paint} />
+        <Arch
+          r={rear + 0.1}
+          wide={0.48}
+          from={0.5}
+          to={2.62}
+          crown={0.03}
+          color={paint}
+          finish="moulded"
+        />
         <Hem r={rear + 0.135} a={2.64} wide={0.48} paint={paint} />
         {/* A rubber flap keeps the mud off whoever follows. */}
         <group position={over(rear + 0.135, 2.64)}>

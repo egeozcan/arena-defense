@@ -132,7 +132,7 @@ function depot(k: Town, x: number, z: number) {
     [7.6, 7, 1.1],
     [-4, -7.4, 0.9],
   ])
-    k.plant(x + a, LOW, z + b, s, a > 0 ? 'round' : 'pine', {
+    k.plant(x + a, LOW, z + b, s, a > 0 ? 'birch' : 'pine', {
       color: a > 0 ? '#7fae4a' : '#3f8a5c',
       ry: k.random() * 6,
     });
@@ -422,7 +422,7 @@ function farm(k: Town, w: number, d: number, above: boolean) {
   // An orchard in rows.
   for (let row = 0; row < 4; row++)
     for (let i = 0; i < 6; i++)
-      k.plant(w + 15 + i * 4.4, LOW, d + 4 + row * 4.2, 1.15 + k.random() * 0.25, 'round', {
+      k.plant(w + 15 + i * 4.4, LOW, d + 4 + row * 4.2, 1.25 + k.random() * 0.25, 'apple', {
         color: ['#7fb84a', '#8cc04e', '#6cab48'][(i + row) % 3],
         ry: k.random() * 6,
       });
@@ -453,7 +453,7 @@ function farm(k: Town, w: number, d: number, above: boolean) {
   }
   // What a driver steers by, one or two on every side.
   k.stand([w * 0.3, d + 40, Math.PI - 0.24], 11, 11, () => crookedMill(k, 1.9));
-  k.stand([w * 0.78, d + 27, Math.PI + 0.35], 6, 8, () => countyDuck(k, 1.05));
+  k.stand([w * 1.2, d + 24, Math.PI + 0.7], 8, 9, () => countyDuck(k, 1.6));
   k.stand([w * 0.33, -42, 0.3], 10, 10, () => crookedMill(k, 1.7));
   k.stand([w + 30, d * 0.72, -1.4], 6, 6, () => waterTower(k, 1.05, '#f4ead2', '#d8432f'));
   k.stand([-34, d * 0.55, 1.4], 6, 6, () => waterTower(k, 1.1, '#8fc3c9', '#f4ead2'));

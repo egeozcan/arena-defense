@@ -37,14 +37,14 @@ interface Kind {
   spread: [number, number];
 }
 
-/** A stalk that has been driven over: bent once in the middle, open at both ends. */
+/** A stalk that has been driven over: bowed one way, kinked the other, open at both ends. */
 export function stalk() {
-  const g = new CylinderGeometry(0.036, 0.046, 1, 4, 2, true).rotateZ(Math.PI / 2);
+  const g = new CylinderGeometry(0.02, 0.031, 1, 4, 5, true).rotateZ(Math.PI / 2);
   const at = g.attributes.position;
   for (let i = 0; i < at.count; i++) {
     const x = at.getX(i);
-    at.setZ(i, at.getZ(i) + Math.abs(x) * 0.16);
-    at.setY(i, at.getY(i) + 0.05 + Math.max(0, x) * 0.12);
+    at.setZ(i, at.getZ(i) + x * x * 0.62 - 0.05);
+    at.setY(i, at.getY(i) + 0.035 + Math.max(0, x - 0.1) * 0.2);
   }
   g.computeVertexNormals();
   return g;

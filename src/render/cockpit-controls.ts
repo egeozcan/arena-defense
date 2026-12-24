@@ -27,12 +27,7 @@ const DOWN = '#f2a200',
   SHINGLES = ['#ffd034', '#ffb90a', '#ffa200'],
   /** Feathers are neither lacquer nor padding, and the roof keeps the sun off them. */
   PLUMAGE: Finish = [0.77, 0, 0.09],
-  CLOTH: Finish = [0.92, 0, 0.03],
-  GLOVE = '#ead2a4',
-  PATCH = '#b9844c',
-  CLEFT = '#7d5a36',
-  /** Gloves are held in the light, and shine through a little as skin does. */
-  WORN: Finish = [0.57, 0, 0.05];
+  CLOTH: Finish = [0.92, 0, 0.03];
 
 /** What the driver wears: the cloth, its turned up cuff and a band sewn round it. */
 type Sleeve = [cloth: string, cuff: string, band: string];
@@ -71,8 +66,8 @@ interface Hand {
   guard: string;
 }
 
-/** A sleeve that ends in a ruff of feathers, and a padded work glove that holds on to something. */
-function gloved(kit: CockpitKit, hand: Hand) {
+/** A sleeve that ends in a ruff of feathers, and a wing that holds on to something. */
+function winged(kit: CockpitKit, hand: Hand) {
   const { elbow, grip, sleeve, guard } = hand,
     wrist = new Vector3(0, -0.026, -grip - 0.024),
     arm = new Vector3(...elbow).sub(wrist),
@@ -87,7 +82,7 @@ function gloved(kit: CockpitKit, hand: Hand) {
       .addScaledVector(across, side)
       .addScaledVector(facing, out)
       .toArray() as Vec;
-  glove(kit, spot, hand);
+  wing(kit, spot, hand);
   const upright = new Euler().setFromQuaternion(
     new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), along),
   );
@@ -96,29 +91,34 @@ function gloved(kit: CockpitKit, hand: Hand) {
 
 type Spot = (down: number, side: number, out: number) => Vec;
 
-/** How far apart two fingers lie on the grip. */
-const FINGER = 0.0365;
-/** The back of the glove from the knuckles to the wrist: how far down, how wide and how thick. */
+/** How far apart two feathers lie on the grip. */
+const FINGER = 0.038;
+/** The back of the wing from the knuckles to the wrist: how far down, how wide and how thick. */
 const BACK = [
-  [-0.022, 0.022, 0.004],
-  [-0.019, 0.04, 0.0125],
-  [-0.01, 0.0515, 0.0205],
-  [0.004, 0.0555, 0.0265],
-  [0.019, 0.0535, 0.0295],
-  [0.034, 0.047, 0.0298],
-  [0.047, 0.041, 0.029],
-  [0.058, 0.037, 0.0285],
+  [-0.02, 0.024, 0.004],
+  [-0.016, 0.042, 0.012],
+  [-0.006, 0.052, 0.0185],
+  [0.01, 0.0545, 0.0245],
+  [0.028, 0.0505, 0.0275],
+  [0.046, 0.0445, 0.0285],
+  [0.064, 0.0395, 0.0285],
+  [0.12, 0.036, 0.0285],
 ];
 
+/** Swells from a narrow root to its full width and ends in a round tip. */
+const paddle = (wide: number, root: number) => (t: number) =>
+  wide *
+  (root + (1 - root) * Math.min(1, t / 0.55) ** 0.8) *
+  Math.sqrt(Math.max(0.0004, 1 - Math.max(0, (t - 0.76) / 0.24) ** 2));
+
 /**
- * The glove of a duck in a cartoon: a stuffed hand whose three fat fingers leave the knuckles one
- * by one, go over the grip and hold it from the far side, while the thumb lies along the near one.
- * A patch of darker hide is sewn on where the work rubs.
+ * The wing of a duck in a cartoon, which is a hand when it has to be: three broad feathers go over
+ * the grip and hold it from the far side, a fourth lies along the near one. Rows of short feathers
+ * cover their roots like tiles on a roof.
  */
-function glove(kit: CockpitKit, spot: Spot, { grip, thumb, bend = 0 }: Hand) {
-  // The back of the hand: a cushion that ends at the knuckles and is narrow at the wrist.
+function wing(kit: CockpitKit, spot: Spot, { grip, thumb, bend = 0 }: Hand) {
   const round = (v: number) => Math.sign(v) * Math.abs(v) ** 0.88,
-    steps = 40;
+    steps = 32;
   kit.skin(
     BACK.map(([down, wide, thick]) =>
       Array.from({ length: steps + 1 }, (_, i) => {
@@ -126,8 +126,8 @@ function glove(kit: CockpitKit, spot: Spot, { grip, thumb, bend = 0 }: Hand) {
         return spot(down, round(Math.cos(a)) * wide, round(Math.sin(a)) * thick);
       }),
     ),
-    GLOVE,
-    WORN,
+    DOWN,
+    PLUMAGE,
     true,
   );
   /** A point on that cushion, or a little above it. */
@@ -140,94 +140,73 @@ function glove(kit: CockpitKit, spot: Spot, { grip, thumb, bend = 0 }: Hand) {
       t = (down - low[0]) / (high[0] - low[0]),
       wide = low[1] + (high[1] - low[1]) * t,
       thick = low[2] + (high[2] - low[2]) * t,
-      cos = (Math.abs(side) / wide) ** (1 / 0.88);
+      cos = Math.min(1, Math.abs(side) / wide) ** (1 / 0.88);
     return spot(down, side, Math.sqrt(Math.max(0, 1 - cos * cos)) ** 0.88 * thick + over);
   };
-  // The patch: a round-cornered square, a little narrower toward the wrist, with a sewn hem.
-  const hem = (a: number, size: number): [number, number] => {
-    const corner = (v: number) => Math.sign(v) * Math.abs(v) ** 0.5,
-      down = 0.029 + corner(Math.sin(a)) * 0.0165 * size;
-    return [down, corner(Math.cos(a)) * (0.036 - (down - 0.012) * 0.25) * size];
-  };
-  const outline = (size: number, over: number) =>
-    Array.from({ length: steps + 1 }, (_, i) =>
-      upon(...hem((i / steps) * Math.PI * 2, size), over),
-    );
-  kit.skin(
-    [
-      outline(1.01, -0.002),
-      outline(1, 0.0016),
-      outline(0.94, 0.0027),
-      outline(0.6, 0.0029),
-      outline(0.05, 0.003),
-    ],
-    PATCH,
-    LEATHER,
-  );
-  for (let i = 0; i < 22; i++)
-    kit.bar(
-      upon(...hem(((i + 0.2) / 22) * Math.PI * 2, 0.85), 0.0029),
-      upon(...hem(((i + 0.8) / 22) * Math.PI * 2, 0.85), 0.0029),
-      0.0011,
-      CREAM,
-      WORN,
-      0.0011,
-      6,
-    );
+  const [o, q] = [new Vector3(...spot(0, 0, 0)), new Vector3(...spot(0, 1, 0))],
+    across = q.sub(o).normalize().toArray() as Vec;
   // Around the grip, by angle: from behind it over the top and down on the far side.
   const curl = (x: number, degrees: number, off: number): Vec => {
     const a = (degrees * Math.PI) / 180,
       r = grip + off;
     return [x, Math.sin(a) * r - bend * x * x, -Math.cos(a) * r];
   };
-  for (const i of [-1, 0, 1]) {
+  for (const i of [-1, 1, 0]) {
     const x = i * FINGER,
-      far = i ? 0 : 0.004;
-    // Fuller over the knuckle and at the tip than at the joint between them.
-    kit.limb(
+      // The middle one lies over the edges of the other two.
+      over = i ? 0 : 0.0035;
+    kit.feather(
       [
-        spot(0.016, i * 0.031, 0.008),
-        spot(-0.006 - far, i * 0.035, 0.0185),
-        curl(x, 34, 0.0265 + far),
-        curl(x, 78, 0.0195 + far * 0.6),
-        curl(x, 124, 0.0158),
-        curl(x, 176, 0.0155),
+        spot(0.03, i * 0.029, 0.019 + over),
+        spot(0.006, i * 0.034, 0.0225 + over),
+        curl(x, 44, 0.0205 + over),
+        curl(x, 88, 0.0125 + over),
+        curl(x, 126, 0.0095 + over * 0.6),
+        curl(x, 180, 0.0095),
+        curl(x, 214, 0.011),
       ],
-      (t) => 0.0172 + 0.0016 * Math.cos((t - 0.24) * Math.PI * 4),
-      GLOVE,
-      WORN,
       [1, 0, 0],
+      paddle(0.0238, 0.72),
+      0.0098,
+      i ? SHINGLES[0] : '#ffdb57',
+      PLUMAGE,
     );
   }
-  // It is dark where two fingers part.
-  for (const i of [-0.5, 0.5])
-    kit.limb(
-      [
-        spot(0.014, i * 0.031, 0.013),
-        spot(-0.008, i * 0.0345, 0.0235),
-        curl(i * FINGER, 34, 0.0245),
-        curl(i * FINGER, 78, 0.018),
-        curl(i * FINGER, 124, 0.013),
-        curl(i * FINGER, 160, 0.012),
-      ],
-      (t) => 0.0032 + 0.003 * Math.min(1, t * 4),
-      CLEFT,
-      WORN,
-    );
-  // The thumb leaves the wrist on its side and lies along the grip, its tip pressed on it.
+  // The covers, those next to the fingers first. Each row lies on the roots of the one before it.
+  for (const [count, spread, from, to, over, half] of [
+    [3, 0.03, 0.084, 0.008, 0.0085, 0.022],
+    [2, 0.0165, 0.104, 0.046, 0.0125, 0.0225],
+  ])
+    for (const n of count > 2 ? [0, 2, 1] : [0, 1]) {
+      const u = (n - (count - 1) / 2) / ((count - 1) / 2),
+        middle = count > 2 && !u ? 0.003 : 0;
+      kit.feather(
+        [0, 0.34, 0.68, 1].map((t) => {
+          const down = from + (to - from) * t - middle * 1.5 * t;
+          return upon(down, u * spread * (0.86 + 0.14 * t), over + middle + t * t * 0.0045);
+        }),
+        across,
+        paddle(half, 0.8),
+        0.0062,
+        SHINGLES[count > 2 ? (u ? 1 : 0) : n],
+        PLUMAGE,
+      );
+    }
+  // The thumb is a feather too. It leaves the wrist on its side, its tip pressed on the grip.
   const along = (x: number, y: number, z: number): Vec => [thumb * x, y - bend * x * x, -grip - z];
-  kit.limb(
+  kit.feather(
     [
-      along(0.026, -0.05, 0.016),
-      along(0.052, -0.034, 0.022),
-      along(0.073, -0.012, 0.0195),
-      along(0.093, 0.003, 0.0135),
-      along(0.111, 0.008, 0.0105),
+      along(0.02, -0.054, 0.02),
+      along(0.05, -0.036, 0.025),
+      along(0.074, -0.014, 0.021),
+      along(0.096, 0.002, 0.014),
+      along(0.118, 0.009, 0.011),
     ],
-    (t) => 0.0202 - 0.0026 * t + 0.001 * Math.cos((t - 0.45) * Math.PI * 4),
-    GLOVE,
-    WORN,
-    [0.45, 0, 0],
+    [thumb * -0.5, 0.86, 0],
+    paddle(0.0215, 0.74),
+    0.0098,
+    '#ffdb57',
+    PLUMAGE,
   );
 }
 
@@ -242,21 +221,7 @@ function cuffs(
 ) {
   const at = (down: number) => wrist.clone().addScaledVector(along, down).toArray() as Vec,
     rot: Vec = [upright.x, upright.y, upright.z];
-  // The glove opens into a stiff cuff with a fat hem in the colour of the machine.
-  kit.turned(
-    [
-      [0.03, 0.036],
-      [0.037, 0.04],
-      [0.0385, 0.047],
-      [0.044, 0.06],
-      [0.052, 0.078],
-      [0.05, 0.082],
-      [0.034, 0.07],
-    ],
-    at(0),
-    GLOVE,
-    { rot, finish: WORN },
-  );
+  // A band in the colour of the machine, with a buckle, holds sleeve and feathers together.
   kit.turned(
     [
       [0.044, 0.07],
@@ -322,7 +287,7 @@ function hold(kit: CockpitKit, at: Vec, lean: number, hand: Hand) {
     .sub(new Vector3(...at))
     .applyAxisAngle(new Vector3(0, 0, 1), -lean)
     .toArray();
-  kit.at(at, [0, 0, lean], () => gloved(kit, { ...hand, elbow }));
+  kit.at(at, [0, 0, lean], () => winged(kit, { ...hand, elbow }));
 }
 
 const HUB = seen(0.5, 1.085, 0.57),
@@ -403,7 +368,66 @@ function steeringWheel(kind: VehicleKind, paint: string): Controls {
   return { root, move: ({ steer }) => void (turn.rotation.z = steer * 0.62) };
 }
 
-/** Two levers in rubber boots, one for each track, with a thumb button on top. */
+/** What sits on top of a lever, under the thumb: every machine has something else there. */
+function crown(kit: CockpitKit, kind: VehicleKind, s: number) {
+  if (kind === 'excavator') kit.ball(0.0315, [0, 0.279, 0], s < 0 ? RED : '#27a572');
+  else if (kind === 'crane') {
+    // A red button in a cage, so that nobody lets go of the load by accident.
+    kit.turned(
+      [
+        [0, 0.25],
+        [0.026, 0.25],
+        [0.0285, 0.255],
+        [0.0285, 0.266],
+        [0.025, 0.271],
+        [0, 0.271],
+      ],
+      [0, 0, 0],
+      GOLD,
+      { finish: STEEL },
+    );
+    kit.ball(0.0185, [0, 0.272, 0], s < 0 ? RED : '#27a572', {}, [1, 0.75, 1]);
+    for (const a of [0, Math.PI / 2])
+      kit.ring(0.0262, 0.0024, [0, 0.268, 0], SILVER, { rot: [0, a, 0], finish: CHROME }, Math.PI);
+  } else {
+    // A handle of turned wood across the top, held by brass, as on an old steam roller.
+    kit.at([0, 0.272, 0], [0, 0, Math.PI / 2], () => {
+      kit.turned(
+        [
+          [0, -0.062],
+          [0.013, -0.061],
+          [0.0205, -0.052],
+          [0.0215, -0.036],
+          [0.0165, -0.014],
+          [0.0165, 0.014],
+          [0.0215, 0.036],
+          [0.0205, 0.052],
+          [0.013, 0.061],
+          [0, 0.062],
+        ],
+        [0, 0, 0],
+        '#a4592a',
+        { finish: SATIN },
+      );
+      for (const y of [-0.045, 0.045])
+        kit.ring(0.0212, 0.0024, [0, y, 0], CREAM, { rot: [Math.PI / 2, 0, 0] });
+    });
+    kit.turned(
+      [
+        [0.012, 0.247],
+        [0.0225, 0.253],
+        [0.0235, 0.27],
+        [0.0225, 0.289],
+        [0, 0.293],
+      ],
+      [0, 0, 0],
+      GOLD,
+      { finish: STEEL },
+    );
+  }
+}
+
+/** Two levers in rubber boots, one for each track, with something to push on top. */
 function trackLevers(kind: VehicleKind, paint: string): Controls {
   const root = new Group();
   const levers = [-1, 1].map((s) => {
@@ -454,14 +478,14 @@ function trackLevers(kind: VehicleKind, paint: string): Controls {
       SILVER,
       { finish: CHROME },
     );
-    kit.ball(0.0315, [0, 0.279, 0], s < 0 ? RED : '#27a572');
+    crown(kit, kind, s);
     // The grip stands up, so the hand lies on its side around it.
     hold(kit, [0, 0.168, -0.002], s * 1.2, {
       elbow: [s * 0.13, -0.13, -0.17],
       grip: 0.022,
       thumb: s,
       sleeve: SLEEVES[kind],
-      guard: paint,
+      guard: INK,
     });
     lever.position.set(...seen(0.5 - s * 0.128, 1.06, 0.6));
     lever.rotation.order = 'YXZ';

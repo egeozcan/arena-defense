@@ -17,6 +17,7 @@ import {
 import { Hose, Plate, Rod, Stripes } from './construction-parts';
 import { Arch, Ball, Hull } from './bodywork';
 import { Box, Coat, Enamel, Paint } from './vehicle-parts';
+import { worn } from './vehicle-paint';
 import { knifeSection } from './vehicle-shapes';
 import { useRest } from './tool-rest';
 import type { VehicleToolProps } from './vehicle-tool-props';
@@ -377,13 +378,18 @@ function Sprayer({ c, tiers, appearance, tool, cockpit, sim, vehicle, working }:
       <group position={[0, 1.354, 0.662]}>
         <mesh rotation={[Math.PI / 2, 0, 0]} castShadow receiveShadow>
           <cylinderGeometry args={[0.53, 0.53, 0.9, 32, 1, true]} />
-          <meshPhysicalMaterial map={farmTexture('tank')} roughness={0.35} clearcoat={0.72} />
+          <meshPhysicalMaterial
+            map={farmTexture('tank')}
+            roughness={0.3}
+            clearcoat={0.6}
+            {...worn('tank')}
+          />
         </mesh>
         {sides.map((s) => (
           <group key={s}>
             <mesh position={[0, 0, s * 0.45]} scale={[1, 1, 0.31]} castShadow receiveShadow>
               <sphereGeometry args={[0.53, 32, 12]} />
-              <Enamel color="#e2eeae" />
+              <Enamel color="#e2eeae" finish="tank" />
             </mesh>
             <Shaft
               at={[0, 0, s * 0.337]}

@@ -24,7 +24,7 @@ import { mountainGeometry, mountainMaterial } from './mountains';
 import { useCalm, useQuality } from './motion';
 import { PropKit } from './prop-kit';
 import { propPaint } from './surface-paint';
-import { bushCrown, hedgeLump, leafyCrown, type LeafShape } from './tree-shapes';
+import { hedgeLump, leafyCrown, type LeafShape } from './tree-shapes';
 
 /** The shade under a tree, dark at the trunk and gone at the rim. */
 const shadeGeometry = new CircleGeometry(1.25, 20).rotateX(-Math.PI / 2);
@@ -180,7 +180,7 @@ export function Hills({ arena: { width, depth, kind } }: { arena: Arena }) {
           corner(i + 1, k + 1);
         }
       // Woods along the slopes, small enough to give the hills their size.
-      const wood = layer ? bushCrown() : leafyCrown(1),
+      const wood = layer ? hedgeLump() : leafyCrown(1),
         lump = hedgeLump();
       const deep = new Color(layer ? '#2f7355' : '#377a45'),
         lit = new Color(layer ? '#5da06a' : '#86bf52');
@@ -209,11 +209,21 @@ export function Hills({ arena: { width, depth, kind } }: { arena: Arena }) {
           );
         }
       };
-      for (let n = 0; n < (layer ? 150 : 110); n++) {
+      // They stand in copses, close together, and only a few trees have strayed.
+      for (let n = 0; n < (layer ? 58 : 40); n++) {
         const i = Math.floor(rng.next() * around);
-        if (noise((i / fine) * 0.13 + layer * 9, 4) < 0.42) continue;
-        const k = 1 + Math.floor(rng.next() * (rows * 0.7));
-        grow(wood, i, k, (layer ? 2.6 : 1.7) * (0.6 + rng.next() * 0.8), 5, layer ? 0.1 : 0.7);
+        if (noise((i / fine) * 0.13 + layer * 9, 4) < 0.4) continue;
+        const k = 1 + Math.floor(rng.next() * (rows * 0.7)),
+          trees = rng.next() < 0.3 ? 1 : 3 + Math.floor(rng.next() * (layer ? 9 : 4));
+        for (let t = 0; t < trees; t++)
+          grow(
+            wood,
+            (i + Math.floor(rng.next() * (layer ? 4 : 3))) % around,
+            k,
+            (layer ? 1.7 : 1.5) * (0.6 + rng.next() * 0.7),
+            layer ? 3.4 : 3,
+            layer ? 0.1 : 0.7,
+          );
       }
       // Hedges part the fields, with a gap here and there to drive through.
       for (const [i, k] of hedges)
@@ -506,8 +516,12 @@ function Woods({
       object.scale.setScalar(1);
       object.updateMatrix();
       const color = fir ? '#4d9460' : golden ? '#d3a13c' : ['#5aa64a', '#6cb84c', '#8cc04e'][i % 3];
+      // Each clump is one sort of tree, and now and then a stray stands among them.
+      const sort = (['broad', 'birch', 'round', 'poplar', 'apple'] as const)[
+        (row + (i % 5 === 4 ? 2 : 0)) % 5
+      ];
       const plant = plantAt(
-        fir ? 'pine' : i % 2 ? 'round' : 'broad',
+        fir ? 'pine' : sort,
         color,
         object.matrix,
         scale * (fir ? 1.1 : 0.98),

@@ -125,6 +125,109 @@ function tyres(k: PropKit, x: number, colors: [string, string]) {
     });
 }
 
+/** The seven bars of a figure: top, both upper sides, middle, both lower sides, bottom. */
+const FIGURES = ['1110111', '0010010', '1011101', '1011011', '0111010'];
+function figure(k: PropKit, n: number, h: number, color: string) {
+  const w = h * 0.52,
+    t = h * 0.15;
+  const bars: [number, number, boolean][] = [
+    [0, h / 2 - t / 2, true],
+    [-w / 2 + t / 2, h / 4, false],
+    [w / 2 - t / 2, h / 4, false],
+    [0, 0, true],
+    [-w / 2 + t / 2, -h / 4, false],
+    [w / 2 - t / 2, -h / 4, false],
+    [0, -h / 2 + t / 2, true],
+  ];
+  bars.forEach(([x, y, lies], i) => {
+    if (FIGURES[n][i] === '1')
+      k.box(x, y, 0, lies ? w : t, lies ? t : h / 2, 0.04, { color, bevel: 0.012, made: 'plain' });
+  });
+}
+
+/** The score of the day, on posts behind the fence where everyone can read it. */
+function scoreboard(
+  { solid: k, glow }: Dress,
+  x: number,
+  paint: { frame: string; board: string; post: string; made: 'wood' | 'metal' },
+) {
+  const { frame, board, post, made } = paint;
+  k.group(x, 0, -1.35, 0, () => {
+    for (const s of [-1, 1]) {
+      k.box(s * 1.9, 1.9, 0, 0.24, 4.4, 0.24, { color: post, made, bevel: 0.04 });
+      k.beam([s * 1.9, 0.2, -1.5], [s * 1.9, 2.7, -0.1], 0.16, { color: post, made });
+      k.beam([s * 1.9, 1.05, 0.05], [s * 0.9, 1.85, 0.05], 0.13, { color: post, made });
+    }
+    k.box(0, 2.95, 0.02, 5.1, 2.1, 0.2, { color: frame, bevel: 0.07, made: 'painted' });
+    for (let b = 0; b < 5; b++)
+      k.box((k.random() - 0.5) * 0.04, 2.95 + (b - 2) * 0.36, 0.12, 4.74, 0.345, 0.06, {
+        color: board,
+        bevel: 0.014,
+        vary: 0.1,
+        made: 'painted',
+      });
+    k.group(-1.5, 2.95, 0.15, 0, () => motif(k, 'balloon', 0, 0.1, 1.9, board));
+    // Three plates on hooks, changed by hand after every round.
+    for (const [i, n] of [1, 2, 4].entries())
+      k.group(0.05 + i * 0.86, 2.93, 0.2, 0, () => {
+        k.box(0, 0, 0, 0.76, 1.2, 0.07, { color: '#1f2b33', bevel: 0.03, made: 'metal' });
+        k.box(0, 0, 0.04, 0.76, 0.018, 0.02, { color: '#0f161b', made: 'plain' });
+        for (const s of [-0.22, 0.22])
+          k.box(s, 0.66, 0.02, 0.05, 0.16, 0.05, { color: '#b9bdb6', made: 'metal' });
+        k.group(0, 0, 0.05, 0, () => figure(k, n, 0.86, '#ffdc7a'));
+      });
+    // A little roof keeps the rain off the figures; lamps hang below its edge.
+    for (const s of [-1, 1])
+      k.box(0, 4.22 + 0.02, s * 0.24, 5.6, 0.09, 0.62, {
+        color: s > 0 ? '#c9482f' : '#a63a26',
+        rx: s * 0.5,
+        bevel: 0.03,
+        made: 'painted',
+      });
+    for (let i = 0; i < 9; i++)
+      glow.group(x, 0, -1.35, 0, () =>
+        glow.ball(-2.4 + i * 0.6, 4.02, 0.5, 0.065, {
+          color: i % 2 ? '#ffe6ae' : '#ffb35a',
+          detail: 1,
+        }),
+      );
+    // Two horns say it to those who cannot see it.
+    for (const s of [-1, 1])
+      k.group(s * 1.1, 4.62, 0, s * 0.5, () => {
+        k.box(0, -0.1, 0, 0.07, 0.3, 0.07, { color: INK, made: 'metal' });
+        k.tube(0, 0.08, 0.2, 0.26, 0.07, 0.42, {
+          color: '#b9bdb6',
+          rx: Math.PI / 2,
+          sides: 18,
+          made: 'metal',
+        });
+        k.tube(0, 0.08, 0.42, 0.22, 0.2, 0.02, {
+          color: INK,
+          rx: Math.PI / 2,
+          sides: 18,
+          made: 'plain',
+        });
+      });
+  });
+}
+
+/** A windsock on a tall pole, half filled. */
+function windsock(k: PropKit, x: number, h: number) {
+  k.tube(x, h / 2, -1.1, 0.05, 0.09, h, { color: '#e8e4d8', sides: 12, made: 'metal' });
+  k.ball(x, h + 0.05, -1.1, 0.1, { color: '#ffc53d', detail: 1, made: 'plain' });
+  k.group(x, h - 0.2, -1.1, 0.5, () => {
+    for (let i = 0; i < 5; i++) {
+      const lean = 0.16 + i * 0.1;
+      k.tube(0.3 + i * 0.47, -i * i * 0.05 - 0.05, 0, 0.31 - i * 0.045, 0.27 - i * 0.045, 0.48, {
+        color: i % 2 ? '#fbf3df' : '#e5432f',
+        rz: Math.PI / 2 - lean,
+        sides: 18,
+        made: 'plain',
+      });
+    }
+  });
+}
+
 const farmSide: Builder = (d) =>
   along('south', d, (length) => {
     const { solid: k } = d,
@@ -160,6 +263,14 @@ const farmSide: Builder = (d) =>
     }
     for (let i = 1; i + 2 <= length / bay; i += 2)
       bunting(k, [i * bay + 0.4, 3.2, -0.35], [(i + 2) * bay + 0.4, 3.2, -0.35], flags, 0.75);
+    // Between the stands.
+    scoreboard(d, length * 0.47, {
+      frame: '#efe4c8',
+      board: '#2f6f5f',
+      post: '#7a5636',
+      made: 'wood',
+    });
+    windsock(k, length * 0.12, 6.4);
   });
 
 const siteSide: Builder = (d) =>

@@ -84,7 +84,14 @@ function leafMaterial(rich: boolean) {
         vec3 bark = mix(vec3(0.075, 0.045, 0.03), vec3(0.27, 0.17, 0.105), vLeaf.x)
           * (0.8 + 0.35 * sin(vRoot.x * 31.0 + sin(vRoot.y * 9.0) * 1.7) * sin(vRoot.z * 29.0));
         vec3 blossom = mix(vec3(0.62, 0.26, 0.02), vec3(1.0, 0.68, 0.06), vLeaf.x);
-        diffuseColor.rgb = mix(leaf, mix(bark, blossom, step(1.5, vLeaf.w)), min(vLeaf.w, 1.0));`,
+        // Birch bark is chalk, with dark lips across it.
+        float lips = smoothstep(0.72, 0.86, sin(vRoot.y * 9.0 + sin(vRoot.x * 3.0 + vRoot.z * 2.0) * 2.0)
+          * (0.6 + 0.6 * sin(vRoot.x * 17.0 + vRoot.y * 5.0)));
+        vec3 chalk = mix(vec3(0.4, 0.4, 0.42), vec3(0.88, 0.86, 0.78), vLeaf.x) * (1.0 - 0.8 * lips);
+        vec3 apple = mix(vec3(0.4, 0.02, 0.03), vec3(0.95, 0.13, 0.07), vLeaf.x);
+        vec3 part = mix(bark, blossom, step(1.5, vLeaf.w));
+        part = mix(mix(part, chalk, step(2.5, vLeaf.w)), apple, step(3.5, vLeaf.w));
+        diffuseColor.rgb = mix(leaf, part, min(vLeaf.w, 1.0));`,
       )
       .replace(
         '#include <normal_fragment_begin>',
@@ -110,6 +117,9 @@ function leafMaterial(rich: boolean) {
 const KINDS: PlantKind[] = [
   'broad',
   'round',
+  'poplar',
+  'birch',
+  'apple',
   'pine',
   'bush',
   'corn',

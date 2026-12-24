@@ -15,6 +15,7 @@ import {
   TILE,
 } from './buildings';
 import { bale } from './dressing';
+import type { PlantKind } from './foliage-shapes';
 import { countyDuck, crookedMill } from './landmarks';
 import { PropKit } from './prop-kit';
 import { rollBale } from './roadside';
@@ -577,13 +578,7 @@ export function buildStage(
   const k = new PropKit(41);
   const on = (x: number, z: number, turn: number, build: () => void) =>
     k.group(x, land(x, z) - 0.2, z, turn, build);
-  const grow = (
-    x: number,
-    z: number,
-    s: number,
-    shape: 'broad' | 'round' | 'bush' | 'pine',
-    tint: number,
-  ) =>
+  const grow = (x: number, z: number, s: number, shape: PlantKind, tint: number) =>
     k.plant(x, land(x, z) - 0.12, z, s, shape, {
       color: shape === 'pine' ? '#4f9660' : GREENS[tint % 4],
       ry: k.random() * 6,

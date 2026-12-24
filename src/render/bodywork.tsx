@@ -42,6 +42,7 @@ export function Arch({
   to,
   crown,
   color,
+  finish,
   position,
 }: {
   r: number;
@@ -51,6 +52,7 @@ export function Arch({
   to: number;
   crown?: number;
   color: string;
+  finish?: Finish;
   position?: Vec;
 }) {
   return (
@@ -60,7 +62,7 @@ export function Arch({
       castShadow
       receiveShadow
     >
-      <Coat color={color} />
+      <Coat color={color} finish={finish} />
     </mesh>
   );
 }

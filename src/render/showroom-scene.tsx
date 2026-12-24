@@ -180,7 +180,7 @@ function Lights({ stage }: { stage: RefObject<Stage> }) {
       <hemisphereLight args={['#c9dcff', '#e0a070', 1.0]} />
       <group ref={lights}>
         <spotLight
-          position={[8.2, 21, 17]}
+          position={[13.5, 17.5, 13.5]}
           penumbra={1}
           decay={0}
           intensity={8.4}

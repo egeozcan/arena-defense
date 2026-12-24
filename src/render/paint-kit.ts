@@ -1,6 +1,28 @@
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { Random } from '../sim/data';
 
+/** Where the left and the right wheels of something run that follows a curve. */
+export function wheelLines(path: number[], gauge: number) {
+  const [x0, z0, x1, z1, x2, z2, x3, z3] = path;
+  const steps = 48;
+  return [-gauge / 2, gauge / 2].map((side) => {
+    const points: [number, number][] = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps,
+        u = 1 - t;
+      const x = u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3;
+      const z = u * u * u * z0 + 3 * u * u * t * z1 + 3 * u * t * t * z2 + t * t * t * z3;
+      let dx = 3 * u * u * (x1 - x0) + 6 * u * t * (x2 - x1) + 3 * t * t * (x3 - x2);
+      let dz = 3 * u * u * (z1 - z0) + 6 * u * t * (z2 - z1) + 3 * t * t * (z3 - z2);
+      const length = Math.hypot(dx, dz) || 1;
+      dx /= length;
+      dz /= length;
+      points.push([x - dz * side, z + dx * side]);
+    }
+    return points;
+  });
+}
+
 /** A canvas measured in metres, with the handful of marks a painted floor is made of. */
 export class Painter {
   readonly canvas = document.createElement('canvas');
@@ -107,7 +129,7 @@ export class Painter {
     { gauge = 1.6, width = 0.34, tread = true, press = 1 } = {},
   ) {
     const { ctx } = this;
-    for (const line of this.wheelLines(path, gauge)) {
+    for (const line of wheelLines(path, gauge)) {
       ctx.lineCap = 'butt';
       // No wheel presses evenly: the print comes and goes, and runs out at both ends.
       const step = 4,
@@ -154,28 +176,6 @@ export class Painter {
     }
     ctx.stroke();
     ctx.globalAlpha = 1;
-  }
-
-  /** Where the left and the right wheels of something run that follows a curve. */
-  private wheelLines(path: number[], gauge: number) {
-    const [x0, z0, x1, z1, x2, z2, x3, z3] = path;
-    const steps = 48;
-    return [-gauge / 2, gauge / 2].map((side) => {
-      const points: [number, number][] = [];
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps,
-          u = 1 - t;
-        const x = u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3;
-        const z = u * u * u * z0 + 3 * u * u * t * z1 + 3 * u * t * t * z2 + t * t * t * z3;
-        let dx = 3 * u * u * (x1 - x0) + 6 * u * t * (x2 - x1) + 3 * t * t * (x3 - x2);
-        let dz = 3 * u * u * (z1 - z0) + 6 * u * t * (z2 - z1) + 3 * t * t * (z3 - z2);
-        const length = Math.hypot(dx, dz) || 1;
-        dx /= length;
-        dz /= length;
-        points.push([x - dz * side, z + dx * side]);
-      }
-      return points;
-    });
   }
 
   /** Shade that hugs the foot of a solid block standing on the floor. */

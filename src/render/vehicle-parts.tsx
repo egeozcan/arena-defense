@@ -92,6 +92,8 @@ export function Coat({
       />
     );
   const [roughness, metalness] = {
+    moulded: [0.62, 0],
+    tank: [0.3, 0],
     satin: [0.58, 0.1],
     metal: [0.36, 0.78],
     chrome: [0.12, 0.94],

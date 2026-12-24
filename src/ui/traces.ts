@@ -32,7 +32,7 @@ export interface Stain {
 
 export const TREAD_TICKS = 900,
   SCRAP_TICKS = 720,
-  STAIN_TICKS = 840;
+  STAIN_TICKS = 540;
 /** Ticks before a scrap lies still: until then the pop itself throws it about. */
 export const LANDING = 30;
 const TREADS = 420,

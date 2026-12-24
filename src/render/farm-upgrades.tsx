@@ -1,4 +1,3 @@
-import { DoubleSide } from 'three';
 import { Arch, Hull } from './bodywork';
 import { Hose, Plate, Rod, Stripes } from './construction-parts';
 import {
@@ -24,7 +23,7 @@ import {
 } from './equipment';
 import { UPGRADE_COLORS, type VehicleUpgrades } from './vehicle-appearance';
 import { Box, Coat, Paint, type Vec } from './vehicle-parts';
-import { knifeSection, shutter } from './vehicle-shapes';
+import { knifeSection } from './vehicle-shapes';
 import { farmTexture } from './farm-parts';
 
 const { attack, unique } = UPGRADE_COLORS;
@@ -782,6 +781,30 @@ export function sprayerTank(u: VehicleUpgrades, paint: string) {
         <group name="specialist-radial-fog-cannon" position={[0, 0, FOG.z]}>
           {/* A mast behind the cab carries the fog head over the roof: it blows to all sides, and
               nothing stands between the driver and the field. */}
+          {/* A cowl that grows out of the deck holds the pump, and the mast leaves it at the top. */}
+          <Hull
+            color={paint}
+            position={[0, 1.24, 0]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            end={0.03}
+            cuts={[
+              { z: 0, w: 1.02, h: 0.34, r: 0.08 },
+              { z: 0.34, w: 0.96, h: 0.34, r: 0.1 },
+              { z: 0.66, w: 0.68, h: 0.32, r: 0.12 },
+              { z: 0.92, w: 0.46, h: 0.3, r: 0.13 },
+            ]}
+          />
+          <Paint position={[0, 1.44, -0.175]} size={[0.6, 0.26, 0.03]} color={gun} />
+          {[0, 1, 2, 3].map((n) => (
+            <Box
+              key={n}
+              position={[0, 1.35 + n * 0.06, -0.195]}
+              rotation={[0.5, 0, 0]}
+              size={[0.54, 0.04, 0.014]}
+              color={iron}
+            />
+          ))}
+          <Band at={[0, 2.16, 0]} r={0.235} wide={0.07} color={gun} />
           <Both>
             {(s) => (
               <>
@@ -1487,15 +1510,29 @@ export function blowerTools(u: VehicleUpgrades, paint: string) {
       )}
       {u.unique >= 5 && (
         <group name="specialist-blower-stage-2">
-          {/* The petals have become the leaves of a shutter, from the mouth out to the duct. */}
-          <mesh geometry={shutter(14, [0.9, 0.72], [1.03, 0.93], 0.03)} receiveShadow>
-            <Coat color="#4c606d" side={DoubleSide} finish="satin" />
-          </mesh>
-          <Bolts
+          {/* The petals have become a smooth funnel from the mouth out to the duct, and guide vanes
+              stand in it. */}
+          <Spun
             way="z"
-            r={0.02}
-            at={around(14, 0.945, 0.16).map(({ at }) => [at[0], at[1], 0.79] as Vec)}
+            color={gun}
+            sides={64}
+            outline={[
+              [1.05, 0.95],
+              [1.0, 0.9],
+              [0.94, 0.8],
+              [0.9, 0.7],
+            ]}
           />
+          {around(18, 0.94).map(({ i, a }) => (
+            <group key={i} rotation={[0, 0, -a]}>
+              <Paint
+                position={[0, 0.935, 0.81]}
+                rotation={[-0.54, 0.3, 0]}
+                size={[0.022, 0.07, 0.2]}
+                color="#f3e2bd"
+              />
+            </group>
+          ))}
         </group>
       )}
       {u.unique >= 2 && u.unique < 5 && (
@@ -1543,12 +1580,19 @@ export function blowerTools(u: VehicleUpgrades, paint: string) {
                       rotation={[Math.PI / 2, 0, 0]}
                       end={0.02}
                       cuts={[
-                        { z: -0.02, w: 0.16, h: 0.16, r: 0.05 },
-                        { z: 0.12, w: 0.13, h: 0.15, r: 0.05 },
-                        { z: 0.34, w: 0.26, h: 0.3, r: 0.07 },
+                        { z: -0.02, w: 0.27, h: 0.2, r: 0.06 },
+                        { z: 0.12, w: 0.25, h: 0.21, r: 0.06 },
+                        { z: 0.34, w: 0.46, h: 0.42, r: 0.09 },
                       ]}
                     />
-                    <Band at={[0, -0.41, 0]} r={0.088} wide={0.05} color={unique} />
+                    <Bolts
+                      way="z"
+                      r={0.03}
+                      at={[
+                        [-0.07, -0.44, 0.115],
+                        [0.07, -0.44, 0.115],
+                      ]}
+                    />
                   </group>
                 </group>
               </>

@@ -319,7 +319,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
     };
 
     // What the round has left on the floor: tracks first, then the scraps on top of them.
-    const mud = sim.arena.kind === 'barn' ? '#5b3a20' : '#3f3a40';
+    const mud = sim.arena.kind === 'barn' ? (overview ? '#5b3a20' : '#7a4a1e') : '#3f3a40';
     for (const t of sim.traces?.treads ?? []) {
       const alpha = 0.3 * Math.min(1, (TREAD_TICKS - (now - t.tick)) / 300);
       const [ox, oz] = [(Math.cos(t.heading) * t.gauge) / 2, (-Math.sin(t.heading) * t.gauge) / 2];
@@ -334,7 +334,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
           t.half,
           mud,
           alpha,
-          0,
+          overview ? 1 : 4,
           0,
           t.heading,
         );
@@ -352,7 +352,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         wide,
         wide,
         powder(s.color),
-        0.62 * Math.min(1, age / 10, (STAIN_TICKS - age) / 260),
+        0.74 * Math.min(1, age / 6, (STAIN_TICKS - age) / 200),
         s.x * 3.1 + s.z,
       );
     }
@@ -732,18 +732,19 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         }
       // Flash, then rubber, and last the powder from inside: a ball of fire that burns out into
       // one coloured cloud, with lumps of the same thrown off it all round.
+      // The ball is one, and drawn last, so that the eye has a middle to rest on.
       if (!calm && age > 0.025 && age < 0.8 && rank !== CRUMBS)
-        for (let i = 0; i < 1 + (lead ? some(5) : 0); i++) {
+        for (let i = lead ? some(5) : 0; i >= 0; i--) {
           const angle = e.id + i * 2.4,
             t = (age - 0.025 - (i ? 0.03 : 0)) / (0.6 + (i ? scatter(e.id + i * 3) * 0.17 : 0.1)),
             open = 1 - (1 - t) ** 4,
-            r = i ? size * (0.3 + open * 0.62) : 0;
+            r = i ? size * (0.42 + open * 0.72) : 0;
           if (t <= 0 || t >= 1) continue;
           puff(
             e.x + Math.cos(angle) * r,
             e.y + Math.sin(i * 2.1 + e.id) * r * 0.5 + t * 0.9,
             e.z + Math.sin(angle) * r,
-            size * (i ? 0.26 + scatter(e.id + i) * 0.2 : 0.66) * (0.5 + open * 0.55),
+            size * (i ? 0.17 + scatter(e.id + i) * 0.16 : 0.84) * (0.5 + open * 0.55),
             powder(e.color),
             t,
             e.id + i * 11,

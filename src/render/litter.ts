@@ -1,5 +1,6 @@
 import type { Arena } from '../sim/data';
-import { gateSpan, GRATES } from './floor-paint';
+import { barnRuts, gateSpan, GRATES } from './floor-paint';
+import { wheelLines } from './paint-kit';
 import type { PropKit } from './prop-kit';
 
 // What nobody has swept up: straw and earth against the foot of things, stones, tufts of straw and
@@ -102,6 +103,71 @@ function windrows(k: PropKit, arena: Arena) {
     );
 }
 
+/** Earth that wheels have pushed out of their ruts lies along both sides of them, broken up. */
+function shoulders(k: PropKit, arena: Arena) {
+  const { width: w, depth: d } = arena,
+    [from, to] = gateSpan(d);
+  /** Nothing piles up on planks, and what fell into the oil has sunk. */
+  const loose = (x: number, z: number) =>
+    z > 2.6 &&
+    z < d - 6.8 &&
+    !((x < 6 || x > w - 6) && z > from - 0.4 && z < to + 0.4) &&
+    !(arena.surfaces ?? []).some(
+      (s) => Math.hypot((x - s.x) / (s.w / 2 + 0.3), (z - s.z) / (s.d / 2 + 0.3)) < 1.12,
+    );
+  const swell = (x: number, z: number) =>
+    0.5 +
+    0.34 * Math.sin(x * 1.3 + z * 0.9) * Math.sin(x * 0.37 - z * 1.7) +
+    0.26 * Math.sin(x * 3.7 - z * 4.3);
+  for (const { path, gauge = 1.6, width, press = 1 } of barnRuts(w, d))
+    for (const line of wheelLines(path, gauge)) {
+      const fine: [number, number][] = [];
+      for (let i = 1; i < line.length; i++) {
+        const [[x0, z0], [x1, z1]] = [line[i - 1], line[i]],
+          steps = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 0.32));
+        for (let n = 0; n < steps; n++)
+          fine.push([x0 + ((x1 - x0) * n) / steps, z0 + ((z1 - z0) * n) / steps]);
+      }
+      for (const side of [-1, 1]) {
+        const out = width / 2 + 0.07;
+        let run: [number, number][] = [];
+        const lay = () => {
+          if (run.length > 4)
+            k.bank(
+              // The steep side of a bank is its outer one: here that is the wall of the rut.
+              side > 0 ? run : run.reverse(),
+              [0.2, 0.1],
+              (x, z) =>
+                (0.034 + 0.024 * Math.min(2, press)) * Math.max(0, swell(x, z)) ** 1.3 * 1.5,
+              { color: '#c79c68', made: 'stone' },
+            );
+          run = [];
+        };
+        fine.forEach(([x, z], i) => {
+          const [a, b] = [fine[Math.max(0, i - 1)], fine[Math.min(fine.length - 1, i + 1)]],
+            long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+          const [px, pz] = [
+            x - ((b[1] - a[1]) / long) * out * side,
+            z + ((b[0] - a[0]) / long) * out * side,
+          ];
+          if (!loose(px, pz) || swell(px, pz) < 0.16) return lay();
+          run.push([px, pz]);
+          if (k.random() > 0.07 * press) return;
+          // A few lumps have not been ground down yet.
+          const r = 0.035 + k.random() ** 2 * 0.075;
+          k.ball(px + (k.random() - 0.5) * 0.3, r * 0.5, pz + (k.random() - 0.5) * 0.3, r, {
+            color: k.random() < 0.5 ? '#a8794a' : '#94673d',
+            flat: 0.72,
+            detail: 1,
+            made: 'stone',
+            ry: k.random() * 6,
+          });
+        });
+        lay();
+      }
+    }
+}
+
 /** Cast iron in a frame, a finger above the ground: bars, with the dark between them painted. */
 function grating(k: PropKit, x: number, z: number, w: number, d: number) {
   const iron = { color: '#7f8a90', made: 'metal' as const, vary: 0.1 },
@@ -159,6 +225,7 @@ export function litter(k: PropKit, arena: Arena, rich: boolean) {
   windrows(k, arena);
   stones(k, arena, barn ? 84 : 150);
   if (barn) {
+    shoulders(k, arena);
     for (let i = 0; i < 150; i++) {
       const south = i % 3 !== 0;
       const [x, z] = [

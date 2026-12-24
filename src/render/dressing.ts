@@ -36,10 +36,16 @@ const LEAVES: [PlantKind, string][] = [
   ['broad', '#6fae45'],
   ['round', '#4f9a4c'],
   ['broad', '#9cc04a'],
+  ['poplar', '#6aa84a'],
+  ['birch', '#a4c653'],
+  ['apple', '#5f9f45'],
 ];
 export function tree(k: PropKit, x: number, z: number, s = 1, kind = 0) {
-  const [shape, color] = LEAVES[kind % 3];
-  k.plant(x, LOW, z, 1.16 * s, shape, { color, ry: k.random() * 6 });
+  const [shape, color] = LEAVES[kind % LEAVES.length];
+  k.plant(x, LOW, z, 1.16 * s * (shape === 'poplar' ? 1.25 : 1), shape, {
+    color,
+    ry: k.random() * 6,
+  });
 }
 export function pine(k: PropKit, x: number, z: number, s = 1) {
   k.plant(x, LOW, z, 1.12 * s, 'pine', { color: '#4d9460', ry: x });

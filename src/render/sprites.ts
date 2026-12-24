@@ -237,8 +237,9 @@ const fragmentShader = /* glsl */ `
     } else if (shape == 19) {
       // Lugs that lean out from the middle, pressed deeper than the band between them.
       float across = abs(vP.x);
-      float lug = abs(fract(vP.y + across * 0.32) - 0.5);
-      float soft = max(fwidth(vP.y), 0.03);
+      // Near by, the parameter puts as many of them into it as a tyre really has.
+      float lug = abs(fract(vP.y * param + across * 0.32 * param) - 0.5);
+      float soft = max(fwidth(vP.y) * param, 0.03);
       a = smoothstep(1.0, 0.72, across) * (0.42 + 0.58 * smoothstep(0.25 + soft, 0.25 - soft, lug));
     } else if (shape == 20 || shape == 21) {
       // A cloud as a comic draws it: billows that melt into one body, one side in the sun and the
@@ -279,7 +280,7 @@ const fragmentShader = /* glsl */ `
       if (shape == 21) {
         // It cools from the rim inward and from curl to curl: white, yellow, orange, a last deep
         // red round the edge of each billow, and then only the powder is left.
-        float heat = 1.52 - old * 2.9 + 0.62 * (n.z - 0.62) + 0.34 * (curl - 0.5) + 0.12 * sun;
+        float heat = 1.52 - old * 2.9 + 0.86 * (n.z - 0.66) + 0.16 * (curl - 0.5) + 0.12 * sun;
         color = mix(color, vec3(0.8, 0.17, 0.1), smoothstep(0.02, 0.12, heat));
         color = mix(color, vec3(1.0, 0.46, 0.08), smoothstep(0.24, 0.34, heat));
         color = mix(color, vec3(1.0, 0.8, 0.2), smoothstep(0.55, 0.66, heat));
@@ -287,18 +288,21 @@ const fragmentShader = /* glsl */ `
       }
     } else if (shape == 22) {
       float seed = param;
-      float turn = atan(vP.y, vP.x);
-      float reach = 0.52 + 0.16 * cloudy(vec2(turn * 2.2 + seed, seed)) + 0.2 * cloudy(vP * 3.4 + seed);
-      // Rays of it were blown out further than the rest.
-      reach += 0.2 * pow(cloudy(vec2(cos(turn), sin(turn)) * 5.0 + seed), 2.0);
-      float grain = cloudy(vP * 15.0 + seed * 3.0);
-      a = smoothstep(reach + 0.1, reach - 0.28, r + (grain - 0.5) * 0.2) * (0.5 + 0.5 * grain);
-      // Where it blew away right under the blast the floor shows again.
-      a *= mix(0.55, 1.0, smoothstep(0.02, 0.3, r));
-      vec2 cell = floor(vP * 11.0 + seed), near = fract(vP * 11.0 + seed) - 0.5;
-      float speck = step(0.86, luck(cell)) * smoothstep(0.34, 0.2, length(near)) * smoothstep(1.0, 0.8, r);
-      a = max(a, speck * 0.8);
-      color *= 0.88 + 0.24 * grain;
+      vec2 way = vP / max(r, 1e-3);
+      // A splat: round in the middle, with tongues that were thrown out further than the rest.
+      float reach = 0.46 + 0.2 * cloudy(way * 1.7 + seed);
+      reach += 0.34 * smoothstep(0.52, 0.78, cloudy(way * 3.6 - seed));
+      float grain = cloudy(vP * 4.2 + seed * 3.0);
+      float away = r + (grain - 0.5) * 0.09;
+      float thick = smoothstep(reach - 0.13, reach - 0.19, away + (grain - 0.5) * 0.3);
+      a = smoothstep(reach + 0.012, reach - 0.012, away) * (0.62 + 0.3 * thick);
+      // Drops lie around it, each round and whole.
+      vec2 cell = floor(vP * 4.6 + seed), near = fract(vP * 4.6 + seed) - 0.5;
+      vec2 drift = vec2(luck(cell + 1.7), luck(cell + 5.1)) - 0.5;
+      float drop = 0.1 + 0.2 * luck(cell + 3.0);
+      float spat = step(0.62, luck(cell)) * step(length(cell + 0.5 - seed), 4.0);
+      a = max(a, 0.85 * spat * smoothstep(drop, drop - 0.07, length(near - drift * 0.4)));
+      color *= 0.93 + 0.13 * thick;
     } else {
       // Four chevrons marching toward +y, fading out at both ends of the lane.
       float lane = vP.y * 0.5 + 0.5;

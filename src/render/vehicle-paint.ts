@@ -1,8 +1,12 @@
 import type { Material, WebGLProgramParametersWithUniforms } from 'three';
 import { detailTexture } from './surface-paint';
 
-/** Glossy enamel, dull plastic and cast parts, bare metal, plated metal, or rubber and cloth. */
-export type Finish = 'enamel' | 'satin' | 'metal' | 'chrome' | 'trim';
+const FINISHES = ['enamel', 'moulded', 'tank', 'satin', 'metal', 'chrome', 'trim'] as const;
+/**
+ * Glossy enamel, moulded guards coloured right through, the milky wall of a tank, dull plastic and
+ * cast parts, bare metal, plated metal, or rubber and cloth.
+ */
+export type Finish = (typeof FINISHES)[number];
 
 const vertexHead = /* glsl */ `
   varying vec3 vBody;
@@ -51,6 +55,28 @@ const wear: Record<Finish, string> = {
     rough += (near4.a - 0.5) * 0.16 + chip * 0.1 + dusty * 0.5;
     metal = mix(metal, 0.75, chip * 0.8);
     dull = max(chip, dusty);`,
+  moulded: /* glsl */ `
+    // The colour goes right through, so nothing chips: it is scuffed pale, and grained to the touch.
+    vec4 grain = around(vBody * 4.6 + 0.7, w);
+    base *= mix(vec3(0.6, 0.57, 0.7), vec3(0.8, 0.78, 0.77), smoothstep(0.1, 2.0, vHeight));
+    base *= mix(0.9, 1.08, smoothstep(0.3, 0.7, grain.b));
+    float scuff = smoothstep(0.64, 0.78, brushed(vBody, w, 7.0, 0.5, 0.2).b) * smoothstep(0.42, 0.66, wide4.b);
+    base = mix(base, base * 1.4 + 0.02, scuff * 0.3 + rim * 0.4);
+    float dusty = max(low * smoothstep(0.3, 0.7, wide4.b * 0.6 + near4.b * 0.4), up * smoothstep(0.5, 0.75, wide4.b) * 0.14);
+    base = mix(base, vec3(0.26, 0.18, 0.11), dusty * 0.4);
+    rough += (grain.b - 0.5) * 0.24 + scuff * 0.08;`,
+  tank: /* glsl */ `
+    // Milky plastic: what is in it shows through, and stands a little higher at the walls.
+    // Merged with the rest of a machine it is measured from the ground, else from its own middle.
+    float over = vAbout.y - (vAbout.y > 0.7 ? 1.354 : 0.0) - 0.11 - 0.006 * sin(vAbout.x * 15.0 + vAbout.z * 9.0);
+    float wet = smoothstep(0.01, -0.01, over);
+    vec3 brew = base * mix(vec3(0.2, 0.46, 0.08), vec3(0.42, 0.8, 0.14), smoothstep(-0.62, 0.0, over));
+    base = mix(base * mix(0.92, 1.05, near4.b), brew, wet * 0.86);
+    base = mix(base, base * 0.5, smoothstep(0.022, 0.004, abs(over)) * 0.6);
+    base = mix(base, base * 1.2 + 0.05, rim * 0.4);
+    float dusty = low * smoothstep(0.3, 0.7, wide4.b * 0.6 + near4.b * 0.4);
+    base = mix(base, vec3(0.3, 0.22, 0.13), dusty * 0.3);
+    rough += (near4.a - 0.5) * 0.2 + dusty * 0.3;`,
   satin: /* glsl */ `
     // Sand castings: an even fine grain, corners rubbed bright, and dust that lies on top.
     vec4 grain = around(vBody * 3.3 + 0.7, w);
@@ -175,7 +201,7 @@ const unglazed = /* glsl */ `
 
 const compile: Record<Finish, (shader: WebGLProgramParametersWithUniforms) => void> = {} as never;
 const keys: Record<Finish, () => string> = {} as never;
-for (const finish of ['enamel', 'satin', 'metal', 'chrome', 'trim'] as const) {
+for (const finish of FINISHES) {
   keys[finish] = () => `body-${finish}`;
   compile[finish] = (shader) => {
     shader.uniforms.uDetail = { value: detailTexture() };

@@ -11,7 +11,7 @@ import {
 } from 'three';
 import { Random } from '../sim/data';
 
-export type TreeKind = 'broad' | 'round' | 'bush';
+export type TreeKind = 'broad' | 'round' | 'poplar' | 'birch' | 'apple' | 'bush';
 export type PlantKind = TreeKind | 'pine' | 'corn' | 'cabbage' | 'sunflower' | 'reed' | 'wheat';
 /** A ball of leaves: centre and radius. */
 type Lobe = [number, number, number, number];
@@ -125,7 +125,20 @@ export function sprigTexture() {
   return atlas;
 }
 
-const LOBES: Record<TreeKind, { lobes: Lobe[]; cards: number; size: number }> = {
+interface Habit {
+  lobes: Lobe[];
+  cards: number;
+  size: number;
+  /** Height and thickness of the trunk, at the foot and at the top. */
+  trunk?: [height: number, foot: number, top: number];
+  bark?: number;
+  fruit?: number;
+}
+/** What a part of a plant is made of, for its material: 0 leaf, 1 bark, 2 blossom, 3 birch, 4 apple. */
+const BARK = 1,
+  BIRCH = 3,
+  APPLE = 4;
+const LOBES: Record<TreeKind, Habit> = {
   broad: {
     lobes: [
       [0, 2.15, 0, 1.05],
@@ -138,6 +151,7 @@ const LOBES: Record<TreeKind, { lobes: Lobe[]; cards: number; size: number }> = 
     ],
     cards: 190,
     size: 0.62,
+    trunk: [1.75, 0.2, 0.12],
   },
   round: {
     lobes: [
@@ -148,6 +162,51 @@ const LOBES: Record<TreeKind, { lobes: Lobe[]; cards: number; size: number }> = 
     ],
     cards: 150,
     size: 0.6,
+    trunk: [1.75, 0.2, 0.12],
+  },
+  // A tall flame that stands in rows along roads.
+  poplar: {
+    lobes: [
+      [0, 1.15, 0, 0.4],
+      [0.06, 1.75, 0.04, 0.52],
+      [-0.06, 2.45, -0.02, 0.56],
+      [0.05, 3.15, -0.03, 0.48],
+      [0, 3.78, 0.02, 0.35],
+      [0.01, 4.25, 0, 0.2],
+    ],
+    cards: 190,
+    size: 0.44,
+    trunk: [1.2, 0.17, 0.12],
+  },
+  // White and slender, its leaves in loose clouds with air between them.
+  birch: {
+    lobes: [
+      [0.04, 3.3, 0, 0.5],
+      [-0.56, 2.62, 0.16, 0.48],
+      [0.58, 2.78, -0.12, 0.5],
+      [0.12, 2.22, 0.58, 0.42],
+      [-0.14, 2.3, -0.58, 0.42],
+      [0.02, 3.86, 0.03, 0.32],
+    ],
+    cards: 170,
+    size: 0.42,
+    trunk: [2.9, 0.12, 0.06],
+    bark: BIRCH,
+  },
+  // Low and wide, so that its fruit can be reached.
+  apple: {
+    lobes: [
+      [0, 1.62, 0, 0.88],
+      [-0.86, 1.42, 0.12, 0.6],
+      [0.86, 1.48, -0.1, 0.62],
+      [0.12, 1.4, 0.82, 0.58],
+      [-0.12, 1.46, -0.82, 0.58],
+      [0.1, 2.16, 0.04, 0.58],
+    ],
+    cards: 180,
+    size: 0.54,
+    trunk: [1.3, 0.2, 0.14],
+    fruit: 30,
   },
   bush: {
     lobes: [
@@ -165,7 +224,7 @@ interface Heap {
   at: number[];
   normal: number[];
   uv: number[];
-  /** How much sky a corner sees, a tone of its own, how far it sways; 0 leaf, 1 bark, 2 blossom. */
+  /** How much sky a corner sees, a tone of its own, how far it sways, what it is made of. */
   leaf: number[];
 }
 const heap = (): Heap => ({ at: [], normal: [], uv: [], leaf: [] });
@@ -243,7 +302,12 @@ function solid(
   }
 }
 
-function trunk(h: Heap, height: number, foot: number, top: number, branches: number) {
+function trunk(
+  h: Heap,
+  [height, foot, top]: [number, number, number],
+  branches: number,
+  bark = BARK,
+) {
   const post = new CylinderGeometry(top, foot, height, 9, 3, true);
   const { position } = post.attributes;
   for (let i = 0; i < position.count; i++) {
@@ -258,7 +322,7 @@ function trunk(h: Heap, height: number, foot: number, top: number, branches: num
     );
   }
   post.computeVertexNormals();
-  solid(h, post, (p) => [0.35 + 0.5 * (1 - p.y / height), 0.5, 0, 1]);
+  solid(h, post, (p) => [0.35 + 0.5 * (1 - p.y / height), 0.5, 0, bark]);
   for (let i = 0; i < branches; i++) {
     const a = i * 2.4 + 0.5;
     const limb = new CylinderGeometry(top * 0.3, top * 0.6, height * 0.62, 6, 1, true)
@@ -266,12 +330,12 @@ function trunk(h: Heap, height: number, foot: number, top: number, branches: num
       .rotateZ(0.72)
       .rotateY(a)
       .translate(0, height * 0.62, 0);
-    solid(h, limb, () => [0.3, 0.45, 0, 1]);
+    solid(h, limb, () => [0.3, 0.45, 0, bark]);
   }
 }
 
 function broadleaf(kind: TreeKind, rich: boolean) {
-  const { lobes, cards, size } = LOBES[kind];
+  const { lobes, cards, size, trunk: post, bark, fruit = 0 } = LOBES[kind];
   const rng = new Random(kind.length * 311 + 5),
     h = heap();
   const bush = kind === 'bush';
@@ -294,7 +358,7 @@ function broadleaf(kind: TreeKind, rich: boolean) {
       Math.max(0, 0.02 + up * 0.36 + (n.y * 0.5 + 0.5) ** 1.3 * 0.72 - crease * 0.85),
     );
   };
-  if (!bush) trunk(h, 1.75, 0.2, 0.12, rich ? 3 : 0);
+  if (post) trunk(h, post, rich ? 3 : 0, bark);
   // The dark heart closes the crown behind its leaves.
   lobes.forEach(([x, y, z, r], self) => {
     const core = new IcosahedronGeometry(r * 0.84, rich ? 1 : 2).translate(x, y, z);
@@ -308,6 +372,25 @@ function broadleaf(kind: TreeKind, rich: boolean) {
       (p) => !buried(p, self, 0.8),
     );
   });
+  // Apples hang all round the skirts of the crown, where the sun finds them.
+  for (let i = 0; i < fruit; i++) {
+    const self = i % lobes.length,
+      [x, y, z, r] = lobes[self],
+      a = i * 2.39996,
+      up = (rng.next() - 0.55) * 1.1,
+      side = Math.sqrt(1 - Math.min(1, up * up));
+    const p = new Vector3(x + Math.cos(a) * side * r, y + up * r, z + Math.sin(a) * side * r);
+    if (buried(p, self, 1)) continue;
+    p.sub(new Vector3(x, y, z))
+      .multiplyScalar(1.04)
+      .add(new Vector3(x, y, z));
+    solid(h, new IcosahedronGeometry(0.085, rich ? 1 : 0).translate(p.x, p.y, p.z), (_, n) => [
+      0.5 + n.y * 0.5,
+      0.5,
+      1,
+      APPLE,
+    ]);
+  }
   if (!rich) return finish(h);
   const area = lobes.reduce((sum, [, , , r]) => sum + r * r, 0);
   const out = new Vector3(),
@@ -358,7 +441,7 @@ function broadleaf(kind: TreeKind, rich: boolean) {
 function conifer(rich: boolean) {
   const h = heap(),
     rng = new Random(97);
-  trunk(h, 1.1, 0.15, 0.1, 0);
+  trunk(h, [1.1, 0.15, 0.1], 0);
   const tall = 3.5,
     foot = 0.55;
   const whorls = rich ? 11 : 0;
@@ -635,8 +718,7 @@ function crop(kind: Exclude<PlantKind, TreeKind | 'pine'>, rich: boolean) {
   return finish(h);
 }
 
-const isTree = (kind: PlantKind): kind is TreeKind =>
-  kind === 'broad' || kind === 'round' || kind === 'bush';
+const isTree = (kind: PlantKind): kind is TreeKind => kind in LOBES;
 
 const made = new Map<string, BufferGeometry>();
 /** Shapes are shared by every scene and kept. */

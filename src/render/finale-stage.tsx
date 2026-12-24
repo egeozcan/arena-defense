@@ -163,14 +163,14 @@ function StageLight({
   return (
     <>
       <hemisphereLight
-        args={finale ? ['#ffd9b0', '#c07a4a', 1.15] : ['#cfe2ff', '#d99c58', 0.92]}
+        args={finale ? ['#ffd9b0', '#c07a4a', 1.15] : ['#cfe2ff', '#d99c58', 0.74]}
       />
       <directionalLight
         key={reach}
         ref={sun}
         position={[x * 40 + 14, lift * 40, z * 26]}
         color={finale ? '#ffb765' : '#ffdf9e'}
-        intensity={finale ? 4.8 : 5}
+        intensity={finale ? 4.8 : 5.9}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-reach}
@@ -187,9 +187,9 @@ function StageLight({
       <directionalLight
         position={[-9, 8, 14]}
         color={finale ? '#ffd3a0' : '#ffe6bd'}
-        intensity={finale ? 2.7 : 1.6}
+        intensity={finale ? 2.7 : 1.2}
       />
-      <directionalLight position={[-14, 5, -9]} color="#9fd4ff" intensity={finale ? 0.7 : 1.5} />
+      <directionalLight position={[-14, 5, -9]} color="#9fd4ff" intensity={finale ? 0.7 : 1.2} />
     </>
   );
 }

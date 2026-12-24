@@ -1145,22 +1145,24 @@ function paintPlate(ctx: Draw) {
   ctx.fillStyle = '#5b5c66';
   ctx.fillRect(0, 0, 1024, 1024);
   ctx.lineCap = 'round';
-  for (let row = 0; row < 44; row++)
-    for (let column = 0; column < 44 && inStrip(row * 24 - 8, 32); column++) {
-      const x = column * 24 + 6,
-        y = row * 24 + 6;
-      const lean = (row + column) % 2 ? 6 : -6;
-      ctx.lineWidth = 6;
-      ctx.strokeStyle = 'rgba(28,31,50,.55)';
+  // Fine and even, and rubbed down to nothing in the middle, where everything has stood.
+  for (let row = 0; row < 64; row++)
+    for (let column = 0; column < 64 && inStrip(row * 16 - 8, 24); column++) {
+      const x = column * 16 + 8,
+        y = row * 16 + 8,
+        worn = Math.min(1, 0.45 + Math.hypot(x - 512, y - 512) / 700);
+      const lean = (row + column) % 2 ? 4 : -4;
+      ctx.lineWidth = 3.6;
+      ctx.strokeStyle = `rgba(28,31,50,${(0.42 * worn).toFixed(2)})`;
       ctx.beginPath();
-      ctx.moveTo(x - 6, y + lean + 2);
-      ctx.lineTo(x + 6, y - lean + 2);
+      ctx.moveTo(x - 4, y + lean + 1.4);
+      ctx.lineTo(x + 4, y - lean + 1.4);
       ctx.stroke();
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(150,158,180,.6)';
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = `rgba(150,158,180,${(0.44 * worn).toFixed(2)})`;
       ctx.beginPath();
-      ctx.moveTo(x - 6, y + lean);
-      ctx.lineTo(x + 6, y - lean);
+      ctx.moveTo(x - 4, y + lean);
+      ctx.lineTo(x + 4, y - lean);
       ctx.stroke();
     }
   const ring = (radius: number, width: number, color: string) => {

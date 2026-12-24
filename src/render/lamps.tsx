@@ -56,7 +56,7 @@ export function Beacon({ sim, vehicle }: { sim?: SimView; vehicle?: SimVehicle }
     const t = sim ? sim.effectTick / 60 : frameloop === 'demand' ? 0 : clock.elapsedTime;
     const phase = t * 5.7 + (vehicle?.id ?? 0) * 2.4;
     if (mirror.current) mirror.current.rotation.y = phase;
-    if (glass.current) glass.current.emissiveIntensity = 0.3 + 0.9 * Math.cos(phase) ** 8;
+    if (glass.current) glass.current.emissiveIntensity = 0.16 + 0.75 * Math.cos(phase) ** 8;
   });
   return (
     <>
@@ -89,7 +89,7 @@ export function Beacon({ sim, vehicle }: { sim?: SimView; vehicle?: SimVehicle }
       {[0.112, 0.15, 0.188].map((y, i) => (
         <mesh key={y} position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]}>
           <torusGeometry args={[0.123 - i * 0.0045, 0.0045, 6, 28]} />
-          <meshStandardMaterial color="#ff8a1a" emissive="#ff5a00" emissiveIntensity={0.3} />
+          <meshStandardMaterial color="#a84a00" emissive="#ff7a00" emissiveIntensity={0.3} />
         </mesh>
       ))}
       <mesh
@@ -108,13 +108,15 @@ export function Beacon({ sim, vehicle }: { sim?: SimView; vehicle?: SimVehicle }
       >
         <meshPhysicalMaterial
           ref={glass}
-          color="#ff7a08"
-          emissive="#ff4e00"
+          // Deep amber: under the lamps of the garage anything redder bleaches to pink.
+          color="#b85400"
+          emissive="#ff8000"
           transparent
-          opacity={0.8}
-          roughness={0.12}
-          clearcoat={1}
-          clearcoatRoughness={0.04}
+          opacity={0.9}
+          roughness={0.6}
+          envMapIntensity={0}
+          clearcoat={0.3}
+          clearcoatRoughness={0.12}
           depthWrite={false}
           {...looking}
         />
