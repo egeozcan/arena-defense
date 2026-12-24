@@ -223,7 +223,7 @@ export function BalloonInstances({
         outline: chosen >= 0 && mine ? 1 : 0,
         tight: overview ? smooth(0.7, 3.4, crowd.near[i]) : 0,
         // Two that happen to meet stay whole; it takes a crowd to make a mass.
-        shade: overview && !crowd.front[i] ? smooth(0.7, 1.5, crowd.near[i]) : 0,
+        shade: overview && !crowd.front[i] ? smooth(0.7, 1.5, crowd.near[i]) * 0.7 : 0,
         lift: overview ? crowd.lift[i] : 0,
       };
       let mark = eased.current.get(b.id);

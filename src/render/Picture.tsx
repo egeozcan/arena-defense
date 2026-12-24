@@ -46,6 +46,8 @@ export interface Look {
   focus?: [number, number, number, number];
   /** Half the size of a piece of land that stays sharp; `focus` counts from its edge. */
   sharp?: [number, number];
+  /** How far the air takes the colours of everything beyond that piece. */
+  air?: number;
   contrast: number;
   vibrance: number;
   /** Added to dark and to bright parts. */
@@ -67,7 +69,8 @@ export const OVERVIEW: Look = {
   vibrance: 0.2,
   low: [-0.006, -0.002, 0.022],
   high: [0.022, 0.008, -0.022],
-  rim: 0.5,
+  rim: 0.34,
+  air: 1,
 };
 export const DRIVING: Look = {
   ...OVERVIEW,
@@ -181,6 +184,7 @@ class Darkroom {
     uLow: new Vector3(),
     uHigh: new Vector3(),
     uRim: 0,
+    uAir: 0,
   });
   /** Lies in the scene and is drawn between its solid and its transparent things. */
   readonly shade: Mesh<BufferGeometry, ShaderMaterial>;
@@ -230,6 +234,7 @@ class Darkroom {
     u.uLow.value.set(...look.low);
     u.uHigh.value.set(...look.high);
     u.uRim.value = look.rim;
+    u.uAir.value = look.air ?? 0;
     this.bright.uniforms.uFrom.value = look.from;
     this.occlusion.uniforms.uReach.value = this.average.uniforms.uReach.value = look.reach;
     const shade = this.shade.material.uniforms;

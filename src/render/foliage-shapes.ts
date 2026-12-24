@@ -12,7 +12,7 @@ import {
 import { Random } from '../sim/data';
 
 export type TreeKind = 'broad' | 'round' | 'bush';
-export type PlantKind = TreeKind | 'pine' | 'corn' | 'cabbage' | 'sunflower' | 'reed';
+export type PlantKind = TreeKind | 'pine' | 'corn' | 'cabbage' | 'sunflower' | 'reed' | 'wheat';
 /** A ball of leaves: centre and radius. */
 type Lobe = [number, number, number, number];
 
@@ -568,6 +568,35 @@ function crop(kind: Exclude<PlantKind, TreeKind | 'pine'>, rich: boolean) {
     solid(h, tilt(new IcosahedronGeometry(0.16, 1).scale(1, 0.45, 1).translate(0, 0.02, 0)), () => [
       0.42, 0.5, 1, 1,
     ]);
+  } else if (kind === 'wheat') {
+    // A handful of straws, each bowed by its ear, all of them ripe.
+    const straws = rich ? 9 : 5;
+    for (let i = 0; i < straws; i++) {
+      const a = i * 2.4,
+        r = 0.34 * Math.sqrt((i + 0.4) / straws),
+        tall = 0.72 + rng.next() * 0.2,
+        lean = (rng.next() - 0.3) * 0.3,
+        light = 0.45 + rng.next() * 0.5;
+      const place = (g: BufferGeometry) =>
+        g
+          .rotateZ(-lean)
+          .rotateY(a)
+          .translate(Math.cos(a) * r, 0, Math.sin(a) * r);
+      solid(
+        h,
+        place(new CylinderGeometry(0.02, 0.05, tall, 3, 1, true).translate(0, tall / 2, 0)),
+        (p) => [0.4 + (p.y / tall) * 0.45, light, p.y, 0],
+      );
+      solid(
+        h,
+        place(
+          new CylinderGeometry(0.012, 0.052, 0.24, 5, 1, true)
+            .rotateZ(-0.5)
+            .translate(0.05, tall + 0.08, 0),
+        ),
+        () => [0.86 + light * 0.14, light, 1, 0],
+      );
+    }
   } else {
     for (let i = 0; i < 6; i++) {
       const a = i * 1.05;

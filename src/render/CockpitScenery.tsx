@@ -203,25 +203,21 @@ function yard(k: Town, w: number, d: number, above: boolean) {
   }
 }
 
-/** Ripe grain in drilled rows. */
+/** Ripe grain, standing as unevenly as it grew, on the stubble of its own soil. */
 function wheat(k: Town, x: number, z: number, w: number, d: number, turn = 0) {
   k.group(x, LOW, z, turn, () => {
-    const rows = Math.round(d / 0.7);
-    for (let i = 0; i < rows; i++)
-      k.box(
-        (k.random() - 0.5) * 0.5,
-        0.34,
-        -d / 2 + (i + 0.5) * 0.7,
-        w,
-        0.62 + k.random() * 0.12,
-        0.6,
-        {
-          color: i % 2 ? '#e2b64a' : '#ecc661',
-          made: 'straw',
-          bevel: 0.16,
-          vary: 0.08,
-        },
-      );
+    k.box(0, 0.05, 0, w, 0.16, d, { color: '#b98f45', made: 'straw', bevel: 0.05 });
+    const [columns, rows] = [Math.round(w / 0.78), Math.round(d / 0.66)];
+    for (let i = 0; i < columns; i++)
+      for (let j = 0; j < rows; j++)
+        k.plant(
+          ((i + 0.5) / columns - 0.5) * w + (k.random() - 0.5) * 0.4,
+          0.08,
+          ((j + 0.5) / rows - 0.5) * d + (k.random() - 0.5) * 0.3,
+          0.95 + k.random() * 0.3,
+          'wheat',
+          { color: k.random() < 0.3 ? '#f2cf6a' : '#e6b84c', ry: k.random() * 6 },
+        );
   });
 }
 function bales(k: Town, spot: Spot, n: number) {

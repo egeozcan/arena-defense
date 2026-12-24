@@ -116,6 +116,7 @@ const KINDS: PlantKind[] = [
   'cabbage',
   'sunflower',
   'reed',
+  'wheat',
 ];
 function Kind({
   kind,

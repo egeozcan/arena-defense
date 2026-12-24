@@ -174,7 +174,7 @@ function barnFloor(arena: Arena, scale: number) {
     if (deep) relief.sink(draw);
     else relief.add(draw);
   }
-  p.fill('#ab8d6b');
+  p.fill('#b39674');
   // Packed earth: broad patches first, then smaller ones, then grit.
   for (let i = 0; i < 70; i++) {
     const big = i < 26;
@@ -183,8 +183,8 @@ function barnFloor(arena: Arena, scale: number) {
       p.rng.next() * d,
       p.between(big ? 4 : 1.2, big ? 9 : 3.4),
       p.between(big ? 2.5 : 0.8, big ? 5 : 2),
-      p.pick(['88,64,48', '232,210,172', '112,84,62', '208,182,140']),
-      big ? 0.3 : 0.24,
+      p.pick(['112,84,62', '232,210,172', '132,102,76', '212,188,148']),
+      big ? 0.2 : 0.17,
       p.between(-0.4, 0.4),
     );
   }
@@ -256,7 +256,7 @@ function barnFloor(arena: Arena, scale: number) {
       0.42,
       [2.2, 1.3],
     );
-  p.wear(5, 10, w - 10, 16, '#ab8d6b', 1500, 0.62);
+  p.wear(5, 10, w - 10, 16, '#b39674', 1500, 0.62);
 
   // Tyre tracks: long arcs through the ways and turning loops.
   const mud = '#5a3c24';
@@ -283,21 +283,18 @@ function barnFloor(arena: Arena, scale: number) {
   }
 
   // Slippery straw covers the whole bay near the road, up to a sill in the floor.
-  boards(p, [0, d - 6, w, 6], ['#8f6d49', '#99764f', '#83623f', '#a07c55'], {
-    board: 0.6,
-    length: 5,
+  boards(p, [0, d - 6, w, 6], ['#8d6d4c', '#94734f', '#876746', '#997853'], {
+    board: 1,
+    length: 9,
   });
-  for (let i = 0; i < 60; i++)
-    p.stain(
-      p.rng.next() * w,
-      d - 6 + p.between(0.8, 5.6),
-      p.between(1.6, 4.4),
-      p.between(0.7, 1.7),
-      p.pick(['222,192,120', '205,172,98', '233,209,146']),
-      0.44,
-    );
-  p.rect(0, d - 5.85, w, 5.85, '#c9a868', 0.34);
-  straw(p, 0, d - 5.7, w, 5.7, 4600, 0.62);
+  // It lies in drifts, and the boards look through between them.
+  for (let i = 0; i < 34; i++) {
+    const [x, z] = [p.rng.next() * w, d - 6 + p.between(1, 5.4)],
+      [rx, rz] = [p.between(1.6, 4.4), p.between(0.8, 1.7)];
+    p.stain(x, z, rx, rz, p.pick(['214,184,118', '199,168,102', '226,202,146']), 0.7);
+    straw(p, x - rx * 0.8, z - rz * 0.8, rx * 1.6, rz * 1.6, Math.round(rx * rz * 34), 0.7);
+  }
+  straw(p, 0, d - 5.7, w, 5.7, 1500, 0.5);
   p.foot(w / 2, d - 6, w, 0.1, 0.8, 0.8);
   relief.rect(0, d - 6.17, w, 0.34, '#c80000');
   p.rect(0, d - 6.17, w, 0.34, '#7a5534');
@@ -505,7 +502,7 @@ function yardFloor(arena: Arena, scale: number) {
   for (let i = 0; i < 6; i++) {
     const x = w / 2 - 24 + i * 8 + 4;
     if (Math.abs(x - 33) < 4.4 || x < 8 || x > w - 8) continue;
-    p.rect(x - 3.4, 2.4, 6.8, 5.4, i % 2 ? '#23838f' : '#dd6f25', 0.82);
+    p.rect(x - 3.4, 2.4, 6.8, 5.4, i % 2 ? '#3f7f86' : '#c8794a', 0.66);
     scuffs(p, x, 5.1, 6.4, 5, '#b0a18a', 14);
     p.line(
       [

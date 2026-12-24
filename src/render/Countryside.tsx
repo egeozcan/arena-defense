@@ -303,12 +303,12 @@ function waterMaterial() {
       )
       .replace(
         '#include <color_fragment>',
-        `float wave = ripple(vAt) * 0.6 + ripple(vAt * 2.3 + 4.0) * 0.4;
+        `float wave = ripple(vAt * 0.55) * 0.66 + ripple(vAt * 1.5 + 4.0) * 0.34;
         float deep = smoothstep(1.0, 0.45, vOut);
         diffuseColor.rgb = mix(vec3(0.24, 0.46, 0.4), vec3(0.035, 0.19, 0.27), deep);
         // Bands of sky between the ripples, a bright lip where the water meets the sand.
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.72, 0.8), smoothstep(0.12, 0.5, wave) * 0.42);
-        diffuseColor.rgb += vec3(0.75) * smoothstep(0.66, 0.78, wave);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.72, 0.8), smoothstep(0.02, 0.62, wave) * 0.34);
+        diffuseColor.rgb += vec3(0.4) * smoothstep(0.72, 0.8, wave);
         float lip = smoothstep(0.035, 0.0, abs(vOut - 0.955 + wave * 0.022));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.95, 0.9), lip * 0.75);
         diffuseColor.a = mix(0.55, 0.97, deep) * smoothstep(1.0, 0.965, vOut);`,
@@ -360,9 +360,8 @@ function Pond({ x, z }: { x: number; z: number }) {
       });
     }
     for (const [cx, cz, count] of [
-      [-2.7, -1.35, 11],
-      [2.75, 1.2, 9],
-      [0.4, -2.35, 6],
+      [-2.75, -1.35, 9],
+      [0.4, -2.45, 5],
     ])
       for (let i = 0; i < count; i++)
         k.plant(

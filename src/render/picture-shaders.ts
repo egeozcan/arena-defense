@@ -153,6 +153,7 @@ export const DEVELOP = /* glsl */ `
   uniform vec3 uLow;
   uniform vec3 uHigh;
   uniform float uRim;
+  uniform float uAir;
   ${VIEW_AT}
   float soft(vec2 p) {
     vec3 v = viewAt(p);
@@ -181,6 +182,15 @@ export const DEVELOP = /* glsl */ `
         }
         c = sum / weight;
       }
+    }
+    if (uAir > 0.0 && uSharp.x > 0.0) {
+      // The arena is the stage. Around it everything is a little paler, cooler and flatter.
+      vec3 w = (uWorld * vec4(viewAt(at), 1.0)).xyz;
+      float away = length(max(abs(w.xz) - uSharp, 0.0));
+      float air = (smoothstep(3.2, 7.0, away) * 0.45 + smoothstep(4.0, 26.0, away) * 0.55) * uAir;
+      float tone = dot(c, vec3(0.3, 0.59, 0.11));
+      c = mix(c, mix(vec3(tone), c, 0.76), air);
+      c = mix(c, vec3(0.5, 0.62, 0.68), air * 0.21);
     }
     vec3 glow = texture2D(uGlow, at).rgb * uBloom;
     c = 1.0 - (1.0 - c) * (1.0 - min(glow, 1.0));

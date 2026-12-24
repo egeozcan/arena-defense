@@ -216,7 +216,7 @@ const fragmentShader = /* glsl */ `
       color = mix(color, mix(vBody, vec3(1.0, 0.8, 0.52), 0.5), rim * smoothstep(0.2, 0.95, -p.y) * 0.22);
       // Ink gathers where balloons press together, and light no longer reaches the rims.
       color = mix(color, pow(vBody, vec3(2.2)) * vec3(0.3, 0.26, 0.42),
-        smoothstep(0.62, 0.3, facing) * vCrowd.x * 0.88);
+        smoothstep(0.62, 0.3, facing) * vCrowd.x * 0.6);
       // A crisp window highlight and its small echo.
       vec2 h = p - vec2(-0.4, 0.5);
       h = mat2(0.79, -0.61, 0.61, 0.79) * h;
@@ -232,7 +232,7 @@ const fragmentShader = /* glsl */ `
     float grey = dot(color, vec3(0.3, 0.55, 0.15));
     color = mix(color, mix(vec3(grey), vec3(0.74, 0.68, 0.58), 0.5), vState.y * 0.68);
     // Balloons deeper in the pile fall into its shade, so the layers separate.
-    color = mix(color, (color * 0.72 + grey * 0.12) * vec3(0.62, 0.6, 0.86), vCrowd.y);
+    color = mix(color, (color * 0.84 + grey * 0.1) * vec3(0.82, 0.8, 0.96), vCrowd.y);
     color = mix(color, vec3(1.0, 0.99, 0.94), vState.x);
     #ifdef GLASS
       // A clean rim, the window highlight and a breath of colour in between.
