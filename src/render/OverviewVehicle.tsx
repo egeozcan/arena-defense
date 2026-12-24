@@ -130,7 +130,13 @@ export const OverviewVehicle = memo(function OverviewVehicle({
       );
     }
   });
-  const solid = { material, castShadow: !held, dispose: null, renderOrder: FLEET_ORDER };
+  const solid = {
+    material,
+    castShadow: !held,
+    receiveShadow: true,
+    dispose: null,
+    renderOrder: FLEET_ORDER,
+  };
   const spinning = parts.reel && (
     <group ref={reel} position={parts.reelAt}>
       <mesh geometry={parts.reel} {...solid} />

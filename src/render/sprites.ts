@@ -37,6 +37,8 @@ export const SHAPE = {
   no: 17,
   /** The front of a blast: a hard rim that runs out inward. The parameter is its age. */
   wave: 18,
+  /** The print of a tyre or a track over one stretch of ground, along its length. */
+  tread: 19,
 } as const;
 /**
  * How a sprite is placed: facing the camera, flat on the floor, hanging down from its point,
@@ -198,6 +200,12 @@ const fragmentShader = /* glsl */ `
       float torn = smoothstep(param * 1.5 - 1.0, param * 1.5 - 0.7, sin(angle * 7.0 + vColor.g * 20.0) * 0.5 + 0.5);
       a = rim * (body * body * body * 0.85 + smoothstep(0.045, 0.0, abs(r - 0.945)) * 0.55) * torn;
       color = mix(color, vec3(1.0, 0.995, 0.96), smoothstep(0.86, 0.95, r) * (1.0 - param * 0.5));
+    } else if (shape == 19) {
+      // Lugs that lean out from the middle, pressed deeper than the band between them.
+      float across = abs(vP.x);
+      float lug = abs(fract(vP.y + across * 0.32) - 0.5);
+      float soft = max(fwidth(vP.y), 0.03);
+      a = smoothstep(1.0, 0.72, across) * (0.42 + 0.58 * smoothstep(0.25 + soft, 0.25 - soft, lug));
     } else {
       // Four chevrons marching toward +y, fading out at both ends of the lane.
       float lane = vP.y * 0.5 + 0.5;

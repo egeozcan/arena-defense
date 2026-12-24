@@ -401,8 +401,8 @@ function scuffs(
           [cx + off + Math.cos(turn + 0.25) * long, cz + Math.sin(turn + 0.25) * long],
         ],
         color,
-        p.between(0.02, 0.05),
-        p.between(0.3, 0.75),
+        p.between(0.015, 0.03),
+        p.between(0.25, 0.6),
       );
     }
   }
@@ -506,7 +506,7 @@ function yardFloor(arena: Arena, scale: number) {
     const x = w / 2 - 24 + i * 8 + 4;
     if (Math.abs(x - 33) < 4.4 || x < 8 || x > w - 8) continue;
     p.rect(x - 3.4, 2.4, 6.8, 5.4, i % 2 ? '#23838f' : '#dd6f25', 0.82);
-    scuffs(p, x, 5.1, 6.4, 5, '#b0a18a', 26);
+    scuffs(p, x, 5.1, 6.4, 5, '#b0a18a', 14);
     p.line(
       [
         [x - 3.4, 7.8],
@@ -695,14 +695,13 @@ function yardFloor(arena: Arena, scale: number) {
   p.wear(6, from, 3, to - from, '#a4947a', 100, 0.5);
   p.wear(w - 9, from, 3, to - from, '#a4947a', 100, 0.5);
 
-  for (let i = 0; i < 10; i++)
-    crack(
-      p,
-      p.rng.next() * w,
-      p.between(10, d - 1),
-      p.between(0, 6),
-      5 + Math.floor(p.between(0, 6)),
-    );
+  // Slabs crack in the open; under the heap of sand nobody would see it.
+  for (let i = 0; i < 9; i++) {
+    let [x, z] = [0, 0];
+    do [x, z] = [p.rng.next() * w, p.between(10, d - 1)];
+    while (x > gx - 4 && x < gx + gw + 4 && z > gz - 4);
+    crack(p, x, z, p.between(0, 6), 5 + Math.floor(p.between(0, 5)));
+  }
   const rubber = '#33383c';
   p.tracks([4, 21, 18, 21, 24, 26, 20, 38], rubber, 0.24);
   p.tracks([60, 24, 48, 24, 42, 16, 46, 4], rubber, 0.24);

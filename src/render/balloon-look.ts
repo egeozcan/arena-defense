@@ -17,7 +17,7 @@ const OVERVIEW: Record<BalloonKind, number> = {
   layered: 1.35,
   armored: 1.2,
   high: 1.6,
-  carrier: 1.3,
+  carrier: 1.5,
 };
 export interface BalloonLook {
   kind: BalloonKind;

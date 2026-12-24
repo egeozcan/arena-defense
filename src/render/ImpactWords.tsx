@@ -79,6 +79,8 @@ function drawWords(canvas: HTMLCanvasElement) {
   });
 }
 
+/** Places to try beside the pops, in half widths of the word, the nearest first. */
+const STEPS = [0.4, 0.8, 1.2, 1.6, 2, 2.6, 3.2, 3.9].reduce((all, s) => [...all, s, -s], [0]);
 // Metres a vehicle or its boom may still move while a word is up.
 const BERTH = 0.35;
 
@@ -195,7 +197,7 @@ export function ImpactWords({
           return true;
         };
         let best = Infinity;
-        for (const step of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2, -2, 2.6, -2.6]) {
+        for (const step of STEPS) {
           const aside = half * step;
           let lift = 1.6;
           for (const b of sim.balloons) {
@@ -220,6 +222,8 @@ export function ImpactWords({
             over * 6 +
             beyond * 6 +
             (clear(aside, Math.min(lift, Math.max(1.6, ceiling))) ? 0 : 40);
+          // Before the fleet has been drawn once there is nothing to keep off.
+          if (!fleet.length && sim.vehicles.length) place.word = null;
           if (cost >= best) continue;
           best = cost;
           place.aside = aside;

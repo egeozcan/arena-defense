@@ -104,7 +104,8 @@ async function played(run: Run): Promise<SimView> {
   const goal = Number(get('ticks', '900'));
   const drive = view === 'drive' ? { vehicleId: 1, input: NO_INPUT } : undefined;
   while (sim.tick < goal) {
-    sim.advance(Math.min(60, goal - sim.tick), 1, drive);
+    // Small steps, so that the vehicles leave their tracks.
+    sim.advance(Math.min(goal - sim.tick > 1200 ? 60 : 6, goal - sim.tick), 1, drive);
     await new Promise((done) => setTimeout(done, 1));
     if (sim.summary) break;
   }

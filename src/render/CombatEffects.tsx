@@ -17,6 +17,7 @@ import { vehicleStats } from '../sim/capabilities';
 import { sample } from '../sim/projectiles';
 import type { ImpactEvent, PopEvent } from '../sim/engine';
 import type { SimView } from '../ui/sim-client';
+import { LANDING, SCRAP_TICKS, TREAD_TICKS } from '../ui/traces';
 import { drawStreams } from './streams';
 import { clearOfVehicles, CRUMBS, LEAD, PopRanks, SUPPORT, underBalloons } from './crowd';
 import { useCalm, useQuality } from './motion';
@@ -39,13 +40,13 @@ const GOLD = '#ffc53d';
 // What a pop shows by its rank: size of its star, strokes of light, scraps and their life.
 // In the cab every pop leads; from above scraps are few, small and soon gone.
 const SPEND = [
-  { star: 1, sparks: 5, scraps: 7, life: 0.52 },
+  { star: 1.3, sparks: 6, scraps: 9, life: 0.62 },
   { star: 0.66, sparks: 0, scraps: 3, life: 0.36 },
   { star: 0.46, sparks: 0, scraps: 1, life: 0.28 },
 ];
 const CLOSE = { star: 1, sparks: 7, scraps: 12, life: 0.95 };
 /** Scraps in the air round one gate, at most. */
-const SCRAPS = 18;
+const SCRAPS = 24;
 const popKey = (e: PopEvent) => e.id * 1e6 + e.tick;
 const readPop = (e: PopEvent) => ({
   x: e.x,
@@ -123,10 +124,12 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
   const thin = useQuality() === 'low' ? 0.34 : 1;
   const batches = useMemo(
     () => ({
+      treads: new SpriteBatch(900, 1),
       floor: new SpriteBatch(500, 2),
       air: new SpriteBatch(1400, 5),
       flecks: new PropBatch(paint(new BoxGeometry(), '#ffffff'), 1200),
       shreds: new PropBatch(shredGeometry(), 1000, { twoSided: true, shine: 0.8 }),
+      settled: new PropBatch(shredGeometry(), 300, { twoSided: true, shine: 0.3 }),
       puffs: new PropBatch(puffGeometry(), 320, { shade: [0.84, 0.77, 0.74] }),
       coins: new PropBatch(coinGeometry(), 90, { shine: 1 }),
     }),
@@ -143,7 +146,13 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
     if (overview) {
       clearOfVehicles(batches.air.mesh);
       clearOfVehicles(drops.current!);
-      for (const { mesh } of [batches.shreds, batches.puffs, batches.coins, batches.flecks])
+      for (const { mesh } of [
+        batches.shreds,
+        batches.settled,
+        batches.puffs,
+        batches.coins,
+        batches.flecks,
+      ])
         underBalloons(mesh);
     }
   }, [batches, overview]);
@@ -159,7 +168,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
     offset = useMemo(() => new Vector3(), []);
   useFrame(({ camera }) => {
     if (!drops.current) return;
-    const { floor, air, flecks, shreds, puffs, coins } = batches;
+    const { treads, settled, floor, air, flecks, shreds, puffs, coins } = batches;
     for (const batch of Object.values(batches)) batch.begin();
     let d = 0;
     const now = sim.effectTick;
@@ -261,6 +270,41 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
     const sparse: typeof particle = (...drop) => {
       if (nth++ % 3 === 0) particle(...drop);
     };
+
+    // What the round has left on the floor: tracks first, then the scraps on top of them.
+    const mud = sim.arena.kind === 'barn' ? '#5b3a20' : '#3f3a40';
+    for (const t of sim.traces?.treads ?? []) {
+      const alpha = 0.3 * Math.min(1, (TREAD_TICKS - (now - t.tick)) / 300);
+      const [ox, oz] = [(Math.cos(t.heading) * t.gauge) / 2, (-Math.sin(t.heading) * t.gauge) / 2];
+      for (const side of [-1, 1])
+        treads.add(
+          SHAPE.tread,
+          LAY.floor,
+          t.x + ox * side,
+          0.082,
+          t.z + oz * side,
+          t.width / 2,
+          t.half,
+          mud,
+          alpha,
+          0,
+          0,
+          t.heading,
+        );
+    }
+    const scraps = sim.traces?.scraps ?? [];
+    for (let i = 0; i < scraps.length; i += thin < 1 ? 3 : 1) {
+      const s = scraps[i],
+        age = now - s.tick - LANDING;
+      if (age < 0) continue;
+      const size =
+        s.size * bold * Math.min(1, age / 6, Math.max(0, SCRAP_TICKS - LANDING - age) / 90);
+      if (size <= 0.01) continue;
+      obj.position.set(s.x, 0.1 + size * 0.2, s.z);
+      obj.rotation.set(-Math.PI / 2 + 0.16 * Math.sin(s.turn * 5), 0.2 * Math.cos(s.turn), s.turn);
+      obj.scale.set(size, size, size * 0.8);
+      settled.add(obj, s.color, 0.12);
+    }
 
     for (const shot of sim.shots) {
       if (shot.kind !== 'baler') continue;
@@ -529,10 +573,10 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             e.x,
             e.y,
             e.z,
-            size * 1.7,
-            size * 1.7,
+            size * 2.1,
+            size * 2.1,
             e.color,
-            0.7 * (1 - t) * share,
+            0.75 * (1 - t) * share,
             0,
             0.8,
           );
@@ -609,15 +653,15 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
           );
         }
       if (!calm && age < 0.42 && lead)
-        for (let i = 0; i < some(3); i++) {
-          const angle = e.id + i * 2.1,
+        for (let i = 0; i < some(5); i++) {
+          const angle = e.id + i * 1.26,
             t = age / 0.42,
             r = size * (0.2 + (1 - (1 - t) ** 2) * 0.85);
           puff(
             e.x + Math.cos(angle) * r,
             e.y + Math.sin(i * 2.1 + e.id) * r * 0.45 + t * 0.35,
             e.z + Math.sin(angle) * r,
-            size * (0.15 + scatter(e.id + i) * 0.13) * Math.sin((0.35 + t * 0.65) * Math.PI),
+            size * (0.17 + scatter(e.id + i) * 0.16) * Math.sin((0.35 + t * 0.65) * Math.PI),
             '#f6ecd9',
           );
         }

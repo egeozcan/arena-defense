@@ -13,6 +13,8 @@ import {
   Sphere,
   SphereGeometry,
   TorusGeometry,
+  UniformsLib,
+  UniformsUtils,
   Vector2,
   Vector3,
 } from 'three';
@@ -258,6 +260,9 @@ const vertexShader = /* glsl */ `
   varying vec3 vNormalV;
   varying vec2 vBelt;
   varying float vHeight;
+  varying vec3 vPart;
+  #include <common>
+  #include <shadowmap_pars_vertex>
   void main() {
     vec4 at = modelMatrix * vec4(position, 1.0);
     vNormalW = mat3(modelMatrix) * normal;
@@ -265,6 +270,10 @@ const vertexShader = /* glsl */ `
     vColor = aPaint;
     vBelt = aBelt;
     vHeight = at.y;
+    vPart = position;
+    vec3 transformedNormal = normalize(vNormalV);
+    vec4 worldPosition = at;
+    #include <shadowmap_vertex>
     gl_Position = projectionMatrix * viewMatrix * at;
   }`;
 // The same light as the balloons and props: a hue that deepens in the shade instead of
@@ -276,6 +285,22 @@ const fragmentShader = /* glsl */ `
   varying vec3 vNormalV;
   varying vec2 vBelt;
   varying float vHeight;
+  varying vec3 vPart;
+  #include <common>
+  #include <packing>
+  #include <lights_pars_begin>
+  #include <shadowmap_pars_fragment>
+  #include <shadowmask_pars_fragment>
+  float spot(vec3 p) { return fract(sin(dot(p, vec3(12.7, 78.2, 37.7))) * 43758.5); }
+  float worn(vec3 p) {
+    vec3 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    vec2 o = vec2(0.0, 1.0);
+    return mix(
+      mix(mix(spot(i), spot(i + o.yxx), f.x), mix(spot(i + o.xyx), spot(i + o.yyx), f.x), f.y),
+      mix(mix(spot(i + o.xxy), spot(i + o.yxy), f.x), mix(spot(i + o.xyy), spot(i + o.yyy), f.x), f.y),
+      f.z);
+  }
   void main() {
     vec3 n = normalize(vNormalW);
     vec3 v = normalize(vNormalV);
@@ -287,17 +312,25 @@ const fragmentShader = /* glsl */ `
       float link = smoothstep(0.25 + soft, 0.25 - soft, abs(fract(at) - 0.5));
       base = mix(base, base * 1.75 + 0.075, link);
     }
+    // Dust of the day climbs up from the floor, and lies on whatever is flat.
+    float patchy = worn(vPart * 2.6) * 0.6 + worn(vPart * 7.0) * 0.4;
+    float dust = smoothstep(1.15, 0.1, vHeight + (patchy - 0.5) * 1.3) * 0.34
+      + smoothstep(0.6, 0.85, patchy) * smoothstep(0.7, 1.0, n.y) * 0.13;
+    base = mix(base, vec3(0.76, 0.62, 0.46) * (0.45 + 0.75 * dot(base, vec3(0.3, 0.59, 0.11))), dust);
+    base *= 0.93 + 0.14 * patchy;
     float sun = dot(n, normalize(vec3(-0.5, 0.78, 0.39)));
+    // What stands in the shade of its own boom, or of the barn, is darker for it.
+    float open = getShadowMask();
     vec3 deep = pow(base, vec3(1.4)) * vec3(0.74, 0.7, 0.86);
-    vec3 color = mix(deep, base, smoothstep(-0.55, 0.36, sun));
-    color = mix(color, min(base * 1.12 + 0.06, vec3(1.0)), smoothstep(0.5, 0.95, sun) * 0.75);
+    vec3 color = mix(deep, base, smoothstep(-0.55, 0.36, sun) * mix(0.22, 1.0, open));
+    color = mix(color, min(base * 1.12 + 0.06, vec3(1.0)), smoothstep(0.5, 0.95, sun) * 0.75 * open);
     // Weight: what is near the floor sinks into its own shade.
     color *= mix(vec3(0.62, 0.6, 0.76), vec3(1.0), smoothstep(0.0, 1.05, vHeight));
     // Clear coat: the sky lies on what faces up, the sun glances off every round rim.
     vec3 half0 = normalize(normalize(vec3(-0.5, 0.78, 0.39)) + normalize(cameraWay));
     float glance = pow(max(dot(n, half0), 0.0), 48.0);
     float coat = smoothstep(0.02, 0.16, dot(base, vec3(0.3, 0.55, 0.15)));
-    color += vec3(1.0, 0.96, 0.86) * glance * 0.34 * coat;
+    color += vec3(1.0, 0.96, 0.86) * glance * 0.42 * coat * open;
     color = mix(color, color * vec3(0.94, 0.99, 1.08) + vec3(0.015, 0.03, 0.05), max(0.0, n.y) * 0.5 * coat);
     // Light runs along the rounded edges that turn toward the sky.
     float edge = smoothstep(0.55, 0.1, v.z) * smoothstep(0.1, 0.7, v.y - v.x * 0.4);
@@ -310,7 +343,8 @@ export function toyMaterial(mark: number) {
   return new ShaderMaterial({
     vertexShader,
     fragmentShader,
-    uniforms: { uTravel: { value: new Vector2() } },
+    uniforms: UniformsUtils.merge([UniformsLib.lights, { uTravel: { value: new Vector2() } }]),
+    lights: true,
     toneMapped: false,
     stencilWrite: mark > 0,
     stencilRef: mark,
