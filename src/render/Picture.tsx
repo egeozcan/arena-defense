@@ -65,7 +65,7 @@ export const OVERVIEW: Look = {
   clouds: 0.45,
   bloom: 0.5,
   from: 0.86,
-  blur: 0.0032,
+  blur: 0.0015,
   focus: [-2, -1, 3, 30],
   middle: 0.86,
   contrast: 0.3,
@@ -74,7 +74,7 @@ export const OVERVIEW: Look = {
   low: [0.004, 0.0, 0.034],
   high: [0.026, 0.012, -0.02],
   rim: 0,
-  air: 0.85,
+  air: 0.42,
 };
 export const DRIVING: Look = {
   ...OVERVIEW,

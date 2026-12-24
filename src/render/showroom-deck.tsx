@@ -227,7 +227,7 @@ const openness = () =>
             vec4 part = texture2D(uLow, vUv + vec2(cos(a), sin(a)) * d / ${(SPAN * 2).toFixed(1)});
             float h = max(part.r, 0.06), r2 = h * h + d * d;
             // Shade a little deeper than true: high parts still count for something.
-            kept += part.a * min(area * h * h / (3.14159 * r2 * r2), 0.12) * 1.5;
+            kept += part.a * min(area * h * h / (3.14159 * r2 * r2), 0.12) * 2.2;
           }
           inner = outer;
           outer *= 1.36;
@@ -235,11 +235,11 @@ const openness = () =>
         // Where something stands on the deck a dark seam holds the two together.
         float seam = 0.0;
         for (int i = 0; i < 18; i++) {
-          float a = turn + float(i) * 2.39996, d = 0.022 * sqrt(float(i) + 0.5);
+          float a = turn + float(i) * 2.39996, d = 0.028 * sqrt(float(i) + 0.5);
           vec4 part = texture2D(uLow, vUv + vec2(cos(a), sin(a)) * d / ${(SPAN * 2).toFixed(1)});
-          seam += part.a * exp(-part.r * part.r * 90.0) / 18.0;
+          seam += part.a * exp(-part.r * part.r * 60.0) / 18.0;
         }
-        gl_FragColor = vec4(vec3(pow(clamp(1.0 - kept, 0.0, 1.0), 2.7) * (1.0 - 0.86 * seam)), 1.0);
+        gl_FragColor = vec4(vec3(pow(clamp(1.0 - kept, 0.0, 1.0), 2.7) * (1.0 - 0.94 * min(seam * 1.5, 1.0))), 1.0);
       }`,
   });
 

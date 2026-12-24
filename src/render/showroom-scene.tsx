@@ -143,7 +143,7 @@ function VehicleStand({
       <group ref={turntable}>
         <Plate texture={room.plate} deck={deck} />
         <group ref={body}>
-          <VehicleModel key={kind} kind={kind} upgrades={upgrades} working={working} grounded />
+          <VehicleModel key={kind} kind={kind} upgrades={upgrades} working={working} />
         </group>
       </group>
       <Grounding deck={deck} vehicle={body} hull={() => stage.current.hull} />

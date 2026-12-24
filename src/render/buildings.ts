@@ -153,6 +153,152 @@ function chimney(k: PropKit, x: number, y: number, z: number, h: number) {
     k.tube(x + s, y + h + 0.36, z, 0.11, 0.14, 0.42, { color: TILE, sides: 10, made: 'stone' });
 }
 
+/** What goes on up on a roof, on the slope that is seen from above. */
+export type RoofLife = 'mending' | 'kite' | 'garden';
+
+/** A duck of the building trade, sitting down for a moment. */
+function roofer(k: PropKit, x: number, y: number, z: number, ry: number, hat: string) {
+  k.group(x, y, z, ry, () => {
+    k.ball(0, 0.42, 0, 0.46, { color: '#ffc61e', detail: 2, smooth: true, made: 'plain' });
+    k.ball(0, 0.62, -0.36, 0.17, { color: '#ffb90a', detail: 1, smooth: true, made: 'plain' });
+    k.ball(0, 1.02, 0.1, 0.35, { color: '#ffd034', detail: 2, smooth: true, made: 'plain' });
+    k.box(0, 0.96, 0.46, 0.3, 0.11, 0.26, { color: '#ff7a1c', bevel: 0.04, made: 'plain' });
+    for (const s of [-1, 1]) {
+      k.ball(s * 0.14, 1.1, 0.39, 0.055, { color: INK, detail: 1, smooth: true, made: 'plain' });
+      k.box(s * 0.2, 0.06, 0.5, 0.2, 0.09, 0.34, { color: '#ff8a2c', bevel: 0.03, made: 'plain' });
+      k.ball(s * 0.42, 0.44, 0.08, 0.2, {
+        color: '#ffb90a',
+        detail: 1,
+        smooth: true,
+        made: 'plain',
+      });
+    }
+    k.tube(0, 1.34, 0.08, 0.2, 0.37, 0.22, { color: hat, sides: 14, made: 'plain' });
+    k.tube(0, 1.22, 0.12, 0.45, 0.45, 0.05, { color: hat, sides: 14, made: 'plain' });
+  });
+}
+
+/** Nobody notices a roof until something happens on it. */
+function roofLife(
+  k: PropKit,
+  { w, h, d }: { w: number; h: number; d: number },
+  rise: number,
+  life: RoofLife,
+) {
+  const tilt = Math.atan2(rise, d / 2),
+    peak = h + rise;
+  /** Opens a frame on the slope: x along the ridge, z up toward it, y out of the roof. */
+  const on = (x: number, down: number, build: () => void) =>
+    k.group(
+      x,
+      peak - Math.sin(tilt) * down + 0.17 * Math.cos(tilt),
+      -Math.cos(tilt) * down - 0.17 * Math.sin(tilt),
+      0,
+      build,
+      -tilt,
+    );
+  const skylight = (x: number, down: number) =>
+    on(x, down, () => {
+      k.box(0, 0.08, 0, 1.24, 0.2, 1.5, { color: CREAM, bevel: 0.03, made: 'plain' });
+      k.box(0, 0.17, 0, 0.98, 0.08, 1.24, { color: GLASS, made: 'plain' });
+      k.box(-0.16, 0.215, 0.1, 0.3, 0.012, 0.9, { color: GLEAM, ry: 0.5, made: 'plain' });
+      k.box(0, 0.2, 0, 0.98, 0.06, 0.07, { color: CREAM, made: 'plain' });
+    });
+  const moss = (x: number, down: number, size: number) =>
+    on(x, down, () => {
+      for (let i = 0; i < 5; i++)
+        k.mound(
+          Math.sin(i * 2.4) * size * 0.7,
+          0,
+          Math.cos(i * 2.4) * size * 0.45,
+          size * (0.5 + 0.09 * i),
+          0.1,
+          { color: i % 2 ? '#6f8f45' : '#5b7d3d', made: 'leaf' },
+        );
+    });
+  const eaves = Math.hypot(d / 2, rise);
+  moss(-w * 0.4, eaves * 0.94, 0.62);
+  moss(w * 0.12, eaves * 1.02, 0.5);
+  if (life === 'mending') {
+    skylight(w * 0.02, eaves * 0.4);
+    // A patch is open down to the laths, and half of it has its new shingles.
+    on(-w * 0.27, eaves * 0.52, () => {
+      k.box(0, 0.02, 0, 2.6, 0.06, 2.2, { color: '#4a3527', made: 'wood' });
+      for (let i = 0; i < 5; i++)
+        k.box(0, 0.07, -0.88 + i * 0.44, 2.6, 0.08, 0.12, { color: '#c99c5f', made: 'wood' });
+      for (let row = 0; row < 3; row++)
+        for (let i = 0; i < 6 - row * 2; i++)
+          k.box(-1.1 + i * 0.44 + (row % 2) * 0.1, 0.14, -0.8 + row * 0.5, 0.4, 0.08, 0.6, {
+            color: ['#e08a4a', '#d67c3d', '#e99b58'][(i + row) % 3],
+            rx: 0.06,
+            bevel: 0.02,
+            made: 'plain',
+          });
+    });
+    on(-w * 0.03, eaves * 0.74, () => {
+      k.box(0, 0.24, 0, 0.72, 0.36, 0.4, { color: '#d9402f', bevel: 0.05, made: 'painted' });
+      k.box(0, 0.47, 0, 0.4, 0.07, 0.08, { color: INK, made: 'plain' });
+    });
+    on(-w * 0.27, eaves * 0.98, () => {
+      for (const s of [-0.34, 0.34])
+        k.box(s, 0.24, -0.2, 0.1, 0.1, 2.6, { color: '#e2b36a', made: 'wood', bevel: 0.02 });
+      for (let i = 0; i < 6; i++)
+        k.box(0, 0.25, -1.3 + i * 0.44, 0.68, 0.07, 0.08, { color: '#e2b36a', made: 'wood' });
+    });
+    roofer(k, -w * 0.12, peak + 0.2, -0.1, Math.PI + 0.5, '#ff8a1f');
+  } else if (life === 'kite') {
+    skylight(-w * 0.22, eaves * 0.46);
+    skylight(w * 0.04, eaves * 0.46);
+    // It came down behind the ridge and has hung there since the last windy day.
+    on(-w * 0.02, eaves * 0.86, () =>
+      k.group(0.5, 0.18, 0.3, 0.6, () => {
+        const half = (hue: string, outline: [number, number][]) =>
+          k.group(0, 0, 0, 0, () => k.prism(outline, 0, 0.05, { color: hue }), -Math.PI / 2);
+        half('#f04a3a', [
+          [0, -1.15],
+          [0.72, 0.12],
+          [0, 0.72],
+        ]);
+        half('#ffc53d', [
+          [0, 0.72],
+          [-0.72, 0.12],
+          [0, -1.15],
+        ]);
+        for (let i = 0; i < 5; i++)
+          k.box(Math.sin(i * 1.4) * 0.22, 0.03, 1.35 + i * 0.34, 0.3, 0.05, 0.14, {
+            color: ['#35b9c8', '#fff0cc'][i % 2],
+            ry: Math.sin(i * 1.4) * 0.6,
+            made: 'plain',
+          });
+      }),
+    );
+  } else {
+    // Whoever lives here has a chair, a parasol and tomatoes up on the roof.
+    skylight(-w * 0.26, eaves * 0.44);
+    on(w * 0.06, eaves * 0.5, () => {
+      k.box(0, 0.36, -0.1, 3, 0.12, 1.9, { color: '#c08a52', made: 'wood', rx: tilt, bevel: 0.02 });
+      for (const x of [-1.2, -0.4])
+        k.group(x, 0.4, -0.5, 0, () => {
+          k.box(0, 0.2, 0, 0.6, 0.4, 0.5, { color: TILE, bevel: 0.04, made: 'plain' });
+          for (let i = 0; i < 4; i++)
+            k.ball(Math.sin(i * 2) * 0.18, 0.56 + (i % 2) * 0.16, Math.cos(i * 2) * 0.16, 0.2, {
+              color: i === 2 ? '#e5432f' : '#5b9a45',
+              made: 'leaf',
+            });
+        });
+      k.tube(0.8, 1.2, 0, 0.05, 0.05, 1.7, { color: CREAM, sides: 8, made: 'plain', rx: tilt });
+      for (let i = 0; i < 10; i++)
+        k.group(0.8, 2.05, 0, (i / 10) * Math.PI * 2, () =>
+          k.box(0, 0, 0.5, 0.36, 0.05, 1, {
+            color: i % 2 ? '#e5432f' : CREAM,
+            rx: 0.3,
+            made: 'plain',
+          }),
+        );
+    });
+  }
+}
+
 export interface House {
   w: number;
   d: number;
@@ -167,6 +313,8 @@ export interface House {
   porch?: boolean;
   dormers?: number[];
   smoke?: boolean;
+  /** Something that happens on the slope away from the door. */
+  life?: RoofLife;
 }
 export function house(k: PropKit, o: House) {
   const { w, d, h, wall, roof, door = '#2f7f8d', shutters = '', skin = 'boards' } = o;
@@ -306,6 +454,7 @@ export function house(k: PropKit, o: House) {
         pitched(k, 1.7, 0, 1.6, 0.7, roof, { over: 0.2 });
       });
     });
+  if (o.life) roofLife(k, o, rise, o.life);
   if (o.smoke !== false) chimney(k, w * 0.3, h + rise * 0.3, -d * 0.16, rise * 0.7 + 1);
 }
 
