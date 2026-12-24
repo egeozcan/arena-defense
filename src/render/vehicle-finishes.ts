@@ -204,16 +204,16 @@ export const glassTexture = () =>
     const glass = ctx.createLinearGradient(0, 0, 40, 256);
     glass.addColorStop(0, 'rgba(18,40,66,0.9)');
     glass.addColorStop(0.07, 'rgba(26,84,118,0.7)');
-    glass.addColorStop(0.14, 'rgba(150,222,244,0.16)');
-    glass.addColorStop(0.55, 'rgba(120,200,230,0.1)');
+    glass.addColorStop(0.14, 'rgba(150,222,244,0.14)');
+    glass.addColorStop(0.55, 'rgba(120,200,230,0.06)');
     glass.addColorStop(1, 'rgba(28,84,112,0.36)');
     ctx.fillStyle = glass;
     ctx.fillRect(0, 0, 256, 256);
     ctx.transform(1, 0, -0.49, 1, 0, 0);
     for (const [x, w, clear] of [
-      [70, 40, 0.17],
-      [120, 9, 0.22],
-      [318, 22, 0.16],
+      [70, 40, 0.3],
+      [120, 9, 0.36],
+      [318, 22, 0.28],
     ]) {
       const streak = ctx.createLinearGradient(0, 0, 0, 256);
       streak.addColorStop(0.1, `rgba(222,250,255,${clear})`);

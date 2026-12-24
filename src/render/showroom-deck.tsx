@@ -53,18 +53,60 @@ export const newDeck = (): Deck => ({
  * Only the first lamp casts shadows. The two behind the stand would shine right through the
  * vehicle and wash its shadow out, so little of them reaches the deck.
  */
-const keyed = ShaderChunk.lights_fragment_begin.replace(
-  'getSpotLightInfo( spotLight, geometryPosition, directLight );',
-  `$&
-    if ( UNROLLED_LOOP_INDEX > 0 ) directLight.color *= 0.5;`,
-);
+const keyed = ShaderChunk.lights_fragment_begin
+  .replace(
+    'getSpotLightInfo( spotLight, geometryPosition, directLight );',
+    `$&
+    if ( UNROLLED_LOOP_INDEX > 0 ) directLight.color *= UNROLLED_LOOP_INDEX == 1 ? 0.1 : 0.3;`,
+  )
+  .replace(/getShadow\( spotShadowMap[^;]*?vSpotLightCoord\[ i \] \)/, 'keyLight');
+
+/**
+ * The key is a wide soft box and no point: what stands on the deck has a crisp foot to its shadow,
+ * and what hangs high above it a soft one. How high, the shadow map tells by being asked again and
+ * again for things that are nearer to the lamp by a bit more.
+ */
+const softBox = /* glsl */ `
+  #if defined( USE_SHADOWMAP ) && NUM_SPOT_LIGHT_SHADOWS > 0
+  uniform mat4 spotLightMatrix[ NUM_SPOT_LIGHT_COORDS ];
+  float softShade() {
+    vec4 spot = vSpotLightCoord[0];
+    vec3 at = spot.xyz / spot.w;
+    if (at.x < 0.0 || at.x > 1.0 || at.y < 0.0 || at.y > 1.0 || at.z > 1.0) return 1.0;
+    at.z -= 0.0006;
+    mat4 m = spotLightMatrix[0];
+    // How much of the map a metre on the deck covers, and how much of its depth a metre towards the lamp.
+    float metre = length(vec3(m[0].x - 0.5 * m[0].w, m[1].x - 0.5 * m[1].w, m[2].x - 0.5 * m[2].w)) / spot.w;
+    float nearer = 21.54 / (spot.w * spot.w);
+    float turn = interleavedGradientNoise(gl_FragCoord.xy) * PI2;
+    float hits = 0.0, height = 0.0, before = 0.0;
+    for (int step = 0; step < 5; step++) {
+      float up = step == 0 ? 0.0 : 0.16 * pow(2.1, float(step)), here = 0.0;
+      for (int i = 0; i < 7; i++)
+        here += 1.0 - texture(spotShadowMap[0], vec3(at.xy + vogelDiskSample(i, 7, turn) * metre * (0.05 + 0.13 * up), at.z - up * nearer));
+      here /= 7.0;
+      if (step == 0) hits = here;
+      height += here * (up - before);
+      before = up;
+    }
+    if (hits < 0.01) hits = 0.35;
+    float wide = metre * clamp(0.02 + 0.26 * height / hits, 0.024, 0.6);
+    float open = 0.0;
+    for (int i = 0; i < 20; i++)
+      open += texture(spotShadowMap[0], vec3(at.xy + vogelDiskSample(i, 20, turn) * wide, at.z));
+    return open / 20.0;
+  }
+  #else
+  float softShade() { return 1.0; }
+  #endif
+  float keyLight = 1.0;`;
 
 /** Dark polished tread plate: it takes the shade of the vehicle and holds a dull picture of it. */
 export function deckMaterial(map: Texture, deck: Deck) {
   const material = new MeshStandardMaterial({
     map,
     // Paler than its paint: dark tyres and their shade have to stand out against it.
-    color: new Color(1.75, 1.68, 1.72),
+    color: new Color(1.5, 1.42, 1.46),
     // The lamps behind the stand would glare on anything smoother; the mirror does the shining.
     roughness: 0.95,
     metalness: 0,
@@ -88,12 +130,19 @@ export function deckMaterial(map: Texture, deck: Deck) {
         uniform sampler2D uMirror; uniform mat4 uMirrorPlace; uniform float uMirrorOn;`,
       )
       .replace(
+        '#include <shadowmap_pars_fragment>',
+        `#include <shadowmap_pars_fragment>\n${softBox}`,
+      )
+      .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
         float tread = diffuseColor.g;
         float open = mix(1.0, texture2D(uUnder, vDeck / ${(SPAN * 2).toFixed(1)} + 0.5).r, uGrounded);
         // Shade is never plain black: it leans to violet, and light creeps in from its edge.
-        diffuseColor.rgb *= mix(vec3(0.075, 0.07, 0.13), vec3(1.0), open);`,
+        diffuseColor.rgb *= mix(vec3(0.055, 0.05, 0.1), vec3(1.0), open);
+        // Without the lamp to rake over them the treads all but vanish.
+        keyLight = softShade();
+        diffuseColor.rgb = mix(diffuseColor.rgb, textureLod(map, vMapUv, 5.0).rgb * diffuse * mix(vec3(0.055, 0.05, 0.1), vec3(1.0), open), 0.62 * (1.0 - keyLight));`,
       )
       .replace('#include <lights_fragment_begin>', keyed)
       .replace(
@@ -117,6 +166,9 @@ export function deckMaterial(map: Texture, deck: Deck) {
           float shine = (0.1 + 0.5 * graze) * (1.0 - 0.62 * away) * uMirrorOn * seen.a;
           // Nor may it outshine the plate: in the shade of the vehicle a pale rim would hang there
           // like a smudge.
+          // The vehicle's colour glows on the plate all around its foot.
+          vec3 glow = textureLod(uMirror, at, 6.0).rgb;
+          outgoingLight += glow * glow * 0.22 * (1.0 - away);
           outgoingLight = mix(outgoingLight, min(shown + outgoingLight * 0.12, outgoingLight * 1.12 + 0.012), shine);
         }
         #include <opaque_fragment>`,
@@ -175,7 +227,7 @@ const openness = () =>
             vec4 part = texture2D(uLow, vUv + vec2(cos(a), sin(a)) * d / ${(SPAN * 2).toFixed(1)});
             float h = max(part.r, 0.06), r2 = h * h + d * d;
             // Shade a little deeper than true: high parts still count for something.
-            kept += part.a * min(area * h * h / (3.14159 * r2 * r2), 0.12) * 1.25;
+            kept += part.a * min(area * h * h / (3.14159 * r2 * r2), 0.12) * 1.5;
           }
           inner = outer;
           outer *= 1.36;
@@ -187,7 +239,7 @@ const openness = () =>
           vec4 part = texture2D(uLow, vUv + vec2(cos(a), sin(a)) * d / ${(SPAN * 2).toFixed(1)});
           seam += part.a * exp(-part.r * part.r * 90.0) / 18.0;
         }
-        gl_FragColor = vec4(vec3(pow(clamp(1.0 - kept, 0.0, 1.0), 2.5) * (1.0 - 0.86 * seam)), 1.0);
+        gl_FragColor = vec4(vec3(pow(clamp(1.0 - kept, 0.0, 1.0), 2.7) * (1.0 - 0.86 * seam)), 1.0);
       }`,
   });
 

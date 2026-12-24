@@ -34,6 +34,8 @@ function Window({ width, height }: { width: number; height: number }) {
       <planeGeometry args={[width, height]} />
       <meshPhysicalMaterial
         map={glassTexture()}
+        // Dark, or full light would turn the whole pane milky.
+        color="#6f828e"
         transparent
         roughness={0.09}
         clearcoat={0.6}

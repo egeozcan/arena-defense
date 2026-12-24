@@ -37,10 +37,10 @@ const wear: Record<Finish, string> = {
   enamel: /* glsl */ `
     base *= mix(0.95, 1.04, wide4.b);
     // Paint is deep and a little cooler low down, bleached by the sun on top.
-    base *= mix(vec3(0.78, 0.76, 0.86), vec3(1.05, 1.04, 0.98), smoothstep(0.25, 2.1, vHeight));
+    base *= mix(vec3(0.62, 0.58, 0.72), vec3(1.1, 1.08, 1.0), smoothstep(0.1, 2.3, vHeight));
     // Edges wear where something rubs, not evenly all round.
     float rubbed = rim * smoothstep(0.42, 0.62, wide4.b * 0.7 + wide4.a * 0.3);
-    base = mix(base, min(base * 1.2 + 0.02, vec3(1.0)), rim * 0.22 + rubbed * 0.25);
+    base = mix(base, min(base * 1.4 + 0.04, vec3(1.0)), rim * 0.36 + rubbed * 0.3);
     float chip = smoothstep(0.66, 0.74, rubbed * 0.52 + near4.b * 0.34 + wide4.a * 0.24);
     // On pale trim a dark chip looks like a piece cut out of it.
     chip *= 1.0 - 0.85 * smoothstep(0.35, 0.7, min(base.r, min(base.g, base.b)) * 1.3);
@@ -113,11 +113,11 @@ const mirror = (much: string) => /* glsl */ `
     vec3 seen = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
     float h = seen.y + sin(atan(seen.x, seen.z) * 3.0) * 0.035;
     float soft = 0.02 + material.roughness * 0.42;
-    vec3 sky = mix(vec3(1.05, 1.03, 0.98), vec3(0.3, 0.47, 0.72), smoothstep(0.04, 0.85, h));
-    vec3 land = mix(vec3(0.06, 0.08, 0.13), vec3(0.62, 0.47, 0.32), smoothstep(-0.02, -0.75, h));
+    vec3 sky = mix(vec3(0.86, 0.87, 0.88), vec3(0.17, 0.27, 0.42), smoothstep(0.02, 0.7, h));
+    vec3 land = mix(vec3(0.05, 0.065, 0.1), vec3(0.5, 0.4, 0.3), smoothstep(-0.02, -0.75, h));
     vec3 scene = mix(land, sky, smoothstep(-soft, soft, h));
     // A strip of light overhead gives every bend its hard highlight.
-    scene += vec3(1.5, 1.4, 1.2) * smoothstep(soft * 0.7, 0.0, abs(h - 0.52) - 0.035);
+    scene += vec3(1.7, 1.55, 1.3) * smoothstep(soft * 0.7, 0.0, abs(h - 0.52) - 0.035);
     radiance = mix(radiance, scene * 0.85, (${much}) * smoothstep(0.3, 0.7, metal));
   }
   #endif`;
@@ -138,10 +138,17 @@ const sheen = /* glsl */ `
     strip *= 0.35 + 0.65 * smoothstep(0.1, 0.1 + 6.0 * soft, abs(fract(turn * 0.955) - 0.5));
     float horizon = smoothstep(0.1, 0.0, abs(seen.y - 0.03));
     float ground = smoothstep(0.02, -0.4, seen.y);
-    vec3 light = vec3(0.62, 0.76, 1.0) * sky * 0.055 + vec3(1.0, 0.95, 0.84) * strip * 0.15
-      + vec3(0.9, 0.95, 1.0) * horizon * 0.04;
-    reflectedLight.indirectSpecular += light * (0.5 + 1.9 * graze) * (1.0 - dull);
-    reflectedLight.indirectDiffuse *= 1.0 - 0.32 * ground;
+    // An upright panel sees no window but the floor: dark where that meets the wall, and paler
+    // towards its own foot. This is what gives a flat side its slope from top to bottom.
+    float floorward = smoothstep(-0.16 - soft, -0.16 + soft, -abs(seen.y + 0.36));
+    vec3 light = vec3(0.62, 0.76, 1.0) * sky * 0.08 + vec3(1.0, 0.95, 0.84) * strip * 0.3
+      + vec3(0.9, 0.95, 1.0) * horizon * 0.07
+      + vec3(0.95, 0.9, 0.92) * floorward * smoothstep(-0.18, -0.54, seen.y) * 0.13;
+    // At a flat angle it would lie over the whole panel like chalk, so it grows only a little.
+    reflectedLight.indirectSpecular += light * (0.5 + 0.75 * graze) * (1.0 - dull);
+    float skirting = smoothstep(0.02, -0.06, seen.y) * smoothstep(-0.4, -0.16, seen.y);
+    reflectedLight.indirectDiffuse *= 1.0 - 0.32 * ground - 0.25 * skirting;
+    reflectedLight.directDiffuse *= 1.0 - 0.16 * skirting;
   }`;
 const mirrors: Partial<Record<Finish, string>> = {
   enamel: sheen,
@@ -160,6 +167,11 @@ const deepShine = /* glsl */ `
     material.specularColorBlended = mix(material.specularColor, diffuseColor.rgb, metalnessFactor);
     material.specularF90 *= 0.4;
   }`;
+
+/** Brushed steel spreads the glare of a lamp. Flat pieces would shine like white card instead. */
+const unglazed = /* glsl */ `
+        vec3 flash = reflectedLight.directSpecular;
+        reflectedLight.directSpecular = flash / (1.0 + 2.6 * max(flash.r, max(flash.g, flash.b)));`;
 
 const compile: Record<Finish, (shader: WebGLProgramParametersWithUniforms) => void> = {} as never;
 const keys: Record<Finish, () => string> = {} as never;
@@ -195,6 +207,7 @@ for (const finish of ['enamel', 'satin', 'metal', 'chrome', 'trim'] as const) {
         `// Paint in full light would only turn pale. It keeps its colour, and the shine lies on top.
         float glare = max(totalDiffuse.r, max(totalDiffuse.g, totalDiffuse.b));
         if (glare > 0.5) totalDiffuse *= (0.5 + 0.36 * (1.0 - exp((0.5 - glare) / 0.36))) / glare;
+        ${finish === 'metal' ? unglazed : ''}
         vec3 totalSpecular =`,
       );
   };

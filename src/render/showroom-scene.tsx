@@ -177,14 +177,14 @@ function Lights({ stage }: { stage: RefObject<Stage> }) {
   }, -1);
   return (
     <>
-      <hemisphereLight args={['#d3e0ff', '#e0a878', 1.15]} />
+      <hemisphereLight args={['#c9dcff', '#e0a070', 1.0]} />
       <group ref={lights}>
         <spotLight
           position={[8.2, 21, 17]}
           penumbra={1}
           decay={0}
-          intensity={7.6}
-          color="#fff0d6"
+          intensity={8.4}
+          color="#ffe9c6"
           castShadow
           shadow-mapSize={[2048, 2048]}
           shadow-bias={-0.0002}
@@ -194,17 +194,17 @@ function Lights({ stage }: { stage: RefObject<Stage> }) {
           shadow-camera-far={40}
         />
         <spotLight
-          position={[-9.5, 7.2, -8.6]}
+          position={[-9.5, 10.5, -10.5]}
           penumbra={0.7}
           decay={0}
-          intensity={27}
-          color="#9ccbff"
+          intensity={34}
+          color="#a5d2ff"
         />
         <spotLight
-          position={[9.5, 6.2, -7.4]}
+          position={[10.5, 7.5, -8.4]}
           penumbra={0.7}
           decay={0}
-          intensity={17}
+          intensity={24}
           color="#ffd39a"
         />
       </group>
@@ -275,8 +275,8 @@ export function ShowroomScene({
     <QualityContext.Provider value={quality}>
       <PerspectiveCamera makeDefault fov={30} position={[0, 3, 12]} near={0.5} far={70} />
       <CameraRig stage={stage} free={area} still={still} />
-      <color attach="background" args={['#5d6a8c']} />
-      <fog attach="fog" args={['#7f8cb0', 14, 48]} />
+      <color attach="background" args={['#2b3450']} />
+      <fog attach="fog" args={['#33405f', 14, 48]} />
       <Lights stage={stage} />
       <group position={[0, FLOOR, 0]}>
         <primitive object={room.set} dispose={null} />

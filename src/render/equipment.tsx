@@ -13,7 +13,7 @@ import { fanBlade, roundness, sawBlade, snail, spring, spun, turned } from './ve
  */
 export const gun = '#2f3d4a',
   iron = '#8a98a2',
-  bright = '#d3dce0',
+  bright = '#a9b5bd',
   brass = '#d8a03c',
   rubber = '#302b28';
 

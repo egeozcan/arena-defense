@@ -181,11 +181,11 @@ function Harvester({ c, tiers, appearance, tool, reel, cockpit, onShow }: Vehicl
         {/* The floor the crop slides over: straw keeps it bright, pressed ribs keep it stiff. */}
         <mesh position={[0, -0.09, 0.33]} receiveShadow>
           <boxGeometry args={[2.86, 0.018, 0.54]} />
-          <Coat color="#74848f" finish="metal" />
+          <Coat color="#48565f" finish="metal" />
         </mesh>
         {Array.from({ length: 12 }, (_, i) => (
           <group key={i} position={[(i - 5.5) * 0.216, -0.081, 0.33]}>
-            <Shaft at={[0, 0, 0]} axis="z" r={0.018} length={0.48} color="#a9b4ba" facets={10} />
+            <Shaft at={[0, 0, 0]} axis="z" r={0.018} length={0.48} color="#7d8b94" facets={10} />
           </group>
         ))}
         <group ref={reel} userData={moving} position={[0, 0.341, 0.36]}>
@@ -255,11 +255,11 @@ function Harvester({ c, tiers, appearance, tool, reel, cockpit, onShow }: Vehicl
           </group>
         ))}
         <group ref={knife} userData={moving}>
-          <Box position={[0, -0.13, 0.606]} size={[2.85, 0.04, 0.1]} color={silver} />
+          <Box position={[0, -0.13, 0.606]} size={[2.85, 0.04, 0.1]} color={steel} />
           {Array.from({ length: 13 }, (_, i) => (
             <group key={i} position={[(i - 6) * 0.216, -0.122, 0.62]}>
               <mesh geometry={knifeSection(0.21, 0.34, 0.022)} castShadow receiveShadow>
-                <Coat color="#8e9da7" finish="metal" />
+                <Coat color="#74848e" finish="metal" />
               </mesh>
               {sides.map((s) => (
                 <Shaft
