@@ -358,7 +358,7 @@ function harvester(paint: string, tiers: VehicleUpgrades): CockpitTool {
 function bulldozer(paint: string, tiers: VehicleUpgrades): CockpitTool {
   const kind = 'bulldozer';
   const root = new Group(),
-    height = tiers.unique >= 4 ? 0.98 : 0.93;
+    height = tiers.unique >= 4 ? 0.9 : 0.85;
   const blade = new Group();
   blade.position.set(0, height, 1.5);
   blade.scale.x = vehicleAppearance(kind, tiers).toolWidth;
@@ -400,6 +400,47 @@ function bulldozer(paint: string, tiers: VehicleUpgrades): CockpitTool {
     );
   kit.shade = null;
   kit.block([2.5, 0.15, 0.13], [0, 0.03, -0.27], GREY, { finish: STEEL }, 0.045);
+  // What shows of the back over the dash: a bolted seam, weld beads, a warning and lifting eyes.
+  const back = (y: number): Vec => {
+    const up = Math.asin((y - 0.02) / 0.7);
+    return [up, y, 0.62 - Math.cos(up) * 0.815];
+  };
+  for (let i = -6; i <= 6; i++) {
+    if (i === 0) continue;
+    const [lean, y, z] = back(0.415);
+    kit.turned(
+      [
+        [0, 0.024],
+        [0.019, 0.022],
+        [0.023, 0.008],
+        [0.034, 0.006],
+        [0.034, 0],
+        [0, 0],
+      ],
+      [i * 0.2 - Math.sign(i) * 0.02, y, z],
+      SILVER,
+      { rot: [-Math.PI / 2 + lean, 0, 0], finish: STEEL },
+      12,
+    );
+  }
+  for (const x of [-1.05, -0.42, 0.42, 1.05])
+    for (const e of [-0.05, 0.05])
+      kit.pipe(
+        [0.44, 0.36, 0.28].map((y): Vec => {
+          const [, h, z] = back(y);
+          return [x + e, h, z - 0.004];
+        }),
+        0.014,
+        SILVER,
+        STEEL,
+      );
+  {
+    const [lean, y, z] = back(0.33);
+    kit.decal('caution', 0.32, 0.16, [0.735, y, z - 0.012], { rot: [lean, 0, 0] });
+    kit.block([0.42, 0.17, 0.03], [-0.735, y, z], INK, { rot: [lean, 0, 0], finish: SATIN }, 0.012);
+    kit.decal('grille', 0.38, 0.13, [-0.735, y + 0.008, z - 0.017], { rot: [lean, 0, 0] });
+  }
+  for (const x of [-0.735, 0.735]) kit.ring(0.06, 0.02, [x, 0.655, 0.12], CREAM);
   // Rolled top edge with warning tape on the driver's side.
   kit.bar([-1.36, 0.57, 0.12], [1.36, 0.57, 0.12], 0.085, paint);
   kit.block([2.4, 0.17, 0.05], [0, 0.53, 0.025], INK, { finish: SATIN }, 0.02);

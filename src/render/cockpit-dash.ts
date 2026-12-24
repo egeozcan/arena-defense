@@ -17,6 +17,7 @@ import {
   STEEL,
 } from './cockpit-kit';
 import { SURROUND, surroundUniforms } from './Surroundings';
+import { buildHeader, buildPosts, workLamp } from './cockpit-trim';
 import { UPGRADE_COLORS, type VehicleUpgrades } from './vehicle-appearance';
 import type { Vec } from './vehicle-parts';
 
@@ -264,56 +265,14 @@ export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrad
         { rot: [0.06, s * 0.1, 0], finish: STEEL },
         0.009,
       );
-    const lamp: Vec = [x + s * 0.02, y + 0.25, z + 0.44];
-    kit.turned(
-      [
-        [0, -0.1],
-        [0.05, -0.09],
-        [0.088, -0.02],
-        [0.094, 0.05],
-        [0.082, 0.062],
-        [0, 0.066],
-      ],
-      lamp,
-      SILVER,
-      { rot: [Math.PI / 2, 0, 0], finish: CHROME },
-    );
-    kit.block([0.05, 0.09, 0.05], [lamp[0], lamp[1] - 0.1, lamp[2]], INK, { finish: SATIN });
+    workLamp(kit, [x + s * 0.02, y + 0.27, z + 0.44], paint);
   }
   kit.shade = null;
-  // Thin posts at the edges of the view, with a mirror low on each.
+  buildPosts(kit, paint);
+  buildHeader(kit, paint);
+  // A mirror low on each post.
   for (const s of [-1, 1]) {
-    const foot = seen(0.5 + s * 0.497, 0.93, 0.98),
-      head = seen(0.5 + s * 0.488, -0.1, 1.02),
-      // Tall enough to stay in the picture when the driver looks up.
-      top = head.map((v, i) => foot[i] + (v - foot[i]) * 2.6) as Vec;
-    kit.bar(foot, top, 0.021, INK, SATIN);
-    kit.pipe(
-      [
-        [
-          foot[0] + (head[0] - foot[0]) * 0.52 + s * 0.02,
-          foot[1] + (head[1] - foot[1]) * 0.42,
-          0.955,
-        ],
-        [
-          foot[0] + (head[0] - foot[0]) * 0.52 + s * 0.04,
-          foot[1] + (head[1] - foot[1]) * 0.47,
-          0.94,
-        ],
-        [
-          foot[0] + (head[0] - foot[0]) * 0.66 + s * 0.04,
-          foot[1] + (head[1] - foot[1]) * 0.6,
-          0.945,
-        ],
-        [
-          foot[0] + (head[0] - foot[0]) * 0.66 + s * 0.02,
-          foot[1] + (head[1] - foot[1]) * 0.65,
-          0.96,
-        ],
-      ],
-      0.011,
-      GOLD,
-    );
+    const foot = seen(0.5 + s * 0.494, 0.93, 0.98);
     if (kind === 'mixer' && s > 0) continue;
     const mirror = mirrorSpot(s);
     kit.pipe(

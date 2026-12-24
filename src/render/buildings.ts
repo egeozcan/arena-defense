@@ -602,10 +602,33 @@ export function risingTower(k: PropKit, w: number, d: number, floors: number, ne
   }
   // The shaft for lift and stairs runs ahead, in its red shutters.
   k.box(-w * 0.14, (floors * storey) / 2 + 2.4, -d * 0.1, 3.4, floors * storey + 4.4, 3.2, raw);
-  k.box(-w * 0.14, floors * storey + 3.6, -d * 0.1, 3.9, 2.4, 3.7, {
-    color: '#c8472f',
-    made: 'painted',
-    bevel: 0.06,
+  // On top of it a motor room under a tin roof, a hoist, and the little tree that says: topped out.
+  k.group(-w * 0.14, floors * storey + 4.6, -d * 0.1, 0, () => {
+    k.box(0, 0.5, 0, 3, 1.5, 2.8, { color: '#c4583c', made: 'stone', bevel: 0.05 });
+    for (const x of [-0.7, 0.7]) {
+      k.box(x, 0.6, 1.43, 0.78, 0.8, 0.08, { color: INK, made: 'metal' });
+      for (let i = 0; i < 4; i++)
+        k.box(x, 0.32 + i * 0.19, 1.48, 0.7, 0.07, 0.05, { color: '#8d979a', made: 'plain' });
+    }
+    k.group(0, 1.25, 0, 0, () =>
+      k.prism(
+        [
+          [-1.85, 0],
+          [1.85, 0],
+          [1.85, 0.35],
+          [-1.85, 0.95],
+        ],
+        -1.7,
+        1.7,
+        { color: '#4f8f98', made: 'tin' },
+      ),
+    );
+    k.beam([-1.2, 1.9, 0.4], [-1.2, 1.9, 3.4], 0.16, { color: AMBER, made: 'metal' });
+    k.beam([-1.2, 2.6, 0.2], [-1.2, 1.95, 3.2], 0.07, { color: INK, made: 'metal' });
+    k.beam([-1.2, 1.85, 3.2], [-1.2, 0.3, 3.2], 0.04, { color: INK, made: 'metal' });
+    k.box(-1.2, 0.05, 3.2, 0.7, 0.4, 0.7, { color: '#c39a68', made: 'wood', bevel: 0.03 });
+    k.box(1.1, 1.75, 0, 0.1, 0.5, 0.1, { color: INK, made: 'metal' });
+    k.plant(1.1, 1.9, 0, 0.34, 'pine', { color: '#4d9460' });
   });
   k.group(w * 0.2, 0, 0, 0, () => scaffold(k, w * 0.56, floors * storey + 1.6, d / 2 + 0.55, net));
 }
@@ -657,40 +680,4 @@ export function steelFrame(k: PropKit, w: number, d: number, floors: number) {
           },
         );
   }
-}
-
-/** Towers of a town far off, pale with distance: `haze` says how pale. */
-export function cityBlock(
-  k: PropKit,
-  w: number,
-  h: number,
-  d: number,
-  wall: string,
-  glass: string,
-  crown: number,
-) {
-  k.box(0, h / 2, 0, w, h, d, { color: wall, made: 'plain' });
-  const floors = Math.max(3, Math.round(h / 3.4));
-  if (crown % 3) {
-    // Bands of windows.
-    for (let f = 0; f < floors; f++)
-      k.box(0, ((f + 0.55) * h) / floors, 0, w * 0.9, (h / floors) * 0.5, d + 0.3, {
-        color: glass,
-        made: 'plain',
-      });
-    for (const s of [-1, 1])
-      k.box(s * w * 0.28, h / 2, 0, w * 0.05, h, d + 0.5, { color: wall, made: 'plain' });
-  } else {
-    // Upright fins.
-    const fins = Math.max(4, Math.round(w / 1.8));
-    k.box(0, h * 0.52, 0, w * 0.92, h * 0.9, d + 0.3, { color: glass, made: 'plain' });
-    for (let i = 0; i <= fins; i++)
-      k.box(-w * 0.46 + (i * w * 0.92) / fins, h / 2, 0, w * 0.035, h, d + 0.7, {
-        color: wall,
-        made: 'plain',
-      });
-  }
-  k.box(0, h + 0.5, 0, w * 0.6, 1.6, d * 0.6, { color: wall, made: 'plain' });
-  if (crown % 4 === 1) k.box(w * 0.1, h + 4, 0, 0.35, 7, 0.35, { color: wall, made: 'plain' });
-  if (crown % 4 === 2) k.box(0, h + 2.4, 0, w * 0.36, 4, d * 0.36, { color: glass, made: 'plain' });
 }

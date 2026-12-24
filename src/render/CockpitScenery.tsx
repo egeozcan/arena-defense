@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { CanvasTexture, type Group } from 'three';
+import { CanvasTexture, type Group, MeshBasicMaterial } from 'three';
 import type { Arena } from '../sim/data';
 import {
   AMBER,
   BRICK,
   church,
-  cityBlock,
   CREAM,
   house,
   INK,
@@ -22,14 +21,16 @@ import {
 } from './buildings';
 import { bunting, LOW } from './dressing';
 import { Plants } from './Foliage';
+import { Grandstands } from './Grandstand';
 import { useCalm, useQuality } from './motion';
 import { PropKit } from './prop-kit';
+import { daylight, greatWheel, town } from './skyline';
 import { propPaint } from './surface-paint';
 import { container } from './yard-dressing';
 
 // What stands beyond the fence, for the eye of a driver: things to look into close by, whole
-// buildings behind them and a pale skyline at the end. From above it would only be clutter, so
-// it is mounted with the cockpit. Nothing here reaches into the arena or stands before a gate.
+// buildings behind them and a pale skyline at the end. From above only the nearest of it fills the
+// corners of the picture, without wires and flags. Nothing here reaches into the arena or stands before a gate.
 
 const TIMBER = '#8a5d3b';
 
@@ -81,24 +82,7 @@ function hoarding(k: Town, spot: Spot, h: number) {
   });
 }
 
-function skyline(k: Town, cx: number, cz: number) {
-  const walls = ['#c9d2cf', '#b6c6cb', '#d9d3c2', '#a9bdc6', '#cfc7b8'],
-    glass = ['#8fb0bf', '#9dbac5', '#7f9fb2'];
-  const count = 62;
-  for (let i = 0; i < count; i++) {
-    const a = ((i + k.random() * 0.7) / count) * Math.PI * 2,
-      // Downtown lies north, behind the works; elsewhere the roofs stay low.
-      centre = Math.max(0, Math.cos(a - 0.35)) ** 2 + 0.55 * Math.max(0, Math.cos(a - 3.4)) ** 6,
-      out = 88 + k.random() * 26,
-      h = 6 + centre * (12 + k.random() * 30) + k.random() * 5,
-      w = 6 + k.random() * 7;
-    k.group(cx + Math.sin(a) * out, LOW, cz - Math.cos(a) * out, -a, () =>
-      cityBlock(k, w, h, 6 + k.random() * 4, walls[i % 5], glass[i % 3], i),
-    );
-  }
-}
-
-function yard(k: Town, w: number, d: number) {
+function yard(k: Town, w: number, d: number, above: boolean) {
   // North, behind the concrete wall: two buildings going up, a crane between them.
   k.stand([w * 0.27, -21, 0.06], 17, 13, () => risingTower(k, 14.4, 10.8, 5));
   k.stand([w * 0.76, -23, -0.08], 18, 11, () => steelFrame(k, 16, 9.6, 4));
@@ -188,12 +172,13 @@ function yard(k: Town, w: number, d: number) {
       });
   });
   hoarding(k, [w * 0.37, d + 11.6, Math.PI - 0.12], 2.8);
-  wires(
-    k,
-    Array.from({ length: 9 }, (_, i) => [-26 + i * 15, LOW, d + 10.4]),
-    7.4,
-    '#5d6a72',
-  );
+  if (!above)
+    wires(
+      k,
+      Array.from({ length: 9 }, (_, i) => [-26 + i * 15, LOW, d + 10.4]),
+      7.4,
+      '#5d6a72',
+    );
   // Beyond the gates, well clear of the road.
   for (const [x, z, turn] of [
     [-12, d * 0.08, Math.PI / 2],
@@ -209,7 +194,7 @@ function yard(k: Town, w: number, d: number) {
   k.stand([w + 26, d + 12, -2.3], 9, 8, () =>
     house(k, { w: 9, d: 7, h: 8, wall: '#c9b48c', roof: TILE, skin: 'brick', shutters: '#3d7f95' }),
   );
-  skyline(k, w / 2, d / 2);
+  if (above) return;
   const flags = ['#e5432f', '#ffc53d', '#35b9c8', '#ffffff'];
   for (let i = 0; i < 5; i++) {
     const [x0, x1] = [2 + (i * (w - 4)) / 5, 2 + ((i + 1) * (w - 4)) / 5];
@@ -269,7 +254,7 @@ function bales(k: Town, spot: Spot, n: number) {
   });
 }
 
-function farm(k: Town, w: number, d: number) {
+function farm(k: Town, w: number, d: number, above: boolean) {
   // North: the farmhouse and its yard, seen past the arena's own barn.
   k.stand([w * 0.85, -19, -0.22], 12, 11, () =>
     house(k, {
@@ -326,11 +311,12 @@ function farm(k: Town, w: number, d: number) {
     silo(k, 8.6, 0, 1.9, 10, '#e6e4d6', '#6f8c9a');
     silo(k, 13, 0.6, 1.9, 10, '#e6e4d6', '#6f8c9a');
   });
-  wires(
-    k,
-    Array.from({ length: 8 }, (_, i) => [-34 + i * 17, LOW, d + 11.4]),
-    7,
-  );
+  if (!above)
+    wires(
+      k,
+      Array.from({ length: 8 }, (_, i) => [-34 + i * 17, LOW, d + 11.4]),
+      7,
+    );
   bales(k, [w * 0.14, d + 10, 0.1], 4);
   bales(k, [w * 0.76, d + 10.6, -0.1], 3);
   bales(k, [w + 16, d * 0.1, 0.1], 3);
@@ -374,6 +360,7 @@ function farm(k: Town, w: number, d: number) {
           made: 'wood',
         });
   }
+  if (above) return;
   const flags = ['#e5432f', '#ffc53d', '#6cbf4b', '#ffffff'];
   for (let i = 0; i < 4; i++) {
     const [x0, x1] = [2 + (i * (w - 4)) / 4, 2 + ((i + 1) * (w - 4)) / 4];
@@ -484,21 +471,35 @@ function Feet({ feet }: { feet: Foot[] }) {
   ));
 }
 
-export function CockpitScenery({ arena }: { arena: Arena }) {
+// Painted with the light and the air it is seen through, so nothing may be added to it.
+const distant = new MeshBasicMaterial({ vertexColors: true, fog: false, toneMapped: false });
+function Skyline({ arena: { width: w, depth: d } }: { arena: Arena }) {
+  const geometry = useMemo(() => {
+    const k = town(w / 2, d / 2, LOW);
+    k.group(w * 0.2, LOW, d + 62, 0.35, () => greatWheel(k, 13));
+    return daylight(k.build(), { haze: '#dfd6d6', from: 60, to: 150, middle: [w / 2, d / 2] });
+  }, [w, d]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return <mesh geometry={geometry} material={distant} raycast={() => null} />;
+}
+
+export function CockpitScenery({ arena, above = false }: { arena: Arena; above?: boolean }) {
   const { width, depth, kind } = arena;
   const rich = useQuality() === 'high';
   const made = useMemo(() => {
     const k = new Town(23);
-    (kind === 'barn' ? farm : yard)(k, width, depth);
+    (kind === 'barn' ? farm : yard)(k, width, depth, above);
     return { geometry: k.build(), feet: k.feet, plants: k.plants };
-  }, [width, depth, kind]);
+  }, [width, depth, kind, above]);
   useEffect(() => () => made.geometry.dispose(), [made]);
   return (
     <>
       <mesh geometry={made.geometry} material={propPaint(rich)} raycast={() => null} />
       <Feet feet={made.feet} />
       <Plants plants={made.plants} rich={rich} shadows={false} />
-      {kind === 'barn' && (
+      <Grandstands arena={arena} above={above} />
+      {!above && kind === 'yard' && <Skyline arena={arena} />}
+      {!above && kind === 'barn' && (
         <Turbines
           at={[
             [width * 0.44, -62, 22, 0.1],

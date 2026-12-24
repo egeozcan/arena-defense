@@ -100,9 +100,20 @@ function nearGround(kind: ArenaKind, w: number, d: number, scale: number) {
           ? ['64,120,58', '164,200,92', '92,150,66', '188,205,110']
           : ['196,172,104', '92,138,62', '178,176,92', '110,150,66'],
       ),
-      0.26,
+      0.17,
       p.between(0, 3),
     );
+  // Taller grass stands in clumps with an edge to them, darker at the foot.
+  for (let i = 0; i < 420; i++) {
+    const [x, z] = [p.left + p.rng.next() * p.width, p.top + p.rng.next() * p.depth],
+      n = 3 + Math.floor(p.rng.next() * 6);
+    for (let j = 0; j < n; j++) {
+      const [cx, cz] = [x + p.between(-1.1, 1.1), z + p.between(-0.7, 0.7)],
+        r = p.between(0.2, 0.5);
+      p.stain(cx + 0.1, cz + 0.12, r * 1.4, r, barn ? '38,86,44' : '58,92,40', 0.5);
+      p.stain(cx, cz, r, r * 0.8, barn ? '150,196,84' : '168,186,92', 0.42);
+    }
+  }
   // Bare earth where the grass gives up.
   const bare = barn ? '178,142,96' : '204,158,98';
   for (let i = 0; i < 190; i++) {

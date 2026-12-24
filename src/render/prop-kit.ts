@@ -375,6 +375,71 @@ export class PropKit {
     this.solid(geometry, part);
   }
 
+  /**
+   * What gathers at the foot of a block of `w` by `d`: high against its side, running out unevenly
+   * on the floor. The point is the middle of the block's foot.
+   */
+  skirt(
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    d: number,
+    reach: number,
+    h: number,
+    part: Part,
+  ) {
+    this.enter(x, y, z, part);
+    // Once around: a place on the rim and the way out from it.
+    const rim: [number, number, number, number][] = [];
+    const sides = [
+      [w / 2, -d / 2, 0, 1, d],
+      [w / 2, d / 2, -1, 0, w],
+      [-w / 2, d / 2, 0, -1, d],
+      [-w / 2, -d / 2, 1, 0, w],
+    ];
+    for (const [cx, cz, ux, uz, long] of sides) {
+      const steps = Math.max(2, Math.ceil(long / 0.36)),
+        out = Math.atan2(-ux, uz);
+      for (let i = 0; i < 4; i++) {
+        const a = out - ((4 - i) / 4) * (Math.PI / 2);
+        rim.push([cx, cz, Math.cos(a), Math.sin(a)]);
+      }
+      for (let i = 0; i < steps; i++) {
+        const t = (i / steps) * long;
+        rim.push([cx + ux * t, cz + uz * t, Math.cos(out), Math.sin(out)]);
+      }
+    }
+    const [p, q] = [this.rng.next() * 6.28, this.rng.next() * 6.28],
+      loose = rim.map(() => this.rng.next());
+    const RINGS = 5,
+      at: number[] = [],
+      index: number[] = [];
+    rim.forEach(([bx, bz, nx, nz], i) => {
+      const wave =
+        0.5 + 0.28 * Math.sin(bx * 1.9 + bz * 2.7 + p) + 0.22 * Math.sin(bx * 5 - bz * 4 + q);
+      const run = reach * (0.42 + 0.44 * wave + 0.3 * loose[i]),
+        high = h * (0.35 + 0.5 * wave + 0.3 * loose[(i * 7) % loose.length]);
+      for (let k = 0; k < RINGS; k++) {
+        const t = k / (RINGS - 1),
+          out = run * t - 0.04;
+        at.push(
+          bx + nx * out,
+          k === RINGS - 1 ? -0.012 : high * (1 - t) ** 1.7 + 0.008,
+          bz + nz * out,
+        );
+        if (k === RINGS - 1) continue;
+        const [c, n] = [i * RINGS + k, ((i + 1) % rim.length) * RINGS + k];
+        index.push(c, n + 1, c + 1, c, n, n + 1);
+      }
+    });
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    this.solid(geometry, part);
+  }
+
   /** An upright cylinder or cone centred on the point; turn it with rx or rz. */
   tube(
     x: number,
@@ -401,12 +466,13 @@ export class PropKit {
     y: number,
     z: number,
     r: number,
-    part: Part & { flat?: number; detail?: number },
+    part: Part & { flat?: number; detail?: number; smooth?: boolean },
   ) {
     this.enter(x, y, z, part);
     const geometry = new IcosahedronGeometry(r, part.detail ?? 0);
     geometry.scale(1, part.flat ?? 1, 1);
-    this.add(geometry.attributes.position.array, null, part);
+    const { position, normal } = geometry.attributes;
+    this.add(position.array, part.smooth ? normal.array : null, part);
     geometry.dispose();
   }
 

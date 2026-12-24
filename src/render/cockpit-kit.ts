@@ -447,7 +447,14 @@ export function cockpitMaterial(kind: VehicleKind) {
         float soft = smoothstep(0.42, 0.52, vSurf.x) * step(vSurf.z, 0.1) * (1.0 - vSurf.y);
         grain = texture2D(uDetail, skin * 6.3).b * 0.45 + texture2D(uDetail, skin * 14.0 + 0.3).b * 0.55;
         diffuseColor.rgb *= mix(1.0, 0.8 + 0.44 * grain, soft * 0.8);
-        grain *= soft;`,
+        grain *= soft;
+        // Paint that has been out to work: rubbed pale along streaks, with dust in the low parts.
+        float paint = (1.0 - smoothstep(0.34, 0.42, vSurf.x)) * (1.0 - step(0.3, vSurf.y)) * step(vSurf.z, 0.1);
+        vec4 old = texture2D(uDetail, vPart.xy * vec2(0.55, 0.8) + vPart.z * 0.37);
+        vec4 close = texture2D(uDetail, vPart.xy * 2.3 + vPart.z);
+        float rub = smoothstep(0.6, 0.78, old.a * 0.62 + close.a * 0.42);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.62 + vec3(0.13, 0.125, 0.11), paint * rub * 0.55);
+        diffuseColor.rgb *= mix(1.0, 0.86 + 0.22 * old.b, paint);`,
       )
       .replace(
         '#include <normal_fragment_maps>',

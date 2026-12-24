@@ -29,6 +29,11 @@ const MOODS: Record<ArenaKind, Mood> = {
   barn: { key: '#ffe9c4', sky: '#bfe0ff', bounce: '#5b6a48', power: 3.5, sun: [-19, 30, 15] },
   yard: { key: '#ffd8a2', sky: '#a9ceff', bounce: '#86694a', power: 3.65, sun: [-23, 25, 17] },
 };
+/** From the seat of a machine the sun stands lower, and everything draws a long shadow. */
+const DRIVEN: Record<ArenaKind, Partial<Mood>> = {
+  barn: { key: '#ffe6c4', sky: '#a9cffb', power: 3.9, sun: [-25, 19, 15] },
+  yard: { key: '#ffdbae', sky: '#9dc0f4', power: 4, sun: [-27, 18, 17] },
+};
 const RUSH = { key: '#ffd593', sky: '#f3dcc4' };
 
 /**
@@ -88,9 +93,11 @@ export function Lighting({
   kind,
   width,
   depth,
+  driven,
 }: {
   sim: SimView | null;
   kind: ArenaKind;
+  driven: boolean;
   width: number;
   depth: number;
 }) {
@@ -99,7 +106,7 @@ export function Lighting({
   const warmth = useRef(0);
   const calm = useCalm();
   const quality = useQuality();
-  const mood = MOODS[kind];
+  const mood = useMemo(() => ({ ...MOODS[kind], ...(driven && DRIVEN[kind]) }), [kind, driven]);
   const colors = useMemo(
     () => ({
       key: [new Color(mood.key), new Color(RUSH.key)],
@@ -120,10 +127,10 @@ export function Lighting({
   const reach = Math.hypot(width, depth) / 2 + 3;
   return (
     <>
-      <ambientLight intensity={0.42} color="#cdd6ff" />
-      <hemisphereLight key={kind} ref={fill} args={[mood.sky, mood.bounce, 0.95]} />
+      <ambientLight intensity={driven ? 0.3 : 0.42} color="#cdd6ff" />
+      <hemisphereLight key={`${kind}${driven}`} ref={fill} args={[mood.sky, mood.bounce, 0.95]} />
       <directionalLight
-        key={`${kind}${reach}`}
+        key={`${kind}${reach}${driven}`}
         ref={key}
         position={mood.sun}
         intensity={mood.power}

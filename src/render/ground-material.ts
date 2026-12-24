@@ -127,6 +127,9 @@ const head = /* glsl */ `
   uniform sampler2D uRelief;
   uniform sampler2D uStraw;
   uniform sampler2D uMatter;
+  uniform sampler2D uLay;
+  uniform vec2 uSize;
+  vec2 groundLean = vec2(0.0);
   varying vec3 vPlaceW;
   float groundHeight = 0.0;
   float groundGloss = 0.0;
@@ -143,7 +146,7 @@ const matters = /* glsl */ `
     vec2 p = vPlaceW.xz;
     vec4 h = reliefAt(p);
     float straw = 0.0;
-    float earth = 0.0, poured = 0.0, stones = 0.0, lawn = 0.0, boards = 0.0;
+    float earth = 0.0, poured = 0.0, stones = 0.0, lawn = 0.0, boards = 0.0, tar = 0.0;
     GROUND_WEIGHTS
     vec3 base = diffuseColor.rgb;
     // The higher one wins where two grounds meet, so that edges crumble instead of ending.
@@ -153,7 +156,10 @@ const matters = /* glsl */ `
     c = mix(c, base * mix(vec3(0.8, 0.81, 0.84), vec3(1.12, 1.11, 1.08), smoothstep(0.34, 0.86, h.g)), poured);
     c = mix(c, base * mix(vec3(0.52, 0.5, 0.52), vec3(1.26, 1.24, 1.2), smoothstep(0.12, 0.8, h.b)), stony);
     c = mix(c, base * mix(vec3(0.6, 0.7, 0.62), vec3(1.3, 1.26, 0.98), smoothstep(0.08, 0.6, h.a)), lawn);
-    groundHeight = h.r * 0.05 * earth + h.g * 0.012 * poured;
+    // Tarmac is a bed of small stones, worn flat and dark in between.
+    vec4 chips = texture2D(uRelief, p / 0.92 + 0.17);
+    c = mix(c, base * mix(vec3(0.5, 0.52, 0.58), vec3(1.42, 1.4, 1.36), smoothstep(0.1, 0.86, chips.b)), tar);
+    groundHeight = h.r * 0.05 * earth + h.g * 0.012 * poured + chips.b * 0.009 * tar;
     groundHeight = mix(groundHeight, h.b * 0.055, stony);
     groundHeight = mix(groundHeight, h.a * 0.05, lawn);
     if (straw > 0.02) {
@@ -162,12 +168,46 @@ const matters = /* glsl */ `
       c = mix(c, base * mix(vec3(0.5, 0.42, 0.34), vec3(1.26, 1.22, 1.08), smoothstep(0.1, 0.72, stalk)), laid);
       groundHeight = mix(groundHeight, stalk * 0.05, laid);
     }
-    groundGloss = poured * (0.16 + 0.24 * h.g) * (1.0 - stony) + boards * 0.2;
+    groundGloss = poured * (0.16 + 0.24 * h.g) * (1.0 - stony) + boards * 0.2 + tar * 0.2 * chips.b;
+    GROUND_LAY
     diffuseColor.rgb = c;
   }`;
 
+/** What was pressed into the floor: ruts and their lips, joints, boards and cracks. */
+const lay = /* glsl */ `
+    {
+      vec2 texel = 1.0 / vec2(textureSize(uLay, 0));
+      vec3 here = texture2D(uLay, vMapUv).rgb;
+      // Cracks wander a little, or they would show the grid they are painted on.
+      vec2 stray = (vec2(h.g, chips.b) + vec2(chips.g, h.b) - 1.0) * texel * 1.9;
+      float e = texture2D(uLay, vMapUv + vec2(texel.x, 0.0)).r, w = texture2D(uLay, vMapUv - vec2(texel.x, 0.0)).r;
+      float n = texture2D(uLay, vMapUv + vec2(0.0, texel.y)).r, s = texture2D(uLay, vMapUv - vec2(0.0, texel.y)).r;
+      groundLean = vec2(e - w, s - n) / (2.0 * texel * uSize) * 0.2;
+      // Read wide, or the steps of the painting show along every crack.
+      float line = 0.0;
+      for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.785;
+        line += texture2D(uLay, vMapUv + stray + vec2(cos(a), sin(a)) * texel * (i % 2 == 0 ? 0.55 : 1.15)).g * 0.125;
+      }
+      // Hollows lie in their own shade and hold the damp; rims are dry and pale.
+      float around = texture2D(uLay, vMapUv, 3.5).r;
+      float cavity = clamp((here.r - around) * 3.4, -1.0, 1.0);
+      c *= 1.0 + (cavity < 0.0 ? cavity * 0.4 : cavity * 0.17);
+      // A crack is cut where the painting only says that there is one.
+      float split = line * 1.3 + (h.g - 0.6) * 0.4 + (chips.b - 0.5) * 0.2;
+      float open = smoothstep(0.48, 0.66, split) * smoothstep(0.1, 0.24, line);
+      float lip = smoothstep(0.16, 0.48, split) * (1.0 - open) * smoothstep(0.04, 0.16, line);
+      // From high up a crack is a thin grey line, not a black one.
+      float near = 1.0 - smoothstep(0.02, 0.05, max(length(dFdx(p)), length(dFdy(p))));
+      c = mix(c * (1.0 + lip * 0.16), base * mix(vec3(0.62, 0.6, 0.6), vec3(0.24, 0.23, 0.25), near), open);
+      groundHeight -= open * 0.03;
+      groundGloss *= 1.0 - open;
+    }`;
+
 const bumps = /* glsl */ `
   #include <normal_fragment_maps>
+  // The floor is level, so its lean in the world is the lean of its normal.
+  normal = normalize(normal - (viewMatrix * vec4(groundLean.x, 0.0, groundLean.y, 0.0)).xyz);
   {
     vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition);
     float pixel = max(length(px), length(py));
@@ -184,6 +224,9 @@ export interface GroundParts {
   map: CanvasTexture;
   /** Red: loose stones, green: straw, blue: boards and paint, on the same place as the map. */
   matter?: CanvasTexture;
+  /** Height, cracks and tarmac on the same place, see `Relief`, and the size of it in metres. */
+  relief?: CanvasTexture;
+  size?: [number, number];
   /** What lies there where `matter` says nothing. */
   bed: 'earth' | 'concrete' | 'land';
   rich: boolean;
@@ -196,7 +239,7 @@ export interface GroundParts {
   };
 }
 
-export function groundMaterial({ map, matter, bed, rich, lookup }: GroundParts) {
+export function groundMaterial({ map, matter, relief, size, bed, rich, lookup }: GroundParts) {
   const material = rich
     ? new MeshStandardMaterial({ map, roughness: 0.96, metalness: 0 })
     : new MeshLambertMaterial({ map });
@@ -207,12 +250,15 @@ export function groundMaterial({ map, matter, bed, rich, lookup }: GroundParts) 
          earth = 1.0 - lawn;`
       : `vec3 m = texture2D(uMatter, vMapUv).rgb;
          stones = m.r; straw = m.g; boards = m.b;
-         ${bed === 'earth' ? 'earth' : 'poured'} = 1.0 - boards;`;
+         tar = texture2D(uLay, vMapUv).b;
+         ${bed === 'earth' ? 'earth' : 'poured'} = (1.0 - boards) * (1.0 - tar);`;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, lookup?.uniforms, {
       uRelief: { value: groundRelief() },
       uStraw: { value: detailTexture() },
       uMatter: { value: matter ?? null },
+      uLay: { value: relief ?? null },
+      uSize: { value: size ?? [1, 1] },
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vPlaceW;')
@@ -226,7 +272,9 @@ export function groundMaterial({ map, matter, bed, rich, lookup }: GroundParts) 
         '#include <map_fragment>',
         `#include <map_fragment>
         ${lookup?.body ?? ''}
-        ${matters.replace('GROUND_WEIGHTS', `vec3 base0 = diffuseColor.rgb;\n${weights}`)}`,
+        ${matters
+          .replace('GROUND_WEIGHTS', `vec3 base0 = diffuseColor.rgb;\n${weights}`)
+          .replace('GROUND_LAY', relief ? lay : '')}`,
       );
     if (rich)
       shader.fragmentShader = shader.fragmentShader

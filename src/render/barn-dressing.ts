@@ -12,6 +12,7 @@ import {
   type Dress,
   type Dressing,
 } from './dressing';
+import { FARM_SIDE } from './trackside';
 import { silo } from './buildings';
 import { baleLoad, flowers, pickup, rollBale } from './roadside';
 
@@ -592,6 +593,7 @@ export const BARN: Dressing = {
   always,
   sides: {
     north: { tall: northTall, low: northLow },
+    south: FARM_SIDE,
     west: {
       tall: (d) => along('west', d, (l) => gate(d, l, true)),
       low: (d) => along('west', d, (l) => gate(d, l, false)),

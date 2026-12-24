@@ -526,7 +526,7 @@ function Scene(props: Props) {
           overview ? ['#c6d98f', 72, 170] : [a.kind === 'barn' ? '#d5e6dd' : '#e9dcc2', 34, 235]
         }
       />
-      <Lighting sim={sim} kind={a.kind} width={a.width} depth={a.depth} />
+      <Lighting sim={sim} kind={a.kind} width={a.width} depth={a.depth} driven={!overview} />
       <CameraRig
         rotation={props.rotation}
         zoom={props.zoom}
@@ -554,7 +554,7 @@ function Scene(props: Props) {
         <group userData={{ still: true }}>
           <Countryside arena={a} close={!overview} />
           {!overview && <Hills arena={a} />}
-          {!overview && <CockpitScenery arena={a} />}
+          <CockpitScenery arena={a} above={overview} />
           <ArenaTerrain arena={a} grid={grid && phase === 'setup'} />
         </group>
         <ContactShadows

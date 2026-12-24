@@ -14,6 +14,7 @@ import {
 } from './cockpit-dash';
 import { CockpitKit, REST_PITCH, seen } from './cockpit-kit';
 import { buildTool, type ToolFrame } from './cockpit-tools';
+import { buildCharm, buildKeepsake, buildWindscreen, CHARM_HOOK } from './cockpit-trim';
 import type { DriverRig } from './driver-rig';
 import { useCalm } from './motion';
 import { vehicleAppearance } from './vehicle-appearance';
@@ -51,6 +52,10 @@ function build(vehicle: SimVehicle) {
   duck.position.set(...seen(0.395, 0.868, 0.8));
   duck.rotation.set(0.1, Math.PI + 0.35, 0);
   seat.add(duck);
+  const charm = buildCharm(kind, paint),
+    keepsake = buildKeepsake(kind);
+  charm.position.set(...CHARM_HOOK);
+  seat.add(charm, keepsake.root, buildWindscreen('#d9c39c'));
   const aim = new Group();
   aim.rotation.order = 'YXZ';
   if (tool.mount === 'chassis') chassis.add(tool.root);
@@ -64,7 +69,7 @@ function build(vehicle: SimVehicle) {
   const body = shade.build({ cast: true });
   body.material = ghost;
   root.add(body);
-  return { root, chassis, seat, aim, tool, needles, duck };
+  return { root, chassis, seat, aim, tool, needles, duck, charm, spin: keepsake.spin };
 }
 
 /** The view from the seat: dash, posts and mirrors, and the tool at work in front of them. */
@@ -97,7 +102,7 @@ export function Cockpit({
     [],
   );
   useFrame((_, delta) => {
-    const { chassis, seat, aim, tool, needles, duck, root } = parts;
+    const { chassis, seat, aim, tool, needles, duck, charm, spin, root } = parts;
     const v = vehicle,
       s = state.current,
       alpha = sim.interpolation;
@@ -160,6 +165,10 @@ export function Cockpit({
       s.sway += (v.yawRate * 0.12 - s.sway) * (1 - Math.exp(-dt * 6));
       duck.rotation.x = 0.1 + s.wobble;
       duck.rotation.z = s.sway;
+      // What hangs swings further and slower than what stands.
+      charm.rotation.x = s.wobble * -2.2 + Math.sin(time * 1.9) * 0.03;
+      charm.rotation.z = s.sway * 2.4 + Math.sin(time * 1.4) * 0.035;
+      if (spin) spin.rotation.z -= dt * (1.5 + pace * 14 + frame.power * 10);
     }
   });
   return <primitive object={parts.root} />;

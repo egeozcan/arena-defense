@@ -13,6 +13,7 @@ import type { Builder, Side } from './dressing';
 import { floorPainting, type Puddle, PUDDLES } from './floor-paint';
 import { groundMaterial } from './ground-material';
 import { Plants } from './Foliage';
+import { litter } from './litter';
 import { useQuality } from './motion';
 import { buildObstacles } from './obstacle-props';
 import { type PoolPlace, Pools } from './Pools';
@@ -150,6 +151,7 @@ const standing =
   (site) => {
     always(site);
     buildObstacles(site.solid, site.arena);
+    litter(site.solid, site.arena, site.rich);
   };
 const STANDING = { barn: standing(BARN.always), yard: standing(YARD.always) };
 

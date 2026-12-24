@@ -1,0 +1,126 @@
+import type { Arena } from '../sim/data';
+import { gateSpan } from './floor-paint';
+import type { PropKit } from './prop-kit';
+
+// What nobody has swept up: straw and earth against the foot of things, stones, tufts of straw and
+// the weeds that find every joint. It is small enough to drive over, and there for a near eye.
+
+const EARTH = '#a88a66',
+  STRAW = '#d9b765',
+  GRIT = '#a39a88';
+const PEBBLES = {
+  barn: ['#a99c88', '#8e8374', '#b9a98c'],
+  yard: ['#a6a59b', '#8b8d88', '#b8b0a0'],
+};
+
+/** Whether something small may lie here: off the ways through the gates and out of the blocks. */
+function free({ width, depth, obstacles }: Arena, x: number, z: number) {
+  const [from, to] = gateSpan(depth);
+  if ((x < 7 || x > width - 7) && z > from - 0.4 && z < to + 0.4) return false;
+  return !obstacles.some(
+    (o) => !o.loose && Math.abs(x - o.x) < o.w / 2 + 0.05 && Math.abs(z - o.z) < o.d / 2 + 0.05,
+  );
+}
+
+function stones(k: PropKit, arena: Arena, count: number) {
+  const { width: w, depth: d } = arena,
+    hues = PEBBLES[arena.kind];
+  for (let i = 0; i < count; i++) {
+    // They lie in handfuls: most at the rim, a few out where the wheels go.
+    const rim = i % 4 !== 0,
+      [u, v] = [k.random(), k.random() ** 2 * 3.4 + 0.2];
+    const [x, z] = !rim
+      ? [2 + u * (w - 4), 2 + k.random() * (d - 4)]
+      : i % 3 === 0
+        ? [u * w, i % 2 ? d - v : v]
+        : [i % 2 ? w - v : v, u * d];
+    for (let n = 0; n < (rim ? 4 : 2); n++) {
+      const [px, pz] = [x + (k.random() - 0.5) * 0.9, z + (k.random() - 0.5) * 0.7],
+        r = (rim ? 0.045 : 0.03) + k.random() ** 3 * (rim ? 0.12 : 0.05);
+      if (px < 0.1 || px > w - 0.1 || pz < 0.1 || pz > d - 0.1 || !free(arena, px, pz)) continue;
+      k.ball(px, r * 0.24, pz, r, {
+        color: hues[(i + n) % 3],
+        flat: 0.62,
+        vary: 0.24,
+        made: 'stone',
+        ry: k.random() * 6,
+      });
+    }
+  }
+}
+
+function wisp(k: PropKit, x: number, z: number, s: number) {
+  k.stalks(x, 0.015, z, 0.5 * s, 0.03, 0.36 * s, 15, 0.26 * s, { color: STRAW, vary: 0.3 });
+}
+function weed(k: PropKit, x: number, z: number, s: number) {
+  k.stalks(x, 0.02, z, 0.16 * s, 0.05, 0.14 * s, 13, 0.24 * s, {
+    color: k.random() < 0.5 ? '#6f9440' : '#8aa548',
+    vary: 0.24,
+  });
+}
+
+export function litter(k: PropKit, arena: Arena, rich: boolean) {
+  const { width: w, depth: d, kind } = arena,
+    barn = kind === 'barn';
+  for (const o of arena.obstacles) {
+    if (o.loose) continue;
+    const hay = o.kind === 'hay' || o.kind === 'stall';
+    k.skirt(o.x, 0, o.z, o.w, o.d, hay ? 0.95 : 0.55, hay ? 0.2 : 0.09, {
+      color: hay ? STRAW : barn ? EARTH : GRIT,
+      made: hay ? 'straw' : 'stone',
+    });
+    if (hay && rich)
+      for (let i = 0; i < 9; i++) {
+        const a = k.random() * 6.28;
+        wisp(
+          k,
+          o.x + Math.cos(a) * (o.w / 2 + 0.6 + k.random()),
+          o.z + Math.sin(a) * (o.d / 2 + 0.5 + k.random()),
+          0.7 + k.random() * 0.6,
+        );
+      }
+  }
+  // Drifts in the corners that the wind cannot leave.
+  for (const [x, z, a, b] of [
+    [0.2, 0.2, 2.4, 1.6],
+    [w - 0.2, 0.2, 2.2, 1.8],
+    [0.2, d - 0.2, 2.6, 1.8],
+    [w - 0.2, d - 0.2, 2.8, 1.6],
+  ])
+    k.skirt(x, 0, z, 0.3, 0.3, (a + b) / 2, 0.24, {
+      color: barn ? STRAW : GRIT,
+      made: barn ? 'straw' : 'stone',
+    });
+  if (!rich) return;
+  stones(k, arena, barn ? 120 : 170);
+  if (barn) {
+    for (let i = 0; i < 150; i++) {
+      const south = i % 3 !== 0;
+      const [x, z] = [
+        0.6 + k.random() * (w - 1.2),
+        south ? d - k.random() * 5.6 : 2 + k.random() * (d - 8),
+      ];
+      if (free(arena, x, z)) wisp(k, x, z, 0.6 + k.random() * 0.7);
+    }
+    return;
+  }
+  // Weeds stand in the joints of the slabs, where no wheel gets at them.
+  for (let i = 0; i < 90; i++) {
+    const slab = 5.333,
+      along = i % 2;
+    const [x, z] = along
+      ? [Math.round(k.random() * 11 + 0.5) * slab, 10 + k.random() * (d - 11)]
+      : [k.random() * w, 9 + slab * Math.round(k.random() * 6 + 0.5)];
+    if (x > w - 0.3 || z > d - 0.3 || Math.abs(z - d * 0.47) < 3.4 || !free(arena, x, z)) continue;
+    weed(k, x + (k.random() - 0.5) * 0.12, z + (k.random() - 0.5) * 0.12, 0.6 + k.random() * 0.6);
+  }
+  for (let i = 0; i < 60; i++) {
+    const south = i % 2;
+    weed(
+      k,
+      k.random() * w,
+      south ? d - 0.1 - k.random() * 0.3 : 0.15 + k.random() * 0.2,
+      0.9 + k.random() * 0.8,
+    );
+  }
+}

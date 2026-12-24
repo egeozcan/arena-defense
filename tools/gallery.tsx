@@ -80,7 +80,7 @@ function fleetRun(): Run {
       ...stockVehicle(k),
       id: i + 1,
       placed: true,
-      rotation: (turns[i] * Math.PI) / 2,
+      rotation: view === 'drive' && !i ? Number(get('turn', '0')) : (turns[i] * Math.PI) / 2,
       upgrades: digits(ups === 'veteran' ? VETERAN[k] : (ups ?? '')),
     };
     const [x, z] = SPOTS[place][i];

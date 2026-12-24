@@ -6,6 +6,8 @@ export class Painter {
   readonly canvas = document.createElement('canvas');
   readonly ctx: CanvasRenderingContext2D;
   readonly rng: Random;
+  /** How high the ground lies: whatever presses into the painting also shapes it. */
+  relief: Relief | null = null;
 
   constructor(
     readonly width: number,
@@ -104,9 +106,20 @@ export class Painter {
     { gauge = 1.6, width = 0.34, tread = true } = {},
   ) {
     const { ctx } = this;
+    for (const line of this.wheelLines(path, gauge)) {
+      ctx.lineCap = 'butt';
+      this.line(line, color, width, alpha * 0.6);
+      if (tread) this.line(line, color, width * 0.92, alpha, [0.09, 0.13]);
+      ctx.lineCap = 'round';
+      this.relief?.rut(line, width, alpha, tread);
+    }
+  }
+
+  /** Where the left and the right wheels of something run that follows a curve. */
+  private wheelLines(path: number[], gauge: number) {
     const [x0, z0, x1, z1, x2, z2, x3, z3] = path;
     const steps = 48;
-    for (const side of [-gauge / 2, gauge / 2]) {
+    return [-gauge / 2, gauge / 2].map((side) => {
       const points: [number, number][] = [];
       for (let i = 0; i <= steps; i++) {
         const t = i / steps,
@@ -120,11 +133,8 @@ export class Painter {
         dz /= length;
         points.push([x - dz * side, z + dx * side]);
       }
-      ctx.lineCap = 'butt';
-      this.line(points, color, width, alpha * 0.6);
-      if (tread) this.line(points, color, width * 0.92, alpha, [0.09, 0.13]);
-      ctx.lineCap = 'round';
-    }
+      return points;
+    });
   }
 
   /** Shade that hugs the foot of a solid block standing on the floor. */
@@ -190,5 +200,52 @@ export class Painter {
     texture.colorSpace = SRGBColorSpace;
     texture.anisotropy = 4;
     return texture;
+  }
+}
+
+/**
+ * The height of a painted ground, drawn along with it. Red is the height, half way up where it is
+ * level; green are cracks, which stay sharp however close one comes; blue is tarmac.
+ */
+export class Relief extends Painter {
+  constructor(width: number, depth: number, scale: number, seed: number) {
+    super(width, depth, scale, seed);
+    this.fill('#800000');
+  }
+
+  private within(mode: GlobalCompositeOperation, draw: () => void) {
+    this.ctx.globalCompositeOperation = mode;
+    draw();
+    this.ctx.globalCompositeOperation = 'source-over';
+  }
+  /** Whatever is drawn in #00ffff sinks in, by as much as it covers. */
+  sink(draw: () => void) {
+    this.within('multiply', draw);
+  }
+  /** Whatever is drawn in red, green or blue is added to height, cracks or tarmac. */
+  add(draw: () => void) {
+    this.within('lighter', draw);
+  }
+
+  /** A wheel presses the ground down and pushes some of it up at both sides. */
+  rut(line: [number, number][], width: number, weight: number, tread: boolean) {
+    this.ctx.lineCap = 'butt';
+    this.add(() => {
+      for (const [grow, alpha] of [
+        [2.5, 0.12],
+        [1.9, 0.22],
+        [1.5, 0.24],
+      ])
+        this.line(line, '#ff0000', width * grow, Math.min(0.3, weight * alpha));
+    });
+    this.sink(() => {
+      for (const [grow, alpha] of [
+        [1.15, 0.7],
+        [0.85, 0.8],
+      ])
+        this.line(line, '#00ffff', width * grow, Math.min(0.5, weight * alpha));
+      if (tread) this.line(line, '#00ffff', width * 0.8, Math.min(0.4, weight * 0.7), [0.1, 0.12]);
+    });
+    this.ctx.lineCap = 'round';
   }
 }

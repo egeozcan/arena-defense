@@ -12,6 +12,7 @@ import {
   type Dress,
   type Dressing,
 } from './dressing';
+import { SITE_SIDE } from './trackside';
 import { flowers, heap, lorry, pickup, van } from './roadside';
 
 const STEEL = '#5d6b74',
@@ -551,6 +552,7 @@ export const YARD: Dressing = {
   always,
   sides: {
     north: { tall: northTall, low: northLow },
+    south: SITE_SIDE,
     west: {
       tall: (d) => along('west', d, (l) => gate(d, l, true)),
       low: (d) => along('west', d, (l) => gate(d, l, false)),

@@ -43,12 +43,44 @@ const INK = '#27304c',
   LAMP = '#fff3bd',
   RED_LAMP = '#e8362f';
 const SIDES = [-1, 1];
+const KINDS = Object.keys(VEHICLES) as VehicleKind[];
 const { attack: RED, speed: YELLOW, traction: GREEN, unique: CYAN } = UPGRADE_COLORS;
 
 /** 0 to 3: what an upgrade path adds from above grows at its first, third and fifth tier. */
 const stage = (tier: number) => (tier >= 5 ? 3 : tier >= 3 ? 2 : tier >= 1 ? 1 : 0);
 
-function cab(toy: Toy, x: number, y: number, z: number, width: number, hue: string, tall = 1) {
+/** Strokes of the digits 1 to 8, as on a pocket calculator: top, middle, foot, then the uprights. */
+const DIGITS = [
+  '0000110',
+  '1110101',
+  '1110110',
+  '0101110',
+  '1111010',
+  '1111011',
+  '1000110',
+  '1111111',
+];
+/** The vehicle's number, large on a plate on its roof, to be read by whoever faces it. */
+function roofNumber(toy: Toy, x: number, y: number, z: number, digit: number) {
+  const [w, h, t] = [0.32, 0.52, 0.11];
+  toy.box([x, y, z], [w + t + 0.17, 0.07, h + t + 0.15], INK, { round: 0.03 });
+  const bar = (dx: number, dz: number, bw: number, bd: number) =>
+    toy.box([x + dx, y + 0.045, z + dz], [bw, 0.04, bd], '#ffffff', { round: 0.01 });
+  if (digit === 1) {
+    bar(0.02, 0, t * 1.15, h + t);
+    bar(-0.09, -h * 0.42, 0.14, t);
+    return;
+  }
+  const on = [...DIGITS[digit - 1]].map(Number);
+  [-h / 2, 0, h / 2].forEach((dz, i) => on[i] && bar(0, dz, w + t, t));
+  // Left upper, right upper, right lower, left lower.
+  if (on[3]) bar(-w / 2, -h / 4, t, h / 2 + t);
+  if (on[4]) bar(w / 2, -h / 4, t, h / 2 + t);
+  if (on[5]) bar(w / 2, h / 4, t, h / 2 + t);
+  if (on[6]) bar(-w / 2, h / 4, t, h / 2 + t);
+}
+
+function cab(toy: Toy, kind: VehicleKind, [x, y, z]: Vec, width: number, hue: string, tall = 1) {
   const half = width / 2;
   toy.box([x, y + 0.1, z], [width + 0.06, 0.34, 1.1], hue);
   toy.box([x, y + 0.55 * tall, z], [width - 0.06, 0.75 * tall, 0.94], GLASS, { round: 0.05 });
@@ -66,10 +98,9 @@ function cab(toy: Toy, x: number, y: number, z: number, width: number, hue: stri
     round: 0.005,
   });
   toy.box([x, y + tall, z], [width + 0.24, 0.2, 1.26], CREAM, { round: 0.09 });
-  // The roof overhead: a dark gasket below it, a hatch, ribs and a bar of lamps in front.
+  // The roof overhead: a dark gasket below it, its number and a bar of lamps in front.
   toy.box([x, y + tall - 0.11, z], [width + 0.12, 0.08, 1.14], INK, { round: 0.03 });
-  toy.box([x, y + tall + 0.1, z + 0.17], [width * 0.52, 0.06, 0.44], '#e2cfa8', { round: 0.025 });
-  toy.box([x, y + tall + 0.12, z + 0.17], [width * 0.36, 0.06, 0.28], CREAM, { round: 0.025 });
+  roofNumber(toy, x, y + tall + 0.105, z + 0.1, KINDS.indexOf(kind) + 1);
   toy.box([x, y + tall + 0.02, z + 0.64], [width * 0.92, 0.17, 0.1], INK, { round: 0.03 });
   for (const u of [-0.32, 0.32])
     toy.box([x + u * width, y + tall + 0.02, z + 0.68], [width * 0.22, 0.12, 0.09], LAMP, {
@@ -87,7 +118,14 @@ function cab(toy: Toy, x: number, y: number, z: number, width: number, hue: stri
     );
     toy.box([out, y + 0.6 * tall, z + 0.56], [0.13, 0.32, 0.07], INK, { round: 0.03 });
   }
-  toy.rod([x, y + tall + 0.08, z - 0.26], [x, y + tall + 0.32, z - 0.26], 0.17, AMBER, 0.13);
+  for (const side of SIDES)
+    toy.rod(
+      [x + side * width * 0.38, y + tall + 0.08, z - 0.44],
+      [x + side * width * 0.38, y + tall + 0.27, z - 0.44],
+      0.12,
+      side < 0 ? AMBER : INK,
+      0.09,
+    );
 }
 
 function wheels(toy: Toy, hue: string, u: VehicleUpgrades, rearSteers: boolean) {
@@ -221,7 +259,7 @@ function harvester(hue: string, u: VehicleUpgrades): ToyParts {
   louvres(base, [0, 1.33, 0.76], [0.74, 0.72], { rx: 0.4 - Math.PI / 2, count: 5 });
   for (const side of SIDES)
     base.box([side * 0.46, 1.34, 0.74], [0.08, 0.05, 1.0], CREAM, { rx: 0.4, round: 0.015 });
-  cab(base, -0.05, 1.33, -0.4, 1.18, hue);
+  cab(base, 'harvester', [-0.05, 1.33, -0.4], 1.18, hue);
   stack(base, u, -0.62, 1.3, -1.05);
   // The unloading auger, folded along the side.
   base.rod([0.86, 1.45, -1.0], [0.86, 1.86, -1.0], 0.17, INK);
@@ -314,7 +352,7 @@ function sprayer(hue: string, u: VehicleUpgrades): ToyParts {
   const { wheel, axle } = wheels(base, hue, u, false);
   fenders(base, hue);
   base.box([0, 1.02, -0.1], [1.42, 0.62, 2.1], hue);
-  cab(base, 0, 1.33, -0.52, 1.2, hue);
+  cab(base, 'sprayer', [0, 1.33, -0.52], 1.2, hue);
   stack(base, u, 0.7, 1.2, -0.98);
   engine(base, u, 1.25, -1.1);
   tool.turned(
@@ -415,7 +453,7 @@ function baler(hue: string, u: VehicleUpgrades): ToyParts {
   louvres(base, [0, 1.47, 1.06], [0.62, 0.42], { rx: -Math.PI / 2, count: 3 });
   louvres(base, [0, 1.06, 1.47], [0.96, 0.42], { count: 4, hue: PALE });
   stack(base, u, 0.72, 1.16, -1.0);
-  cab(base, 0, 1.3, -0.62, 1.2, hue, 0.86);
+  cab(base, 'baler', [0, 1.3, -0.62], 1.2, hue, 0.86);
   base.box([0, 1.85, 0.3], [0.62, 0.9, 0.52], INK);
   base.box([0, 0.42, 1.6], [1.9, 0.2, 0.62], hue);
   for (const side of SIDES) base.box([side * 0.92, 0.66, 1.6], [0.2, 0.56, 0.6], hue);
@@ -478,7 +516,7 @@ function blower(hue: string, u: VehicleUpgrades): ToyParts {
   base.box([0, 1.04, 0.1], [1.42, 0.64, 2.36], hue);
   louvres(base, [0, 1.04, 1.29], [1.0, 0.4], { count: 4 });
   stack(base, u, 0.74, 1.16, -1.0);
-  cab(base, 0, 1.33, -0.62, 1.2, hue);
+  cab(base, 'blower', [0, 1.33, -0.62], 1.2, hue);
   engine(base, u, 1.25, -1.1);
   upper.rod([0, -0.36, 0.05], [0, -0.16, 0.05], 0.54, INK);
   for (const side of SIDES) {
@@ -560,7 +598,7 @@ function excavator(hue: string, u: VehicleUpgrades): ToyParts {
   for (const side of SIDES) upper.box([side * 0.66, 1.18, 0.74], [0.24, 0.17, 0.07], LAMP);
   upper.box([0.5, 1.4, 0.3], [0.6, 0.06, 0.56], STEEL, { round: 0.02 });
   stack(upper, u, 0.7, 1.55, -1.0);
-  cab(upper, -0.42, 1.38, -0.28, 0.9, hue);
+  cab(upper, 'excavator', [-0.42, 1.38, -0.28], 0.9, hue);
   engine(upper, u, 1.5, -1.1, 0.72);
   tool.plate(
     0,
@@ -669,7 +707,7 @@ function crane(hue: string, u: VehicleUpgrades): ToyParts {
   upper.box([0.46, 1.42, -0.72], [0.74, 0.2, 0.7], hue);
   louvres(upper, [0.46, 1.53, -0.72], [0.52, 0.46], { rx: -Math.PI / 2, count: 4 });
   stack(upper, u, 0.74, 1.36, -1.04);
-  cab(upper, -0.42, 1.38, -0.36, 0.9, hue);
+  cab(upper, 'crane', [-0.42, 1.38, -0.36], 0.9, hue);
   engine(upper, u, 1.5, -1.1, 0.72);
   // The boom leans forward from its foot: thick, then a slimmer bright second stage.
   const along = (s: number, x = 0, lift = 0): Vec => [
@@ -755,7 +793,7 @@ function bulldozer(hue: string, u: VehicleUpgrades): ToyParts {
   for (const x of [-0.42, 0, 0.42])
     base.box([x, 0.55, -1.42], [0.13, 0.62, 0.17], STEEL, { rx: 0.25 });
   base.box([0, 1.04, -0.5], [1.76, 0.44, 1.2], hue);
-  cab(base, 0, 1.33, -0.46, 1.2, hue);
+  cab(base, 'bulldozer', [0, 1.33, -0.46], 1.2, hue);
   engine(base, u, 1.25, -1.05, 0.72);
   const wide = 1.46 + (u.unique >= 5 ? 0.4 : stage(u.unique) * 0.1);
   const tall = u.unique >= 4 ? 0.25 : 0;
@@ -863,7 +901,7 @@ function mixer(hue: string, u: VehicleUpgrades): ToyParts {
   stack(base, u, 0.74, 1.3, 0.36);
   base.box([0, 0.66, 1.68], [1.76, 0.22, 0.22], INK);
   base.box([0, 1.24, -0.62], [1.6, 0.26, 2.1], STEEL);
-  cab(base, 0, 1.2, 1.06, 1.28, hue, 0.84);
+  cab(base, 'mixer', [0, 1.2, 1.06], 1.28, hue, 0.84);
   engine(base, u, 1.3, -1.5);
   for (const side of SIDES) base.box([side * 0.62, 1.7, -1.5], [0.2, 1.1, 0.24], INK, { rx: 0.1 });
   // Staves of two colours wound round the drum show that it turns.
