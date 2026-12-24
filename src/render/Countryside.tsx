@@ -20,7 +20,7 @@ import { Grass, plantAt, Plants, useWind, wind, type Plant } from './Foliage';
 import type { PlantKind } from './foliage-shapes';
 import { groundMaterial } from './ground-material';
 import { APRON, groundTextures, LAND } from './ground-paint';
-import { mountains } from './mountains';
+import { mountainGeometry, mountainMaterial } from './mountains';
 import { useCalm, useQuality } from './motion';
 import { PropKit } from './prop-kit';
 import { propPaint } from './surface-paint';
@@ -92,7 +92,7 @@ const FIELDS = ['#e9cf63', '#b9d65c', '#7cba4d', '#d8b456', '#a2cc5e'];
 
 /**
  * Rolling country that closes the horizon, only seen from near the ground: a patchwork of
- * fields, a wooded ridge and blue mountains. Distance is painted in, so it costs one draw call.
+ * fields, a wooded ridge and blue mountains. Distance is painted in.
  */
 export function Hills({ arena: { width, depth, kind } }: { arena: Arena }) {
   const geometry = useMemo(() => {
@@ -102,7 +102,6 @@ export function Hills({ arena: { width, depth, kind } }: { arena: Arena }) {
       sun = new Vector3(-0.5, 0.75, 0.4).normalize(),
       color = new Color(),
       tint = new Color();
-    mountains(kind, at, paint);
     (kind === 'barn' ? RIDGES : PLAINS).forEach((ridge, layer) => {
       const [around, rows] = [336, [14, 18][layer]];
       const fine = around / 168;
@@ -226,11 +225,25 @@ export function Hills({ arena: { width, depth, kind } }: { arena: Arena }) {
     g.setAttribute('color', new Float32BufferAttribute(paint, 3));
     return g;
   }, [kind]);
+  const peaks = useMemo(
+    () => ({ geometry: mountainGeometry(kind), material: mountainMaterial(kind) }),
+    [kind],
+  );
   useEffect(() => () => geometry.dispose(), [geometry]);
+  useEffect(
+    () => () => {
+      peaks.geometry.dispose();
+      peaks.material.dispose();
+    },
+    [peaks],
+  );
   return (
-    <mesh geometry={geometry} position={[width / 2, LOW, depth / 2]} raycast={() => null}>
-      <meshBasicMaterial vertexColors side={2} fog={false} toneMapped={false} />
-    </mesh>
+    <group position={[width / 2, LOW, depth / 2]}>
+      <mesh {...peaks} raycast={() => null} />
+      <mesh geometry={geometry} raycast={() => null}>
+        <meshBasicMaterial vertexColors side={2} fog={false} toneMapped={false} />
+      </mesh>
+    </group>
   );
 }
 

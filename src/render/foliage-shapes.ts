@@ -282,9 +282,17 @@ function broadleaf(kind: TreeKind, rich: boolean) {
     lobes.some(
       ([x, y, z, r], i) => i !== self && Math.hypot(p.x - x, p.y - y, p.z - z) < r * share,
     );
-  const sky = (p: Vector3, n: Vector3) => {
+  // Every bough is a cushion of its own: bright on top, deep below and where it meets the next.
+  const sky = (p: Vector3, n: Vector3, self: number) => {
     const up = (p.y - low) / (high - low);
-    return Math.min(1, Math.max(0, 0.1 + up * 0.55 + (n.y * 0.5 + 0.5) * 0.42));
+    let crease = 0;
+    lobes.forEach(([x, y, z, r], i) => {
+      if (i !== self) crease = Math.max(crease, 1.32 - Math.hypot(p.x - x, p.y - y, p.z - z) / r);
+    });
+    return Math.min(
+      1,
+      Math.max(0, 0.02 + up * 0.36 + (n.y * 0.5 + 0.5) ** 1.3 * 0.72 - crease * 0.85),
+    );
   };
   if (!bush) trunk(h, 1.75, 0.2, 0.12, rich ? 3 : 0);
   // The dark heart closes the crown behind its leaves.
@@ -295,7 +303,7 @@ function broadleaf(kind: TreeKind, rich: boolean) {
       core,
       (p) => {
         const n = p.clone().sub(middle).normalize();
-        return [sky(p, n) * (rich ? 0.42 : 0.9), rich ? 0.4 : 0.6, 0.5, 0];
+        return [sky(p, n, self) * (rich ? 0.42 : 0.9), rich ? 0.4 : 0.6, 0.5, 0];
       },
       (p) => !buried(p, self, 0.8),
     );
@@ -319,14 +327,14 @@ function broadleaf(kind: TreeKind, rich: boolean) {
       const facing = out
         .clone()
         .addScaledVector(UP, 0.28)
-        .add(new Vector3(rng.next() - 0.5, rng.next() - 0.5, rng.next() - 0.5).multiplyScalar(0.95))
+        .add(new Vector3(rng.next() - 0.5, rng.next() - 0.5, rng.next() - 0.5).multiplyScalar(0.7))
         .normalize();
       const shade = (at: Vector3) =>
         at
           .clone()
           .sub(lobe)
           .normalize()
-          .multiplyScalar(0.62)
+          .multiplyScalar(1.5)
           .add(at.clone().sub(middle).normalize())
           .normalize();
       card(
@@ -336,7 +344,7 @@ function broadleaf(kind: TreeKind, rich: boolean) {
         rng.next() * 6.28,
         size * (0.82 + rng.next() * 0.42),
         shade,
-        sky(p, out),
+        sky(p, out, self),
         rng.next(),
         bush ? 0.5 : 1,
         [0, rng.next() < 0.5 ? 0 : 1],

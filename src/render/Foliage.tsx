@@ -73,11 +73,11 @@ function leafMaterial(rich: boolean) {
         #endif
         float grey = diffuseColor.r;
         // Down in the crown a green turns cool and deep; on top it catches the sun.
-        vec3 deep = lit * vec3(0.3, 0.46, 0.46);
-        vec3 high = min(lit * vec3(1.14, 1.09, 0.9) + vec3(0.02, 0.018, 0.0), vec3(1.0));
-        float sky = clamp(vLeaf.x + (vLeaf.y - 0.5) * 0.24, 0.0, 1.0);
+        vec3 deep = lit * vec3(0.24, 0.42, 0.5);
+        vec3 high = min(lit * vec3(1.3, 1.16, 0.84) + vec3(0.035, 0.03, 0.0), vec3(1.0));
+        float sky = clamp(vLeaf.x + (vLeaf.y - 0.5) * 0.12, 0.0, 1.0);
         vec3 leaf = mix(deep, mix(lit, high, smoothstep(0.62, 1.0, sky)), smoothstep(0.02, 0.8, sky));
-        leaf *= mix(0.8, 1.5, grey) * mix(0.93, 1.07, fract(vLeaf.y * 7.3));
+        leaf *= mix(0.9, 1.36, grey) * mix(0.96, 1.04, fract(vLeaf.y * 7.3));
         // No two trees and no two sprigs are quite the same green.
         float patchy = sin(vRoot.x * 0.61) * sin(vRoot.z * 0.53 + 1.3) * 0.5 + 0.5;
         leaf *= mix(vec3(0.94, 1.0, 1.05), vec3(1.08, 1.0, 0.86), patchy);

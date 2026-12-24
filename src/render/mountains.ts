@@ -1,4 +1,13 @@
-import { Color, MathUtils, Vector3 } from 'three';
+import {
+  BufferGeometry,
+  Color,
+  DoubleSide,
+  Float32BufferAttribute,
+  MathUtils,
+  ShaderMaterial,
+  Vector2,
+  Vector3,
+} from 'three';
 import { type ArenaKind, Random } from '../sim/data';
 import { noise } from './finale-kit';
 
@@ -66,6 +75,8 @@ const TOWN: Range[] = [
     snow: 2,
   },
 ];
+
+const RANGES: Record<ArenaKind, Range[]> = { barn: FARM, yard: TOWN };
 
 /** Noise without a grid: two layers, turned against each other. */
 const soft = (x: number, z: number) =>
@@ -136,97 +147,146 @@ function height({ stride, from, to }: Range, near: Peak[], x: number, z: number)
     // Steep at the summit, and easing off toward the ground.
     top = Math.max(top, high * (1 - out) * (1 - 0.3 * Math.min(1, out)));
   }
-  // The summit stays whole; below it every face is cut up by gullies, large ones and then small.
+  // The summit stays whole; below it a few broad spurs run down between hollows.
   const cut = Math.max(0, top) * (1 - top * 0.45),
     size = stride / 56;
-  top +=
-    cut *
-    ((crest(x / (17 * size) + 3, z / (17 * size)) - 0.72) * 0.62 +
-      (crest(x / (6.5 * size), z / (6.5 * size) + 5) - 0.72) * 0.2);
+  top += cut * (crest(x / (23 * size) + 3, z / (23 * size)) - 0.72) * 0.52;
   const t = MathUtils.clamp((Math.hypot(x, z) - from) / (to - from), 0, 1);
   return Math.max(top, 0.05) * Math.sin(Math.min(1, t * 2.4) * Math.PI * 0.5);
 }
 
-const SNOW = ['#fffaf0', '#9dbdee'];
+/** Both ranges as one mesh. `aRock` is the height from 0 to about 1 and the number of the range. */
+export function mountainGeometry(kind: ArenaKind) {
+  const at: number[] = [],
+    normal: number[] = [],
+    rock: number[] = [],
+    index: number[] = [];
+  const n = new Vector3();
+  RANGES[kind].forEach((range, layer) => {
+    const { from, to, rise } = range,
+      [around, rows] = [760, 30],
+      first = rock.length / 2;
+    const standing = peaks(range);
+    for (let i = 0; i < around; i++)
+      for (let k = 0; k <= rows; k++) {
+        const a = (i / around) * Math.PI * 2,
+          r = from + (to - from) * (k / rows);
+        const [x, z] = [Math.cos(a) * r, Math.sin(a) * r];
+        const near = standing.filter((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < p.reach ** 2);
+        const e = 1.1,
+          here = height(range, near, x, z);
+        n.set(
+          (here - height(range, near, x + e, z)) * rise,
+          e,
+          (here - height(range, near, x, z + e)) * rise,
+        ).normalize();
+        at.push(x, here * rise - 1, z);
+        normal.push(n.x, n.y, n.z);
+        rock.push(here, layer);
+        if (k === rows) continue;
+        const [here0, there] = [
+          first + i * (rows + 1) + k,
+          first + ((i + 1) % around) * (rows + 1) + k,
+        ];
+        index.push(here0, here0 + 1, there, there, here0 + 1, there + 1);
+      }
+  });
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(at, 3));
+  geometry.setAttribute('normal', new Float32BufferAttribute(normal, 3));
+  geometry.setAttribute('aRock', new Float32BufferAttribute(rock, 2));
+  geometry.setIndex(index);
+  return geometry;
+}
+
+const vertexShader = /* glsl */ `
+  attribute vec2 aRock;
+  varying vec2 vRock;
+  varying vec3 vAt;
+  varying vec3 vN;
+  void main() {
+    vRock = aRock;
+    vAt = position;
+    vN = normal;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }`;
+const fragmentShader = /* glsl */ `
+  uniform vec3 uLit[2];
+  uniform vec3 uShade[2];
+  uniform vec3 uGreen[2];
+  uniform vec3 uHaze;
+  uniform vec2 uVeil;
+  uniform vec2 uSnow;
+  varying vec2 vRock;
+  varying vec3 vAt;
+  varying vec3 vN;
+  float spot(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(spot(i), spot(i + vec2(1.0, 0.0)), f.x),
+      mix(spot(i + vec2(0.0, 1.0)), spot(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+  // The edge of a brush stroke: crisp, whatever the distance.
+  float stroke(float at, float value) {
+    float soft = max(fwidth(value) * 1.2, 0.012);
+    return smoothstep(at - soft, at + soft, value);
+  }
+  void main() {
+    bool front = vRock.y > 0.5;
+    vec3 lit = front ? uLit[1] : uLit[0], shade = front ? uShade[1] : uShade[0];
+    vec3 green = front ? uGreen[1] : uGreen[0];
+    float high = vRock.x;
+    vec3 n = normalize(vN);
+    // Along the slope and up it, as the eye sees them from the middle of the country.
+    vec2 wall = vec2(atan(vAt.z, vAt.x) * 200.0, vAt.y);
+    float ragged = noise(wall / vec2(5.0, 9.0)) * 0.6 + noise(wall / vec2(1.9, 3.4) + 7.0) * 0.4;
+    // Lit from the side, or they would have no form: three clean tones, cut with a palette knife.
+    float light = dot(n, normalize(vec3(-0.8, 0.42, -0.24))) + (ragged - 0.5) * 0.16;
+    float day = stroke(0.2, light);
+    vec3 half0 = mix(shade, lit, 0.42);
+    vec3 color = mix(mix(shade, half0, stroke(0.02, light)), lit, day);
+    color = mix(color, lit * 1.12 + 0.015, stroke(0.52, light));
+    // A few ledges of darker stone lie across it, tilted like the rest of the land.
+    float ledge = noise(vec2(wall.x / 26.0 + 7.0, (wall.y + wall.x * 0.1) / 4.2));
+    color *= 1.0 - 0.13 * stroke(0.64, ledge) * (0.4 + 0.6 * day);
+    // Woods climb as far as it is neither high nor steep, and end in single trees.
+    float wooded = stroke(0.12, n.y * 0.5 - high + (ragged - 0.5) * 0.4);
+    color = mix(color, green * (0.66 + 0.5 * day), wooded * 0.86);
+    // Snow keeps to the shelves and the shade, and runs down the hollows in tongues.
+    float line = front ? uSnow.y : uSnow.x;
+    float tongue = noise(vec2(wall.x / 7.5 + 3.0, wall.y / 26.0)) - 0.5;
+    float lies = stroke(line, high + tongue * 0.34 + (ragged - 0.5) * 0.1 + (n.y - 0.45) * 0.12);
+    vec3 snow = mix(vec3(0.33, 0.51, 0.86), vec3(0.6, 0.74, 0.97), stroke(0.0, light));
+    snow = mix(snow, vec3(1.0, 0.95, 0.86), stroke(0.16, light));
+    color = mix(color, snow, lies);
+    float veil = (front ? uVeil.y : uVeil.x) + max(0.0, 1.0 - high * 2.4) * 0.5;
+    gl_FragColor = vec4(mix(color, uHaze, min(0.95, veil)), 1.0);
+    #include <colorspace_fragment>
+  }`;
 
 /**
- * Adds the mountains to a list of corners and their colours. All light is painted in: a warm side
- * and a cool one, snow that runs down the gullies, woods at the feet, and haze between the ranges.
+ * All their light is painted in: a warm side and a cool one, snow in the hollows, woods at the
+ * feet, and haze between the ranges.
  */
-export function mountains(kind: ArenaKind, at: number[], paint: number[]) {
-  // Air this thick has the colour of the sky behind it.
-  const haze = new Color(kind === 'barn' ? '#a4cdee' : '#d3d3e0');
-  // They are lit from the side, or they would have no form.
-  const slant = new Vector3(-0.8, 0.42, -0.24).normalize();
-  const [color, tint, n] = [new Color(), new Color(), new Vector3()];
-  for (const range of kind === 'barn' ? FARM : TOWN) {
-    const { from, to, rise } = range;
-    const [around, rows] = [1040, 32];
-    const standing = peaks(range);
-    const close = (x: number, z: number) =>
-      standing.filter((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < p.reach ** 2);
-    const [lit, shade, green] = [range.lit, range.shade, range.green].map((hex) => new Color(hex)),
-      snow = SNOW.map((hex) => new Color(hex));
-    const spot = (i: number, k: number) => {
-      const a = ((i % around) / around) * Math.PI * 2,
-        r = from + (to - from) * (k / rows);
-      const [x, z] = [Math.cos(a) * r, Math.sin(a) * r];
-      return new Vector3(x, height(range, close(x, z), x, z) * rise - 1, z);
-    };
-    const grid = Array.from({ length: around }, (_, i) =>
-      Array.from({ length: rows + 1 }, (_, k) => spot(i, k)),
-    );
-    const tones = grid.map((column) =>
-      column.map(({ x, y, z }) => {
-        const e = 1.1,
-          here = y + 1,
-          near = close(x, z);
-        n.set(
-          here - height(range, near, x + e, z) * rise,
-          e,
-          here - height(range, near, x, z + e) * rise,
-        ).normalize();
-        const light = n.dot(slant),
-          high = here / rise,
-          rough = soft(x / 7 + 3, z / 7);
-        // Two clear tones with a short way between them, as one would paint it.
-        const day = MathUtils.smoothstep(light + (rough - 0.5) * 0.06, 0.06, 0.5);
-        color.copy(shade).lerp(lit, day);
-        color.multiplyScalar(0.95 + rough * 0.1);
-        // Bands of darker stone lie across it, tilted like the rest of the land.
-        const band = noise(x / 40 + 7, (y + x * 0.12 - z * 0.08) / 3.4);
-        color.multiplyScalar(1 - 0.17 * MathUtils.smoothstep(band, 0.52, 0.7));
-        // Woods climb as far as it is neither high nor steep.
-        const wooded = MathUtils.smoothstep(n.y * 0.5 - high + rough * 0.22, 0.02, 0.2);
-        tint.copy(green).multiplyScalar(0.62 + day * 0.5);
-        color.lerp(tint, wooded * 0.85);
-        // Its edge is drawn in teeth: long ones down the gullies, short ones on the ribs.
-        const teeth = Math.abs(((x * 0.7 + z * 0.9) / 7 + rough * 1.4) % 1) * 2 - 1;
-        const lies = MathUtils.smoothstep(
-          high + (Math.abs(teeth) - 0.5) * 0.13 + (rough - 0.5) * 0.12,
-          range.snow - 0.02,
-          range.snow + 0.02,
-        );
-        color.lerp(tint.copy(snow[1]).lerp(snow[0], MathUtils.smoothstep(light, -0.06, 0.4)), lies);
-        const foot = Math.max(0, 1 - high * 2.4) * 0.5;
-        return color.clone().lerp(haze, Math.min(0.95, range.haze + foot));
-      }),
-    );
-    const corner = (i: number, k: number) => {
-      const p = grid[i % around][k],
-        c = tones[i % around][k];
-      at.push(p.x, p.y, p.z);
-      paint.push(c.r, c.g, c.b);
-    };
-    for (let i = 0; i < around; i++)
-      for (let k = 0; k < rows; k++) {
-        // The far side of the last crest is never seen.
-        corner(i, k);
-        corner(i, k + 1);
-        corner(i + 1, k);
-        corner(i + 1, k);
-        corner(i, k + 1);
-        corner(i + 1, k + 1);
-      }
-  }
+export function mountainMaterial(kind: ArenaKind) {
+  const [far, front] = RANGES[kind];
+  const both = (pick: (range: Range) => string) => ({
+    value: [new Color(pick(far)), new Color(pick(front))],
+  });
+  return new ShaderMaterial({
+    vertexShader,
+    fragmentShader,
+    side: DoubleSide,
+    toneMapped: false,
+    uniforms: {
+      uLit: both((range) => range.lit),
+      uShade: both((range) => range.shade),
+      uGreen: both((range) => range.green),
+      // Air this thick has the colour of the sky behind it.
+      uHaze: { value: new Color(kind === 'barn' ? '#a4cdee' : '#d3d3e0') },
+      uVeil: { value: new Vector2(far.haze, front.haze) },
+      uSnow: { value: new Vector2(far.snow, front.snow) },
+    },
+  });
 }
