@@ -62,7 +62,10 @@ const wear: Record<Finish, string> = {
     // The day's dust: it covers the lower third, thins out upwards in one broad slope, and rests on
     // whatever is flat. It takes the shine with it.
     float dusty = smoothstep(1.5, 0.2, vHeight + (near4.b - 0.5) * 0.24) * (0.72 + 0.28 * near4.b);
-    base = mix(base, mix(base * 0.7, vec3(0.3, 0.205, 0.12), 0.62), dusty * 0.62);
+    // Thin dust greys a colour. Mixed like paint, brown would turn red into orange.
+    float pigment = dot(base, vec3(0.3, 0.59, 0.11));
+    base = mix(base, mix(base, vec3(pigment), 0.3) * 0.66, dusty * 0.5);
+    base = mix(base, vec3(0.27, 0.19, 0.12), dusty * dusty * 0.34);
     rough += (near4.a - 0.5) * 0.1 + chip * 0.1 + dusty * 0.55;
     metal = mix(metal, 0.75, chip * 0.8);
     dull = max(chip, dusty);`,

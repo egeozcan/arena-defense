@@ -3,6 +3,7 @@ import { Hose, Plate, Rod, Stripes } from './construction-parts';
 import {
   Armour,
   Band,
+  Hoop,
   Bar,
   Bolts,
   Both,
@@ -551,7 +552,7 @@ export function harvesterTools(u: VehicleUpgrades, paint: string, turning: boole
                 />
                 {/* A collar clamps the duct, and a casting carries it down to a foot that is bolted
                     to the header. */}
-                <Band
+                <Hoop
                   at={[s * THRESHER[0], THRESHER[1], THRESHER[2] - 0.02]}
                   way="z"
                   r={THRESHER_R * 1.05}
@@ -945,7 +946,18 @@ export function sprayerTank(u: VehicleUpgrades, paint: string) {
                     [0, 0.165],
                   ]}
                 />
-                <Band at={[0, 0, 0.56]} way="z" r={0.1} wide={0.035} color={unique} />
+                <Hoop at={[0, 0, 0.56]} way="z" r={0.1} wide={0.035} color={unique} />
+                <Spun
+                  way="z"
+                  at={[0, 0, 0.5]}
+                  color="#101a22"
+                  finish="satin"
+                  outline={[
+                    [0.066, 0],
+                    [0.066, 0.012],
+                    [0, 0.012],
+                  ]}
+                />
               </group>
             ))}
           </group>

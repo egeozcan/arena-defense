@@ -17,7 +17,7 @@ const YELLOW: Plumage = { body: '#ffc002', wing: '#ffa800', breast: '#ffd65a' },
 /** No two of the crew hatched from the same nest, and each stands out from the paint of its cab. */
 export const PLUMAGE: Record<VehicleKind, Plumage> = {
   harvester: YELLOW,
-  sprayer: { body: '#9a6236', wing: '#7c4a26', breast: '#d6a56c', bill: '#ffa21c' },
+  sprayer: { body: '#9a6236', wing: '#7c4a26', breast: '#d6a56c', head: '#f2bd62' },
   baler: WHITE,
   blower: YELLOW,
   excavator: WHITE,
