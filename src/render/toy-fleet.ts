@@ -103,6 +103,11 @@ function cab(toy: Toy, kind: VehicleKind, [x, y, z]: Vec, width: number, hue: st
   // The roof overhead: a dark gasket below it, its number and a bar of lamps in front.
   toy.box([x, y + tall - 0.11, z], [width + 0.12, 0.08, 1.14], INK, { round: 0.03 });
   roofNumber(toy, x, y + tall + 0.105, z + 0.1, KINDS.indexOf(kind) + 1);
+  // Rails in the machine's own colour, so that no roof is like the next.
+  for (const side of SIDES)
+    toy.box([x + side * (half + 0.045), y + tall + 0.09, z], [0.12, 0.08, 1.02], hue, {
+      round: 0.03,
+    });
   toy.box([x, y + tall + 0.02, z + 0.64], [width * 0.92, 0.17, 0.1], INK, { round: 0.03 });
   for (const u of [-0.32, 0.32])
     toy.box([x + u * width, y + tall + 0.02, z + 0.68], [width * 0.22, 0.12, 0.09], LAMP, {

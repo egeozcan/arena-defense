@@ -324,8 +324,11 @@ const fragmentShader = /* glsl */ `
       // How far in from the rim: paint swells up right behind it.
       float body = reach - away;
       // At a flat angle one pixel spans a hand's breadth of it, and the edge has to be as soft.
+      float step1 = length(dFdx(vP)), step2 = length(dFdy(vP));
       float blur = clamp(0.6 * (fwidth(vP.x) + fwidth(vP.y)), 0.012, 0.3), crisp = 1.0 - smoothstep(0.08, 0.2, blur);
-      a = smoothstep(-blur * 0.5, blur * 0.5, body);
+      // How flat one looks at it: 0 from overhead, 1 from the seat of a machine.
+      float flatly = smoothstep(1.8, 4.5, max(step1, step2) / max(1e-5, min(step1, step2)));
+      a = smoothstep(-0.6, 0.6, body / clamp(fwidth(body), 0.012, 0.3));
       // Drops lie around it, each round and whole.
       vec2 cell = floor(vP * 4.6 + seed), near = fract(vP * 4.6 + seed) - 0.5;
       vec2 drift = vec2(luck(cell + 1.7), luck(cell + 5.1)) - 0.5;
@@ -342,6 +345,12 @@ const fragmentShader = /* glsl */ `
       float gleam = smoothstep(0.06, 0.085, body) * smoothstep(0.15, 0.11, body) * sunny;
       gleam += smoothstep(0.74, 0.8, grain) * smoothstep(0.12, 0.2, body) * 0.6;
       color = mix(color, vec3(1.0, 0.985, 0.94), min(0.8, gleam * 0.85) * (1.0 - dry) * crisp);
+      // From the seat the bright sky lies in whatever is still wet: broad sheets of it on the
+      // swollen middle, and the near side of every swelling in its own shade.
+      float swell = cloudy(vP * 2.3 + seed * 5.0);
+      float sheet = smoothstep(0.5, 0.64, swell) * smoothstep(0.04, 0.16, body);
+      color = mix(color, color * vec3(0.62, 0.52, 0.68), flatly * smoothstep(0.42, 0.3, swell) * 0.7);
+      color = mix(color, mix(color, vec3(1.0, 0.97, 0.98), 0.62), flatly * sheet * (1.0 - dry));
       // Dry it is a shade deeper, without its shine, and worn off the highest grains of the floor.
       color = mix(color, color * vec3(0.9, 0.86, 0.9), dry);
       a *= 1.0 - dry * 0.45 * smoothstep(0.5, 0.3, grain);

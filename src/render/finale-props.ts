@@ -18,6 +18,7 @@ import { bale } from './dressing';
 import type { PlantKind } from './foliage-shapes';
 import { countyDuck, crookedMill } from './landmarks';
 import { PropKit } from './prop-kit';
+import { lamplight } from './lamplight';
 import { rollBale } from './roadside';
 import { container } from './yard-dressing';
 
@@ -182,6 +183,26 @@ export function grandBarn(
   slab(knee, kneeY, half + 0.55, eave - 0.55);
   // The way in: warm inside, both leaves slid aside on an iron rail.
   k.box(0, doorH / 2, z - 0.1, doorW * 2, doorH, 0.1, { color: '#4a2413', made: 'plain' });
+  const lamp: [number, number, number] = [doorW * 0.12, doorH * 0.72, z],
+    lit = lamplight(lamp, { dim: '#3d1c12', warm: '#ffb45c', reach: doorW * 0.62 }),
+    planks = Math.round(doorW * 4);
+  for (let i = 0; i < planks; i++)
+    for (let n = 0; n < 9; n++) {
+      const x = ((i + 0.5) / planks - 0.5) * doorW * 2,
+        y = ((n + 0.5) / 9) * doorH;
+      k.box(x, y, z - 0.05, (doorW * 2) / planks - 0.03, doorH / 9, 0.03, {
+        color: lit(x, y, z, k.random()),
+        made: 'plain',
+        bevel: 0,
+      });
+    }
+  // The lamp on its cord, and a loft beam and a ladder in front of the light.
+  k.box(lamp[0], (lamp[1] + doorH) / 2, z, 0.05, doorH - lamp[1], 0.03, { color: INK });
+  k.ball(lamp[0], lamp[1], z, 0.2, { color: '#fff3c8', made: 'plain' });
+  for (const x of [-0.62, -0.42])
+    k.box(x * doorW, doorH * 0.46, z, 0.09, doorH * 0.92, 0.05, { color: '#3a1c10' });
+  for (let y = 0.3; y < doorH * 0.9; y += 0.42)
+    k.box(-0.52 * doorW, y, z + 0.01, 0.2 * doorW, 0.07, 0.04, { color: '#3a1c10' });
   for (let i = 0; i < 5; i++)
     bale(k, (i - 2) * 1.1 * (doorW / 2.8), (i % 2) * 0.8, z - 0.06, 1.05, 0.8, 0.3);
   k.box(0, doorH + 0.24, z + 0.24, doorW * 5.4, 0.16, 0.12, { color: INK, made: 'metal' });

@@ -14,6 +14,7 @@ import {
 } from './dressing';
 import { FARM_SIDE } from './trackside';
 import { silo } from './buildings';
+import { lamplight } from './lamplight';
 import { baleLoad, flowers, pickup, rollBale } from './roadside';
 
 const TEAL = '#3f8086',
@@ -118,6 +119,27 @@ function roofAt(u: number) {
   const x = Math.abs(u);
   return x > 4.7 ? 3.5 + ((HALF - x) / (HALF - 4.7)) * 2.5 : 6 + ((4.7 - x) / 4.7) * 1.5;
 }
+/** The floor and the back wall of the barn as its lamp lights them. */
+function litBoards(glow: PropKit, lamp: [number, number, number]) {
+  const lit = lamplight(lamp, { dim: '#2b1a12', warm: '#d98d45' }),
+    boards = 16,
+    wide = (DOOR * 2) / boards;
+  const tone = (x: number, y: number, z: number) => ({
+    color: lit(x, y, z, glow.random()),
+    bevel: 0,
+  });
+  for (let i = 0; i < boards; i++) {
+    const x = -DOOR + (i + 0.5) * wide;
+    for (let n = 0; n < 6; n++) {
+      const z = -0.75 - n * 0.6;
+      glow.box(x, 0.04, z, wide - 0.03, 0.04, 0.6, tone(x, 0, z));
+    }
+    for (let n = 0; n < 5; n++) {
+      const y = 0.4 + n * 0.62;
+      glow.box(x, y, -4.02, wide - 0.03, 0.62, 0.04, tone(x, y, -4));
+    }
+  }
+}
 function barnHouse(d: Dress, x: number) {
   const { solid: k, glow, rich } = d;
   k.group(x, 0, 0, 0, () =>
@@ -165,6 +187,7 @@ function barnHouse(d: Dress, x: number) {
       const gloom = '#3a271b';
       k.box(0, 0, -2.2, DOOR * 2, 0.06, 4, { color: '#54392a' });
       k.box(0, 1.7, -4.1, DOOR * 2, 3.4, 0.1, { color: gloom });
+      litBoards(glow, [0.5, 2.75, -1.7]);
       for (const s of [-1, 1]) {
         k.box(s * (DOOR + 0.05), 1.7, -2.2, 0.1, 3.4, 4, { color: '#432d1f' });
         k.box(s * (HALF - 0.1), 1.8, -deep / 2 - 0.2, 0.2, 3.6, deep, { color: '#3a7a80' });

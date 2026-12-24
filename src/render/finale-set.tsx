@@ -199,8 +199,8 @@ function rutGeometry() {
           const turn = (t * long) / 0.42 - side * 0.8 + (v < 0 ? 0 : 0.5);
           const lug = MathUtils.smoothstep(
             Math.abs(turn - Math.floor(turn) - 0.5) * 2 + (crumb - 0.5) * 0.16,
-            0.36,
-            0.5,
+            0.42,
+            0.52,
           );
           const bed = side < 0.58 ? 1 : 0;
           const edge = MathUtils.smoothstep(1 - side, 0, 0.12);
@@ -209,14 +209,17 @@ function rutGeometry() {
             -0.012 +
               edge * 0.02 +
               lip * deep * (0.02 + 0.05 * rough + 0.075 * broken) +
-              bed * lug * deep * 0.045,
+              // What stands between two slots has dried and crumbles along its edges.
+              bed * lug * deep * (0.034 + 0.03 * Math.min(1, broken)) +
+              bed * 0.012 * noise(x * 21, z * 21 + 9),
             z,
           );
           uv.push(x / 5, z / 5);
           const tone =
             0.9 +
             0.2 * noise(x * 0.16 + 9, z * 0.2) +
-            lip * deep * (0.34 * Math.min(1, broken) - 0.14) -
+            lip * deep * (0.34 * Math.min(1, broken) - 0.14) +
+            bed * lug * deep * (0.42 * Math.min(1, broken) - 0.2) -
             bed * (1 - lug * 0.75) * deep * 0.5;
           // Down in it the earth is still damp: browner than what the sun has dried.
           paint.push(tone, tone * (1 - bed * deep * 0.12), tone * (1 - bed * deep * 0.16));

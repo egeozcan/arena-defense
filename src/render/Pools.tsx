@@ -48,7 +48,7 @@ function runTogether({ w, d }: PoolPlace, rng: Random) {
     return Math.min(1, far);
   });
   // Water draws itself together: no corner is left where two of them meet.
-  for (let n = 0; n < 5; n++)
+  for (let n = 0; n < 9; n++)
     shore = shore.map(
       (far, i) => (shore[(i + ROUND - 1) % ROUND] + far * 2 + shore[(i + 1) % ROUND]) / 4,
     );
@@ -90,7 +90,7 @@ function pour(
       );
       const r = full * (1 - (wobble * dent) / total);
       if (lobed) {
-        const far = lobed[i] * (1 - 0.12 * dent);
+        const far = lobed[i] * (1 - 0.05 * dent);
         return [c * far * rx, s * far * rx];
       }
       return [c * r * rx, s * r * rz];
@@ -123,8 +123,8 @@ function pour(
   const { x, z, w, d } = place;
   spill(x, z, w / 2, d / 2, uneven, lobes);
   // The corners that the rounding leaves free catch the splashes.
-  for (let n = 0; n < 9; n++) {
-    const r = 0.05 + rng.next() * 0.13,
+  for (let n = 0; n < (lobes ? 4 : 9); n++) {
+    const r = (lobes ? 0.08 : 0.05) + rng.next() * 0.13,
       sx = n % 2 ? 1 : -1,
       sz = n % 4 < 2 ? 1 : -1;
     spill(
@@ -270,7 +270,7 @@ const RAIN = /* glsl */ `
     c = mix(c, sky, mirror) + vec3(1.0, 0.95, 0.84) * (pow(sun, 420.0) * 1.8 + pow(sun, 30.0) * 0.2);
     // A bright line where the water clings to the ground.
     c += vec3(0.22) * smoothstep(0.05, 0.02, shore) * smoothstep(0.0, 0.02, shore);
-    float a = mix(0.35, 0.88, smoothstep(0.0, isOrthographic ? 0.1 : 0.3, shore)) * smoothstep(0.0, 0.012, shore);`;
+    float a = mix(isOrthographic ? 0.12 : 0.35, 0.88, smoothstep(0.0, isOrthographic ? 0.16 : 0.3, shore)) * smoothstep(0.0, 0.012, shore);`;
 
 function liquid(kind: 'oil' | 'rain') {
   const oil = kind === 'oil';
