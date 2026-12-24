@@ -542,6 +542,41 @@ function scaffold(k: PropKit, w: number, h: number, z: number, net: string) {
   }
 }
 
+/** What stands about on a floor that is being worked on, `y` being its top. */
+function working(k: PropKit, w: number, d: number, y: number) {
+  const wood = { color: '#c9995c', made: 'wood' as Surface, vary: 0.16 };
+  k.group(w * 0.3, y, d * 0.2, 0.12, () => {
+    k.box(0, 0.08, 0, 1.7, 0.14, 1.2, wood);
+    for (let i = 0; i < 9; i++)
+      k.box(-0.54 + (i % 3) * 0.54, 0.36 + Math.floor(i / 3) * 0.4, 0, 0.5, 0.38, 1.05, {
+        color: BRICK,
+        made: 'stone',
+        vary: 0.2,
+        bevel: 0.03,
+      });
+  });
+  k.group(-w * 0.32, y, d * 0.27, -0.2, () => {
+    for (let i = 0; i < 4; i++)
+      k.box((i % 2) * 0.12, 0.1 + i * 0.16, 0, 3, 0.13, 0.9 - i * 0.12, wood);
+  });
+  k.group(w * 0.12, y, -d * 0.3, 0.5, () => {
+    k.tube(0, 0.6, 0, 0.62, 0.62, 0.8, { color: '#2f8597', rx: Math.PI / 2, sides: 14 });
+    for (const z of [-0.42, 0.42])
+      k.tube(0, 0.6, z, 0.95, 0.95, 0.1, { color: '#b9854c', rx: Math.PI / 2, sides: 14 });
+  });
+  k.group(w * 0.36, y, -d * 0.28, 0, () => {
+    k.box(0, 0.7, 0, 1.3, 1.4, 1, { color: AMBER, made: 'painted', bevel: 0.07 });
+    k.box(0, 0.8, 0.52, 0.9, 0.7, 0.04, { color: INK, made: 'metal' });
+    k.box(0.3, 1.5, 0, 0.16, 0.3, 0.16, { color: INK, made: 'metal' });
+  });
+  // Bars laid out in both directions, waiting for concrete.
+  for (let i = 0; i < 7; i++) {
+    const bar = { color: '#a85a36', made: 'plain' as Surface };
+    k.box(-w * 0.06, y + 0.1, -d * 0.02 + i * 0.36, 2.7, 0.06, 0.06, bar);
+    k.box(-w * 0.06 - 1.1 + i * 0.36, y + 0.14, -d * 0.02 + 1.08, 0.06, 0.06, 2.7, bar);
+  }
+}
+
 /** A concrete tower that has reached half its height: slabs, columns, brickwork and bare steel. */
 export function risingTower(k: PropKit, w: number, d: number, floors: number, net = '#3a9a8e') {
   const storey = 3.1,
@@ -601,7 +636,22 @@ export function risingTower(k: PropKit, w: number, d: number, floors: number, ne
       });
   }
   // The shaft for lift and stairs runs ahead, in its red shutters.
-  k.box(-w * 0.14, (floors * storey) / 2 + 2.4, -d * 0.1, 3.4, floors * storey + 4.4, 3.2, raw);
+  const [shaft, tall] = [-w * 0.14, floors * storey + 4.4];
+  k.box(shaft, tall / 2 + 0.2, -d * 0.1, 3.4, tall, 3.2, raw);
+  // Every pour has left a seam and a row of tie holes, and the last one is still in its boards.
+  for (let y = 1.7; y < tall - 2.4; y += 1.55) {
+    k.box(shaft, y, -d * 0.1, 3.47, 0.07, 3.27, { color: '#8b8f93', made: 'plain' });
+    for (const s of [-1, 0, 1]) {
+      k.box(shaft + s, y + 0.75, -d * 0.1 + 1.6, 0.13, 0.13, 0.05, { color: INK, made: 'plain' });
+      k.box(shaft + 1.7, y + 0.75, -d * 0.1 + s, 0.05, 0.13, 0.13, { color: INK, made: 'plain' });
+    }
+  }
+  k.box(shaft, tall - 1.1, -d * 0.1, 3.7, 1.7, 3.5, { color: '#c9803a', made: 'wood' });
+  for (const s of [-1.2, -0.4, 0.4, 1.2]) {
+    k.box(shaft + s, tall - 1.1, -d * 0.1, 0.13, 1.9, 3.74, { color: AMBER, made: 'painted' });
+    k.box(shaft, tall - 1.1, -d * 0.1 + s, 3.94, 1.9, 0.13, { color: AMBER, made: 'painted' });
+  }
+  working(k, w, d, floors * storey + 0.17);
   // On top of it a motor room under a tin roof, a hoist, and the little tree that says: topped out.
   k.group(-w * 0.14, floors * storey + 4.6, -d * 0.1, 0, () => {
     k.box(0, 0.5, 0, 3, 1.5, 2.8, { color: '#c4583c', made: 'stone', bevel: 0.05 });
@@ -653,11 +703,34 @@ export function steelFrame(k: PropKit, w: number, d: number, floors: number) {
       beam(x, y, 0, d, Math.PI / 2);
       for (const z of [-d / 2, d / 2]) k.box(x, y - storey / 2, z, 0.34, storey, 0.34, steel);
     }
-    if (f < floors)
-      k.box(-w / 2 + (reach * w) / bays / 2, y + 0.26, 0, (reach * w) / bays, 0.16, d, {
-        color: CONCRETE,
-        made: 'stone',
-      });
+    const [mid, long] = [-w / 2 + (reach * w) / bays / 2, (reach * w) / bays];
+    // Plates and bolts where beam meets column.
+    for (let i = 0; i <= reach; i++)
+      for (const s of [-1, 1]) {
+        const x = -w / 2 + (i * w) / bays;
+        k.box(x, y, s * (d / 2 + 0.18), 0.78, 0.62, 0.06, { color: '#a83e24', made: 'painted' });
+        for (const a of [-0.26, 0.26])
+          for (const b of [-0.2, 0.2])
+            k.box(x + a, y + b, s * (d / 2 + 0.23), 0.1, 0.1, 0.06, { color: CREAM });
+      }
+    if (f < floors) {
+      k.box(mid, y + 0.26, 0, long, 0.16, d, { color: CONCRETE, made: 'stone' });
+      // The floor above is still bare tin, laid sheet by sheet as far as it goes.
+      if (f === floors - 1) {
+        for (let i = 0; i * 0.5 < long * 0.62; i++)
+          k.box(mid - long / 2 + 0.25 + i * 0.5, y + 0.37, 0, 0.26, 0.1, d - 0.3, {
+            color: i % 8 < 4 ? '#9fb0ba' : '#8d9faa',
+            made: 'metal',
+          });
+        working(k, long, d, y + 0.4);
+      }
+      for (const s of [-1, 1])
+        for (const h of [0.8, 1.35])
+          k.box(mid, y + h, s * (d / 2 + 0.02), long, 0.09, 0.07, {
+            color: h > 1 ? '#ffc53d' : CREAM,
+            made: 'plain',
+          });
+    }
     if (f % 2) {
       const x = -w / 2 + ((f % bays) * w) / bays;
       k.beam([x, y - storey, d / 2], [x + w / bays, y, d / 2], 0.14, steel);

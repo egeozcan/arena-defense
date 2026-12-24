@@ -369,11 +369,10 @@ export function trackShoeGeometry(wide: boolean) {
   // A bar with a slanting crown grips across the shoe. Steel does the work, and the colour of
   // the upgrade runs along both edges of the belt as a neat line of pads.
   const spur = tint(
-    new CylinderGeometry(0.02, 0.05, 0.58, 4)
-      .rotateY(Math.PI / 4)
+    new CylinderGeometry(0.052, 0.052, 0.6, 4)
       .rotateZ(Math.PI / 2)
-      .scale(1, 1.1, 1)
-      .translate(0, 0.075, 0),
+      .scale(1, 1.55, 0.86)
+      .translate(0, 0.082, 0),
     '#c3cbca',
   );
   const caps = [-1, 1].flatMap((side) => [

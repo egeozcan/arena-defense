@@ -107,22 +107,16 @@ function FenderTrim({ kind, side, r }: { kind: VehicleKind; side: number; r: num
       </group>
     ));
   if (kind === 'mixer')
-    // A tread to climb up to the drum, with a grab rail.
+    // One steel step on the way up to the drum: rubber bars to stand on, a bright nose, two bolts.
     return (
-      <>
-        {[1.42, 1.62, 1.82].map((a) => (
-          <group
-            key={a}
-            position={over(r + 0.082, a, side * 0.03)}
-            rotation={[Math.PI / 2 - a, 0, 0]}
-          >
-            <Paint size={[0.34, 0.03, 0.1]} color={steel} />
-            {[-0.11, 0, 0.11].map((x) => (
-              <Box key={x} position={[x, 0.02, 0]} size={[0.05, 0.014, 0.07]} color={chrome} />
-            ))}
-          </group>
+      <group position={over(r + 0.09, 1.6, side * 0.03)} rotation={[-0.03, 0, 0]}>
+        <Paint size={[0.4, 0.06, 0.32]} color={ink} />
+        {[-0.09, -0.03, 0.03, 0.09].map((z) => (
+          <Paint key={z} position={[0, 0.034, z]} size={[0.33, 0.022, 0.032]} color={steel} />
         ))}
-      </>
+        <Paint position={[0, 0.026, 0.152]} size={[0.4, 0.032, 0.03]} color="#f0b13a" />
+        <Paint position={[0, 0.026, -0.152]} size={[0.4, 0.032, 0.03]} color="#f0b13a" />
+      </group>
     );
   // The baler's guards are riveted together from two halves.
   return (
