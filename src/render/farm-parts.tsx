@@ -1,6 +1,7 @@
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { Random } from '../sim/data';
 import { Box, Enamel, type Vec } from './vehicle-parts';
+import { roundness, turned } from './vehicle-shapes';
 
 export const ink = '#203741',
   steel = '#677d83',
@@ -20,7 +21,7 @@ export function Shaft({
   length,
   color,
   end = r,
-  facets = 12,
+  facets = roundness(Math.max(r, end)),
 }: {
   at: Vec;
   axis: keyof typeof axes;
@@ -31,8 +32,13 @@ export function Shaft({
   facets?: number;
 }) {
   return (
-    <mesh position={at} rotation={axes[axis]} castShadow receiveShadow>
-      <cylinderGeometry args={[end, r, length, facets]} />
+    <mesh
+      geometry={turned(end, r, length, facets, Math.min(0.014, Math.min(r, end) * 0.18))}
+      position={at}
+      rotation={axes[axis]}
+      castShadow
+      receiveShadow
+    >
       <Enamel color={color} />
     </mesh>
   );
@@ -41,7 +47,7 @@ export function Shaft({
 export function Bead({ at, r, wire, color }: { at: Vec; r: number; wire: number; color: string }) {
   return (
     <mesh position={at} castShadow receiveShadow>
-      <torusGeometry args={[r, wire, 6, r > 0.3 ? 32 : 20]} />
+      <torusGeometry args={[r, wire, 10, r > 0.3 ? 48 : 28]} />
       <Enamel color={color} />
     </mesh>
   );

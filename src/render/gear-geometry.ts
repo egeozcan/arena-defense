@@ -5,6 +5,7 @@ import {
   Color,
   CylinderGeometry,
   LatheGeometry,
+  TorusGeometry,
   Vector2,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -121,9 +122,36 @@ export function wheelGeometry(radius: number, chains: boolean) {
     );
   }
   if (chains) {
-    const cleat = tint(new BoxGeometry(0.054, 0.44, 0.049), UPGRADE_COLORS.traction);
-    for (const matrix of straps)
-      parts.push(cleat.clone().translate(-0.02, 0, 0).applyMatrix4(matrix));
+    // Steel links across the tread, hooked into a ring on either side.
+    const link = tint(new TorusGeometry(0.036, 0.0115, 6, 10), '#c9d2d4');
+    const hook = tint(new BoxGeometry(0.05, 0.034, 0.062), UPGRADE_COLORS.traction);
+    for (const matrix of straps) {
+      for (let n = -3; n <= 3; n++)
+        parts.push(
+          link
+            .clone()
+            .scale(1, 1.25, 1)
+            .rotateY(n % 2 ? 0 : Math.PI / 2)
+            .translate(0.012 - Math.abs(n) * 0.007, n * 0.064, 0)
+            .applyMatrix4(matrix),
+        );
+      for (const side of [-1, 1])
+        parts.push(
+          hook
+            .clone()
+            .translate(-0.05, side * 0.226, 0)
+            .applyMatrix4(matrix),
+        );
+    }
+    for (const side of [-1, 1])
+      parts.push(
+        tint(
+          new TorusGeometry(r * 0.9, 0.0125, 6, 48)
+            .rotateX(Math.PI / 2)
+            .translate(0, side * 0.226, 0),
+          '#aab6ba',
+        ),
+      );
   }
   return mergeGeometries(parts);
 }

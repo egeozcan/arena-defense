@@ -22,6 +22,7 @@ function materialKey(m: Batchable) {
   const physical = m instanceof MeshPhysicalMaterial;
   return [
     m.type,
+    m.customProgramCacheKey(),
     m.map?.uuid,
     physical ? m.clearcoatRoughnessMap?.uuid : '',
     lit ? m.roughnessMap?.uuid : '',
@@ -142,6 +143,9 @@ export function batchMeshes(group: Group, articulated = false) {
     for (const part of bucket.parts) part.dispose();
     if (!geometry) continue;
     const material = bucket.material.clone();
+    // A copy leaves the paint's own shader behind.
+    material.onBeforeCompile = bucket.material.onBeforeCompile;
+    material.customProgramCacheKey = bucket.material.customProgramCacheKey;
     material.vertexColors = true;
     material.color.set(0xffffff);
     const mesh = new Mesh(geometry, material);

@@ -17,6 +17,8 @@ import {
 import { Hose } from './construction-parts';
 import { Box, Enamel, Paint } from './vehicle-parts';
 import type { VehicleToolProps } from './vehicle-tool-props';
+import { Nozzle, TurbineWheel } from './equipment';
+import { UPGRADE_COLORS } from './vehicle-appearance';
 import { ToolUpgrades } from './vehicle-upgrades';
 
 const sides = [-1, 1];
@@ -90,27 +92,19 @@ function Harvester({ c, tiers, appearance, tool, reel, cockpit }: VehicleToolPro
         <ToolUpgrades
           kind="harvester"
           upgrades={cockpit && tiers.unique >= 4 ? { ...tiers, unique: 3 } : tiers}
+          paint={c}
+          turning
         />
         {!cockpit &&
           tiers.unique >= 5 &&
           sides.map((s) => (
             <group
               key={s}
-              position={[s * 0.9, 1.016, 0.27]}
+              position={[s * 1.06, 1.05, -0.1]}
               ref={s < 0 ? leftRotor : rightRotor}
               userData={moving}
             >
-              {[0, 1, 2, 3].map((i) => (
-                <group key={i} rotation={[0, 0, i * Math.PI * 0.5]}>
-                  <Paint
-                    position={[0, 0.115, 0]}
-                    rotation={[0, 0.38, 0.28]}
-                    size={[0.102, 0.162, 0.04]}
-                    color={silver}
-                  />
-                </group>
-              ))}
-              <Shaft at={[0, 0, 0.018]} r={0.072} axis="z" length={0.084} color={gold} />
+              <TurbineWheel r={0.36} accent={UPGRADE_COLORS.unique} />
             </group>
           ))}
         <Paint position={[0, 0.026, -0.064]} size={[3.24, 0.36, 0.27]} color={c} />
@@ -232,8 +226,8 @@ function Sprayer({ c, tiers, appearance, tool, cockpit, sim, vehicle, working }:
     if (valves.current) valves.current.rotation.x = -0.07 - 0.25 * surge;
   });
   return (
-    <group ref={tool} userData={moving} scale={[appearance.reach, 1, 1]}>
-      {!cockpit && <ToolUpgrades kind="sprayer" upgrades={tiers} />}
+    <group ref={tool} userData={moving}>
+      {!cockpit && <ToolUpgrades kind="sprayer" upgrades={tiers} mount="tank" paint={c} />}
       <group position={[0, 1.354, 0.662]}>
         <mesh rotation={[Math.PI / 2, 0, 0]} castShadow receiveShadow>
           <cylinderGeometry args={[0.53, 0.53, 0.9, 32, 1, true]} />
@@ -297,21 +291,27 @@ function Sprayer({ c, tiers, appearance, tool, cockpit, sim, vehicle, working }:
             color={gold}
           />
           <Paint position={[s * 0.327, 1.11, 1.297]} size={[0.093, 0.125, 0.578]} color={steel} />
-          <group position={[s * 1.37, 1.15, 1.56]}>
-            <Paint position={[0, 0.203, 0]} size={[2.12, 0.067, 0.094]} color={c} />
-            {Array.from({ length: 6 }, (_, i) => (
+        </group>
+      ))}
+      {/* Only the boom grows with its reach. The round tank keeps its shape. */}
+      <group scale={[appearance.reach, 1, 1]}>
+        {!cockpit && <ToolUpgrades kind="sprayer" upgrades={tiers} mount="boom" paint={c} />}
+        <Paint position={[0, 1.353, 1.56]} size={[4.8, 0.067, 0.094]} color={c} />
+        {sides.map((s) => (
+          <group key={s}>
+            {Array.from({ length: 7 }, (_, i) => (
               <Box
                 key={i}
-                position={[s * (i - 2.5) * 0.327, 0.105, 0]}
-                size={[0.042, 0.404, 0.057]}
-                rotation={[0, 0, (i % 2 ? 1 : -1) * s * 1.004]}
+                position={[s * (0.2 + i * 0.327), 1.244, 1.56]}
+                size={[0.042, 0.37, 0.05]}
+                rotation={[0, 0, (i % 2 ? -1 : 1) * s * 1.02]}
                 color="#36765d"
               />
             ))}
-            <Paint position={[s * 1, 0.09, 0]} size={[0.137, 0.346, 0.207]} color={c} />
-            <Box position={[s * 1, 0.09, 0.111]} size={[0.093, 0.17, 0.023]} color={gold} />
+            <Paint position={[s * 2.37, 1.24, 1.56]} size={[0.137, 0.346, 0.207]} color={c} />
+            <Box position={[s * 2.37, 1.24, 1.671]} size={[0.093, 0.17, 0.023]} color={gold} />
             <Shaft
-              at={[s * 1, 0.215, 0.112]}
+              at={[s * 2.37, 1.365, 1.672]}
               axis="z"
               r={0.027}
               length={0.035}
@@ -319,26 +319,27 @@ function Sprayer({ c, tiers, appearance, tool, cockpit, sim, vehicle, working }:
               color={silver}
             />
           </group>
-        </group>
-      ))}
-      <Paint position={[0, 1.133, 1.56]} size={[4.84, 0.108, 0.131]} color={ink} />
-      <group ref={valves} userData={moving} position={[0, 1.13, 1.56]}>
-        {[-2, -1, 0, 1, 2].map((x) => (
-          <group key={x} position={[x, 0, 0]} rotation={[0, x * 0.137, 0]}>
-            <Shaft at={[0, -0.084, 0]} axis="y" r={0.056} length={0.198} color={silver} />
-            <Shaft at={[0, 0, 0]} axis="x" r={0.09} length={0.166} color={c} />
-            <Shaft
-              at={[0, -0.2, 0]}
-              axis="z"
-              r={0.101}
-              end={0.077}
-              length={0.158}
-              color={gold}
-              facets={8}
-            />
-            <Shaft at={[0, -0.2, 0.082]} axis="z" r={0.053} length={0.021} color={ink} />
-          </group>
         ))}
+        <Shaft at={[0, 1.13, 1.56]} axis="x" r={0.058} length={4.84} color={ink} />
+        <group ref={valves} userData={moving} position={[0, 1.13, 1.56]}>
+          {[-2, -1, 0, 1, 2].map((x) => (
+            <group key={x} position={[x, 0, 0]} rotation={[0, x * 0.137, 0]}>
+              <Shaft at={[0, -0.084, 0]} axis="y" r={0.05} length={0.198} color={silver} />
+              <Shaft at={[0, 0, 0]} axis="x" r={0.09} length={0.166} color={c} />
+              {sides.map((e) => (
+                <Shaft
+                  key={e}
+                  at={[e * 0.085, 0, 0]}
+                  axis="x"
+                  r={0.098}
+                  length={0.024}
+                  color={ink}
+                />
+              ))}
+              <Nozzle at={[0, -0.2, -0.07]} r={0.082} long={0.24} accent={ink} color={gold} />
+            </group>
+          ))}
+        </group>
       </group>
     </group>
   );
@@ -442,7 +443,7 @@ function Baler({
         <Shaft at={[0, -0.5, 0]} axis="y" r={0.53} length={0.16} color={steel} facets={24} />
         <Shaft at={[0, -0.45, 0]} axis="y" r={0.536} length={0.044} color={ink} facets={24} />
         <group ref={tool} userData={moving} scale={[appearance.toolWidth, 1, appearance.reach]}>
-          {!cockpit && <ToolUpgrades kind="baler" upgrades={tiers} />}
+          {!cockpit && <ToolUpgrades kind="baler" upgrades={tiers} paint={c} />}
           <Paint position={[0, 0, 0.065]} size={[1.08, 0.812, 1.02]} color={c} />
           <Paint position={[0, 0.405, 0.0]} size={[0.486, 0.028, 0.551]} color={ink} />
           {[0, 1, 2].map((n) => (
@@ -579,7 +580,7 @@ function Blower({ c, tiers, tool, upper, reel, cockpit }: VehicleToolProps) {
         ))}
         <group position={[0, 0.55, 0.099]}>
           <group ref={tool} userData={moving}>
-            {!cockpit && <ToolUpgrades kind="blower" upgrades={tiers} />}
+            {!cockpit && <ToolUpgrades kind="blower" upgrades={tiers} paint={c} />}
             <Shaft
               at={[0, 0, -0.271]}
               axis="z"

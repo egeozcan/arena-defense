@@ -1,5 +1,6 @@
-import { CatmullRomCurve3, Quaternion, Shape, Vector3 } from 'three';
-import { Enamel, type Vec } from './vehicle-parts';
+import { Quaternion, Shape, Vector3 } from 'three';
+import { Coat, Enamel, type Vec } from './vehicle-parts';
+import { roundness, tubeAlong, turned } from './vehicle-shapes';
 import { finish } from './construction-finish';
 
 export const ink = '#253844',
@@ -23,7 +24,7 @@ export const bucketCheek: [number, number][] = [
 ];
 
 export function Alloy({ color }: { color: string }) {
-  return <meshStandardMaterial color={color} metalness={0.45} roughness={0.36} />;
+  return <Coat color={color} />;
 }
 
 // A fabricated plate across the vehicle, defined by its side elevation (Z,Y).
@@ -65,7 +66,7 @@ export function Rod({
   to,
   radius,
   color = ink,
-  segments = 10,
+  segments = roundness(radius),
 }: {
   from: Vec;
   to: Vec;
@@ -78,8 +79,13 @@ export function Rod({
   const length = delta.length();
   const orientation = new Quaternion().setFromUnitVectors(up, delta.normalize());
   return (
-    <mesh position={center} quaternion={orientation} castShadow receiveShadow>
-      <cylinderGeometry args={[radius, radius, length, segments]} />
+    <mesh
+      geometry={turned(radius, radius, length, segments, Math.min(0.012, radius * 0.18))}
+      position={center}
+      quaternion={orientation}
+      castShadow
+      receiveShadow
+    >
       <Alloy color={color} />
     </mesh>
   );
@@ -94,11 +100,9 @@ export function Hose({
   radius?: number;
   color?: string;
 }) {
-  const path = new CatmullRomCurve3(points.map((p) => new Vector3(...p)));
   return (
-    <mesh castShadow receiveShadow>
-      <tubeGeometry args={[path, points.length * 3, radius, 6, false]} />
-      <Alloy color={color} />
+    <mesh geometry={tubeAlong(points, radius)} castShadow receiveShadow>
+      <Coat color={color} finish={color === ink ? 'trim' : undefined} />
     </mesh>
   );
 }
@@ -123,7 +127,7 @@ export function Pin({
         to={[half + 0.024, 0, 0]}
         radius={radius * 0.76}
         color={color}
-        segments={14}
+        segments={24}
       />
       <Rod
         from={[-half - 0.055, 0, 0]}

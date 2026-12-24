@@ -252,9 +252,7 @@ export class PropKit {
       const key = raw.map((v) => v.toFixed(3)).join();
       let corner = corners.get(key);
       if (corner) return corner;
-      const core = raw.map((v, i) =>
-        Math.max(-half[i] + round, Math.min(half[i] - round, v)),
-      );
+      const core = raw.map((v, i) => Math.max(-half[i] + round, Math.min(half[i] - round, v)));
       const out = new Vector3(raw[0] - core[0], raw[1] - core[1], raw[2] - core[2]).normalize();
       const at = new Vector3(core[0], core[1], core[2]).addScaledVector(out, round);
       let push = swell(at) * lump;

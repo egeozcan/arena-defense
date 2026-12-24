@@ -14,6 +14,8 @@ import type { SimVehicle } from '../sim/engine';
 import type { SimView } from '../ui/sim-client';
 import { angleDifference } from '../sim/vehicle-motion';
 import { Box, Paint } from './vehicle-parts';
+import { Rod } from './construction-parts';
+import { gun } from './equipment';
 export { Box } from './vehicle-parts';
 import { STOCK_UPGRADES, vehicleAppearance, type VehicleUpgrades } from './vehicle-appearance';
 import { ChassisUpgrades, TractionUpgrades } from './vehicle-upgrades';
@@ -220,14 +222,28 @@ export const VehicleModel = memo(function VehicleModel({
             />
           ))}
       <StaticBatch deps={deps} articulated>
-        <TractionUpgrades kind={kind} tier={tiers.traction} />
+        <TractionUpgrades kind={kind} tier={tiers.traction} paint={c} />
         {kind === 'crane' && tiers.unique >= 5 && (
           <group userData={{ dynamic: true }} ref={outriggers} name="specialist-tower-outriggers">
             {[-1, 1].map((side) => (
               <group key={side}>
-                <Paint position={[side * 1.3, 0.55, 0]} size={[1.4, 0.2, 0.25]} color="#56cadd" />
-                <Box position={[side * 1.9, 0.28, 0]} size={[0.17, 0.55, 0.17]} color="#304553" />
-                <Paint position={[side * 1.9, 0.08, 0]} size={[0.55, 0.15, 0.65]} color="#56cadd" />
+                <Paint position={[side * 1.0, 0.55, 0]} size={[0.8, 0.26, 0.32]} color={gun} />
+                <Paint position={[side * 1.5, 0.55, 0]} size={[0.9, 0.17, 0.22]} color={c} />
+                <Paint position={[side * 1.42, 0.55, 0]} size={[0.09, 0.3, 0.36]} color="#56cadd" />
+                <Rod
+                  from={[side * 1.9, 0.72, 0]}
+                  to={[side * 1.9, 0.38, 0]}
+                  radius={0.1}
+                  color={gun}
+                />
+                <Rod
+                  from={[side * 1.9, 0.4, 0]}
+                  to={[side * 1.9, 0.12, 0]}
+                  radius={0.06}
+                  color="#d3dce0"
+                />
+                <Paint position={[side * 1.9, 0.07, 0]} size={[0.5, 0.09, 0.56]} color={gun} />
+                <Paint position={[side * 1.9, 0.12, 0]} size={[0.24, 0.06, 0.26]} color="#56cadd" />
               </group>
             ))}
           </group>
@@ -241,7 +257,7 @@ export const VehicleModel = memo(function VehicleModel({
             tireScale={appearance.tireScale}
           />
           <group ref={slew ? upper : undefined} userData={{ dynamic: slew }}>
-            <ChassisUpgrades kind={kind} upgrades={tiers} />
+            <ChassisUpgrades kind={kind} upgrades={tiers} paint={c} />
             <EngineDeck kind={kind} paint={c} speedTier={tiers.speed} vehicle={vehicle} sim={sim} />
             {!cockpit && <VehicleCab kind={kind} paint={c} sim={sim} vehicle={vehicle} />}
             <FarmTools {...toolProps} />
