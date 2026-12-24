@@ -15,9 +15,11 @@ import {
   steel,
 } from './farm-parts';
 import { Hose } from './construction-parts';
+import { Arch, Ball, Hull } from './bodywork';
 import { Box, Enamel, Paint } from './vehicle-parts';
 import type { VehicleToolProps } from './vehicle-tool-props';
 import { Nozzle, TurbineWheel } from './equipment';
+import { THRESHER } from './farm-upgrades';
 import { UPGRADE_COLORS } from './vehicle-appearance';
 import { ToolUpgrades } from './vehicle-upgrades';
 
@@ -55,8 +57,16 @@ function Harvester({ c, tiers, appearance, tool, reel, cockpit }: VehicleToolPro
   return (
     <>
       <group position={[0, 1.08, 0.74]} rotation={[0.38, 0, 0]}>
-        <Paint size={[1.18, 0.36, 1.14]} color={c} />
-        <Paint position={[0, 0.174, 0]} size={[0.82, 0.055, 0.76]} color={ink} />
+        <Hull
+          color={c}
+          end={0.08}
+          cuts={[
+            { z: -0.66, y: -0.08, w: 1.36, h: 0.5, r: 0.14, crown: 0.015 },
+            { z: 0, y: -0.03, w: 1.24, h: 0.42, r: 0.13, crown: 0.02 },
+            { z: 0.6, y: -0.02, w: 1.04, h: 0.38, r: 0.12, crown: 0.01 },
+          ]}
+        />
+        <Paint position={[0, 0.18, 0]} size={[0.82, 0.055, 0.76]} color={ink} />
         {Array.from({ length: 7 }, (_, i) => (
           <Box
             key={i}
@@ -67,7 +77,7 @@ function Harvester({ c, tiers, appearance, tool, reel, cockpit }: VehicleToolPro
           />
         ))}
         {sides.map((s) => (
-          <Box key={s} position={[s * 0.49, 0.179, 0]} size={[0.058, 0.015, 0.98]} color={ivory} />
+          <Box key={s} position={[s * 0.49, 0.183, 0]} size={[0.058, 0.015, 0.92]} color={ivory} />
         ))}
       </group>
       {sides.map((s) => (
@@ -100,32 +110,45 @@ function Harvester({ c, tiers, appearance, tool, reel, cockpit }: VehicleToolPro
           sides.map((s) => (
             <group
               key={s}
-              position={[s * 1.06, 1.05, -0.1]}
+              position={[s * THRESHER[0], THRESHER[1], THRESHER[2]]}
               ref={s < 0 ? leftRotor : rightRotor}
               userData={moving}
             >
               <TurbineWheel r={0.36} accent={UPGRADE_COLORS.unique} />
             </group>
           ))}
-        <Paint position={[0, 0.026, -0.064]} size={[3.24, 0.36, 0.27]} color={c} />
+        {/* A trough of sheet metal, its upper lip rolled forward over the reel. */}
+        <group rotation={[0, Math.PI / 2, 0]}>
+          <Hull
+            color={c}
+            end={0.03}
+            cuts={[
+              { z: -1.62, w: 0.3, h: 0.4, r: 0.12, y: 0.03 },
+              { z: 1.62, w: 0.3, h: 0.4, r: 0.12, y: 0.03 },
+            ]}
+          />
+        </group>
+        <Shaft at={[0, 0.27, -0.02]} axis="x" r={0.06} length={3.2} color={c} />
+        <Box position={[0, 0.1, 0.092]} size={[3.02, 0.05, 0.02]} color={ivory} />
         <Paint position={[0, -0.146, 0.26]} size={[3.25, 0.105, 0.68]} color={ink} />
         <group ref={reel} userData={moving} position={[0, 0.341, 0.36]}>
           <Pickup />
         </group>
         {sides.map((s) => (
           <group key={s} position={[s * 1.54, 0, 0]}>
-            <Paint
-              position={[0, 0.016, 0.38]}
-              size={[0.21, 0.255, 1.04]}
-              rotation={[0.18, 0, 0]}
+            {/* The snout that parts the crop: a tall cheek that runs out into a nose. */}
+            <Hull
               color={c}
+              end={0.05}
+              cuts={[
+                { z: -0.24, y: 0.05, w: 0.2, h: 0.46, r: 0.09 },
+                { z: 0.12, y: 0.12, w: 0.25, h: 0.66, r: 0.115 },
+                { z: 0.46, y: 0.08, w: 0.26, h: 0.56, r: 0.12 },
+                { z: 0.82, y: -0.04, w: 0.21, h: 0.3, r: 0.1 },
+                { z: 1.14, y: -0.13, w: 0.09, h: 0.12, r: 0.045 },
+              ]}
             />
-            <Paint
-              position={[0, 0.207, 0.24]}
-              size={[0.17, 0.25, 0.53]}
-              rotation={[-0.66, 0, 0]}
-              color={c}
-            />
+            <Paint position={[0, -0.19, 0.4]} size={[0.2, 0.07, 1.1]} color={ink} />
             <Shaft at={[0, 0.34, 0.36]} axis="x" r={0.19} length={0.21} color={c} facets={20} />
             <Shaft
               at={[s * 0.11, 0.34, 0.36]}
@@ -144,12 +167,19 @@ function Harvester({ c, tiers, appearance, tool, reel, cockpit }: VehicleToolPro
               facets={6}
             />
             {[0, 1, 2].map((n) => (
-              <Box
+              <Hull
                 key={n}
-                position={[0, 0.098 - n * 0.015, 0.604 + n * 0.08]}
-                size={[0.17, 0.016, 0.047]}
-                rotation={[0.18, s * 0.27, 0]}
                 color={ivory}
+                end={0.008}
+                position={[0, 0, 0.6 + n * 0.12]}
+                rotation={[0.34, 0, 0]}
+                cuts={[0, 0.045].map((z) => ({
+                  z,
+                  y: 0.015 - n * 0.015,
+                  w: 0.262 - n * 0.02,
+                  h: 0.46 - n * 0.07,
+                  r: 0.11,
+                }))}
               />
             ))}
           </group>
@@ -161,8 +191,8 @@ function Harvester({ c, tiers, appearance, tool, reel, cockpit }: VehicleToolPro
               <Shaft
                 at={[0, 0, 0]}
                 axis="z"
-                r={0.11}
-                end={0.011}
+                r={0.125}
+                end={0.03}
                 length={0.398}
                 facets={4}
                 color={ivory}
@@ -345,6 +375,66 @@ function Sprayer({ c, tiers, appearance, tool, cockpit, sim, vehicle, working }:
   );
 }
 
+/**
+ * Where the straw is rolled up before it goes to the press: a drum between two round doors, with a
+ * coil of straw behind the spokes.
+ */
+function RollingChamber({ c }: { c: string }) {
+  return (
+    <group position={[0, 1.21, 0.8]}>
+      <Shaft at={[0, 0, 0]} axis="x" r={0.64} length={1.14} color={c} facets={44} />
+      {[-0.36, 0.36].map((x) => (
+        <Shaft key={x} at={[x, 0, 0]} axis="x" r={0.66} length={0.07} color={ivory} facets={44} />
+      ))}
+      {/* Slats let the dust out. */}
+      {[0.42, 0.62, 0.82, 1.02, 1.22].map((a) => (
+        <group key={a} rotation={[-a, 0, 0]}>
+          <Paint position={[0, 0, 0.645]} size={[0.56, 0.05, 0.035]} color={ink} />
+        </group>
+      ))}
+      {sides.map((s) => (
+        <group key={s} position={[s * 0.57, 0, 0]} rotation={[0, (s * Math.PI) / 2, 0]}>
+          <Shaft at={[0, 0, 0.02]} axis="z" r={0.665} length={0.09} color={ink} facets={44} />
+          <Bead at={[0, 0, 0.065]} r={0.6} wire={0.05} color={c} />
+          <mesh position={[0, 0, 0.068]}>
+            <circleGeometry args={[0.56, 36]} />
+            <meshStandardMaterial map={farmTexture('straw')} roughness={0.95} />
+          </mesh>
+          {[0.17, 0.31, 0.45].map((r) => (
+            <Bead key={r} at={[0, 0, 0.07]} r={r} wire={0.022} color="#c98f2e" />
+          ))}
+          {[0, 1, 2].map((i) => (
+            <group key={i} rotation={[0, 0, (i * Math.PI) / 3 + 0.2]}>
+              <Paint position={[0, 0, 0.1]} size={[1.16, 0.07, 0.045]} color={c} />
+            </group>
+          ))}
+          <Shaft at={[0, 0, 0.11]} axis="z" r={0.16} length={0.08} color={gold} facets={28} />
+          <Shaft at={[0, 0, 0.16]} axis="z" r={0.06} length={0.05} color={silver} facets={6} />
+        </group>
+      ))}
+      {/* The cowl over the pickup: a grille with a lip like a mouth. */}
+      <Hull
+        color={c}
+        position={[0, -0.36, 0.3]}
+        cuts={[
+          { z: -0.4, w: 1.34, h: 0.44, r: 0.12 },
+          { z: 0.3, y: 0.02, w: 1.3, h: 0.42, r: 0.15 },
+          { z: 0.44, y: 0.02, w: 1.2, h: 0.32, r: 0.13 },
+        ]}
+      />
+      <Paint position={[0, -0.33, 0.745]} size={[0.92, 0.23, 0.05]} color={ink} />
+      {[-1, 0, 1].map((n) => (
+        <Box
+          key={n}
+          position={[0, -0.33 + n * 0.066, 0.775]}
+          size={[0.84, 0.034, 0.03]}
+          color={ivory}
+        />
+      ))}
+    </group>
+  );
+}
+
 function Baler({
   c,
   tiers,
@@ -372,26 +462,7 @@ function Baler({
   });
   return (
     <>
-      <Paint position={[0, 1.08, 0.784]} size={[1.3, 0.648, 1.213]} color={c} />
-      <Paint position={[0, 1.416, 0.78]} size={[1.25, 0.105, 1.16]} color={ivory} />
-      <Paint position={[0, 1.475, 1.035]} size={[0.711, 0.037, 0.405]} color={ink} />
-      {[0, 1, 2, 3].map((i) => (
-        <Box
-          key={i}
-          position={[0, 1.503, 0.902 + i * 0.087]}
-          size={[0.631, 0.034, 0.045]}
-          color={steel}
-        />
-      ))}
-      <Paint position={[0, 1.068, 1.389]} size={[1.111, 0.431, 0.067]} color={ink} />
-      {[0, 1, 2].map((n) => (
-        <Box
-          key={n}
-          position={[0, 0.954 + n * 0.107, 1.432]}
-          size={[0.965, 0.044, 0.053]}
-          color={steel}
-        />
-      ))}
+      <RollingChamber c={c} />
       <Paint position={[0, 0.384, 1.56]} size={[1.682, 0.123, 0.58]} color={c} />
       <group ref={reel} userData={moving} position={[0, 0.713, 1.573]}>
         <Pickup compact />
@@ -415,13 +486,22 @@ function Baler({
           />
         </group>
       ))}
-      <Paint position={[0, 1.762, 0.348]} size={[0.672, 0.69, 0.56]} color={ink} />
+      <Hull
+        color={ink}
+        position={[0, 1.79, 0.348]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        cuts={[
+          { z: -0.32, w: 0.84, h: 0.74, r: 0.16 },
+          { z: 0.06, w: 0.62, h: 0.52, r: 0.14 },
+          { z: 0.34, w: 0.66, h: 0.56, r: 0.16 },
+        ]}
+      />
       {sides.map((s) => (
         <group key={s}>
           <Shaft at={[s * 0.374, 1.815, 0.352]} axis="y" r={0.066} length={0.765} color={silver} />
           <Shaft at={[s * 0.374, 1.61, 0.352]} axis="y" r={0.087} length={0.397} color={gold} />
           <Shaft
-            at={[s * 0.48, 1.478, 0.824]}
+            at={[s * 0.48, 1.86, 0.7]}
             axis="y"
             r={0.059}
             length={0.081}
@@ -431,10 +511,10 @@ function Baler({
           <Hose
             radius={0.026}
             points={[
-              [s * 0.48, 1.49, 0.824],
-              [s * 0.53, 1.58, 0.769],
-              [s * 0.263, 1.718, 0.687],
-              [s * 0.234, 1.924, 0.508],
+              [s * 0.48, 1.88, 0.7],
+              [s * 0.55, 1.98, 0.66],
+              [s * 0.4, 2.06, 0.6],
+              [s * 0.234, 2.02, 0.508],
             ]}
           />
         </group>
@@ -444,7 +524,15 @@ function Baler({
         <Shaft at={[0, -0.45, 0]} axis="y" r={0.536} length={0.044} color={ink} facets={24} />
         <group ref={tool} userData={moving} scale={[appearance.toolWidth, 1, appearance.reach]}>
           {!cockpit && <ToolUpgrades kind="baler" upgrades={tiers} paint={c} />}
-          <Paint position={[0, 0, 0.065]} size={[1.08, 0.812, 1.02]} color={c} />
+          <Hull
+            color={c}
+            end={0.07}
+            cuts={[
+              { z: -0.46, w: 0.92, h: 0.66, r: 0.2, crown: 0.02 },
+              { z: -0.2, w: 1.08, h: 0.812, r: 0.17, crown: 0.02 },
+              { z: 0.56, w: 1.08, h: 0.812, r: 0.12 },
+            ]}
+          />
           <Paint position={[0, 0.405, 0.0]} size={[0.486, 0.028, 0.551]} color={ink} />
           {[0, 1, 2].map((n) => (
             <Box
@@ -536,22 +624,77 @@ const bladeProfile = {
 function Blower({ c, tiers, tool, upper, reel, cockpit }: VehicleToolProps) {
   return (
     <>
-      <Paint position={[0, 1.108, 0.774]} size={[1.355, 0.507, 0.964]} color={c} />
-      <Paint position={[0, 1.079, 1.249]} size={[1.029, 0.315, 0.09]} color={ink} />
+      {/* A nose like an aircraft's: it draws in the air that the fan throws. */}
+      <Hull
+        color={c}
+        end={0.1}
+        cuts={[
+          { z: 0.24, y: 1.09, w: 1.44, h: 0.56, r: 0.14 },
+          { z: 0.78, y: 1.09, w: 1.4, h: 0.58, r: 0.24 },
+          { z: 1.16, y: 1.07, w: 1.24, h: 0.54, r: 0.26 },
+          { z: 1.32, y: 1.06, w: 1.12, h: 0.48, r: 0.24 },
+        ]}
+      />
+      <Hull
+        color={silver}
+        end={0.04}
+        cuts={[
+          { z: 1.22, y: 1.06, w: 1.16, h: 0.5, r: 0.245 },
+          { z: 1.36, y: 1.06, w: 1.14, h: 0.48, r: 0.235 },
+        ]}
+      />
+      <Hull
+        color={ink}
+        end={0.01}
+        cuts={[
+          { z: 1.3, y: 1.06, w: 1.0, h: 0.35, r: 0.17 },
+          { z: 1.367, y: 1.06, w: 1.0, h: 0.35, r: 0.17 },
+        ]}
+      />
       {Array.from({ length: 9 }, (_, i) => (
         <Box
           key={i}
-          position={[(i - 4) * 0.103, 1.077, 1.301]}
-          size={[0.048, 0.244, 0.033]}
+          position={[(i - 4) * 0.096, 1.06, 1.372]}
+          size={[0.04, 0.31 - Math.max(0, Math.abs(i - 4) - 2) * 0.07, 0.036]}
           color={silver}
         />
       ))}
       <group ref={upper} userData={moving} position={[0, 1.65, 0.65]}>
         <Shaft at={[0, -0.316, 0.05]} axis="y" r={0.51} length={0.152} color={ink} facets={24} />
-        <Paint position={[0, -0.216, 0.081]} size={[1.84, 0.163, 0.302]} color={steel} />
+        <Shaft at={[0, -0.235, 0.05]} axis="y" r={0.42} length={0.05} color={gold} facets={32} />
+        {/* The fan lies in a cradle, from one trunnion round below to the other. */}
+        <group position={[0, 0.55, 0.05]} rotation={[0, Math.PI / 2, 0]}>
+          <Arch
+            r={0.86}
+            thick={0.1}
+            wide={0.3}
+            from={Math.PI - 0.12}
+            to={Math.PI * 2 + 0.12}
+            crown={0.02}
+            color={c}
+          />
+          <Arch r={0.945} thick={0.04} wide={0.12} from={Math.PI} to={Math.PI * 2} color={ivory} />
+        </group>
+        <Hull
+          color={steel}
+          position={[0, -0.27, 0.05]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          cuts={[
+            { z: -0.04, w: 0.92, h: 0.7, r: 0.3 },
+            { z: 0.06, w: 0.7, h: 0.5, r: 0.24 },
+          ]}
+        />
         {sides.map((s) => (
           <group key={s}>
-            <Paint position={[s * 0.871, 0.164, 0.099]} size={[0.143, 0.838, 0.227]} color={c} />
+            <Hull
+              color={c}
+              position={[s * 0.92, 0.5, 0.075]}
+              rotation={[Math.PI / 2, 0, 0]}
+              cuts={[
+                { z: -0.2, w: 0.13, h: 0.3, r: 0.06 },
+                { z: 0.34, w: 0.13, h: 0.34, r: 0.06 },
+              ]}
+            />
             <Shaft
               at={[s * 0.868, 0.55, 0.099]}
               axis="x"

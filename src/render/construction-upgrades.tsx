@@ -148,20 +148,31 @@ export function excavatorBucket(u: VehicleUpgrades, paint: string) {
                   color={gun}
                   outline={[
                     [0.2, 0],
-                    [0.2, 0.06],
-                    [0.16, 0.09],
-                    [0.15, 0.2],
-                    [0.1, 0.24],
-                    [0, 0.24],
+                    [0.2, 0.05],
+                    [0.145, 0.052],
+                    [0.145, 0.15],
+                    [0.115, 0.18],
+                    [0, 0.18],
                   ]}
                 />
-                <Band at={[s * 0.62, 0, 0]} way="x" r={0.2} wide={0.04} color={attack} />
+                <Band at={[s * 0.61, 0, 0]} way="x" r={0.2} wide={0.036} color={attack} />
+                {[0.655, 0.69, 0.725].map((x) => (
+                  <Band key={x} at={[s * x, 0, 0]} way="x" r={0.145} wide={0.014} color={iron} />
+                ))}
+                <Bolts
+                  way={s > 0 ? 'x' : '-x'}
+                  r={0.018}
+                  at={[0, 1, 2, 3, 4, 5].map((i) => {
+                    const a = (i / 6) * Math.PI * 2;
+                    return [s * 0.63, Math.cos(a) * 0.173, Math.sin(a) * 0.173];
+                  })}
+                />
                 <Line
                   points={[
-                    [s * 0.72, 0.14, 0.02],
-                    [s * 0.72, 0.3, 0.1],
-                    [s * 0.5, 0.5, 0.34],
-                    [s * 0.2, 0.62, 0.52],
+                    [s * 0.69, 0.13, 0],
+                    [s * 0.69, 0.24, 0.02],
+                    [s * 0.5, 0.38, 0.1],
+                    [s * 0.24, 0.46, 0.18],
                   ]}
                   r={0.03}
                   fitting={attack}

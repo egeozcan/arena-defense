@@ -346,22 +346,30 @@ const PICTURES: Record<RegionName, (ctx: Draw, w: number, h: number, rng: Random
     ctx.fillRect(0, 0, w, h);
   },
   night(ctx, w, h) {
+    // The same low sun as behind the door, seen higher up: gold at the foot, dusk above.
     const sky = ctx.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, '#5d8fc9');
-    sky.addColorStop(1, '#a9cde6');
+    sky.addColorStop(0, '#6b83c4');
+    sky.addColorStop(0.45, '#c99ab0');
+    sky.addColorStop(0.75, '#ffb983');
+    sky.addColorStop(1, '#ffd796');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(255,255,255,.4)';
-    for (const [x, y, r] of [
-      [90, 170, 34],
-      [130, 158, 44],
-      [178, 172, 32],
-      [300, 90, 24],
-      [330, 84, 30],
+    // Long bars of cloud, lit from below.
+    for (const [x, y, long, thick] of [
+      [90, 96, 130, 13],
+      [250, 132, 160, 15],
+      [130, 176, 120, 10],
+      [330, 64, 90, 9],
     ]) {
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
+      for (const [drop, hue] of [
+        [0, 'rgba(120,98,150,.42)'],
+        [thick * 0.5, 'rgba(255,214,160,.5)'],
+      ] as const) {
+        ctx.fillStyle = hue;
+        ctx.beginPath();
+        ctx.ellipse(x, y + drop, long, thick * (drop ? 0.5 : 1), 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.fillStyle = 'rgba(255,255,255,.2)';
     ctx.beginPath();

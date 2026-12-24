@@ -135,34 +135,42 @@ export function enamelRoughness() {
   return map;
 }
 
-// The printed frit around the rim, sun strip and reflected streaks stay legible
-// even on a thumbnail. The glass also reflects the world as the camera moves.
+// Clear enough to see who drives. The printed frit around the rim, the sun strip and the streaks
+// of reflected sky stay legible even on a thumbnail.
 export const glassTexture = () =>
   finish('glass', (ctx) => {
-    const glass = ctx.createLinearGradient(0, 0, 48, 256);
-    glass.addColorStop(0, '#172d46');
-    glass.addColorStop(0.14, '#25617e');
-    glass.addColorStop(0.15, '#549fbc');
-    glass.addColorStop(0.5, '#327593');
-    glass.addColorStop(0.86, '#16455e');
-    glass.addColorStop(1, '#102f45');
+    const glass = ctx.createLinearGradient(0, 0, 40, 256);
+    glass.addColorStop(0, 'rgba(18,40,66,0.96)');
+    glass.addColorStop(0.13, 'rgba(26,84,118,0.86)');
+    glass.addColorStop(0.2, 'rgba(150,222,244,0.2)');
+    glass.addColorStop(0.55, 'rgba(120,200,230,0.1)');
+    glass.addColorStop(1, 'rgba(28,84,112,0.36)');
     ctx.fillStyle = glass;
     ctx.fillRect(0, 0, 256, 256);
     ctx.transform(1, 0, -0.49, 1, 0, 0);
-    for (const [x, w] of [
-      [85, 48],
-      [140, 10],
-      [315, 22],
+    for (const [x, w, clear] of [
+      [70, 40, 0.34],
+      [120, 9, 0.42],
+      [318, 22, 0.3],
     ]) {
-      ctx.fillStyle = '#cefbff37';
+      const streak = ctx.createLinearGradient(0, 0, 0, 256);
+      streak.addColorStop(0.1, `rgba(222,250,255,${clear})`);
+      streak.addColorStop(1, `rgba(222,250,255,${clear * 0.25})`);
+      ctx.fillStyle = streak;
       ctx.fillRect(x, 0, w, 256);
     }
     ctx.resetTransform();
-    ctx.strokeStyle = '#102836a0';
-    ctx.lineWidth = 12;
+    ctx.strokeStyle = 'rgba(13,28,40,0.95)';
+    ctx.lineWidth = 14;
     ctx.strokeRect(0, 0, 256, 256);
-    ctx.fillStyle = '#8edaff60';
-    for (let i = 12; i < 250; i += 5) ctx.fillRect(i, 42, 2, 2);
+    // Dust that the wiper never reaches.
+    for (const x of [0, 256]) {
+      const dust = ctx.createRadialGradient(x, 256, 10, x, 256, 120);
+      dust.addColorStop(0, 'rgba(196,160,112,0.5)');
+      dust.addColorStop(1, 'rgba(196,160,112,0)');
+      ctx.fillStyle = dust;
+      ctx.fillRect(0, 0, 256, 256);
+    }
   });
 
 export const grilleTexture = () =>

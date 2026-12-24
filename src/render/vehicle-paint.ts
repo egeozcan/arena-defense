@@ -27,8 +27,10 @@ const fragmentHead = /* glsl */ `
 const wear: Record<Finish, string> = {
   enamel: /* glsl */ `
     base *= mix(0.95, 1.04, wide4.b);
-    base = mix(base, min(base * 1.32 + 0.035, vec3(1.0)), rim * 0.55);
-    float chip = smoothstep(0.62, 0.7, rim * 0.5 + near4.b * 0.34 + wide4.a * 0.24);
+    // Edges wear where something rubs, not evenly all round.
+    float rubbed = rim * smoothstep(0.42, 0.62, wide4.b * 0.7 + wide4.a * 0.3);
+    base = mix(base, min(base * 1.2 + 0.02, vec3(1.0)), rim * 0.22 + rubbed * 0.25);
+    float chip = smoothstep(0.66, 0.74, rubbed * 0.52 + near4.b * 0.34 + wide4.a * 0.24);
     chip = max(chip, smoothstep(0.79, 0.84, wide4.a * 0.5 + near4.b * 0.52) * 0.7);
     base = mix(base, mix(vec3(0.075, 0.07, 0.07), vec3(0.42, 0.43, 0.43), smoothstep(0.35, 0.7, near4.a)), chip * 0.85);
     float dusty = low * smoothstep(0.24, 0.62, wide4.b * 0.55 + near4.b * 0.35 + low * 0.2);
@@ -97,6 +99,13 @@ for (const finish of ['enamel', 'satin', 'metal', 'trim'] as const) {
         #ifdef USE_CLEARCOAT
           material.clearcoat *= 1.0 - dull * 0.9;
         #endif`,
+      )
+      .replace(
+        'vec3 totalSpecular =',
+        `// Paint in full light would only turn pale. It keeps its colour, and the shine lies on top.
+        float glare = max(totalDiffuse.r, max(totalDiffuse.g, totalDiffuse.b));
+        if (glare > 0.5) totalDiffuse *= (0.5 + 0.36 * (1.0 - exp((0.5 - glare) / 0.36))) / glare;
+        vec3 totalSpecular =`,
       );
   };
 }

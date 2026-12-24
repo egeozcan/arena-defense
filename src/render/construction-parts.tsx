@@ -1,6 +1,6 @@
-import { Quaternion, Shape, Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { Coat, Enamel, type Vec } from './vehicle-parts';
-import { roundness, tubeAlong, turned } from './vehicle-shapes';
+import { plate, roundness, tubeAlong, turned } from './vehicle-shapes';
 import { finish } from './construction-finish';
 
 export const ink = '#253844',
@@ -41,18 +41,15 @@ export function Plate({
   color: string;
   bevel?: number;
 }) {
-  const shape = new Shape();
-  outline.forEach(([z, y], i) => (i ? shape.lineTo(z, y) : shape.moveTo(z, y)));
-  shape.closePath();
   return (
     <group position={position}>
-      <mesh position={[width / 2, 0, 0]} rotation={[0, -Math.PI / 2, 0]} castShadow receiveShadow>
-        <extrudeGeometry
-          args={[
-            shape,
-            { depth: width, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1 },
-          ]}
-        />
+      <mesh
+        geometry={plate(outline, width, bevel)}
+        position={[width / 2, 0, 0]}
+        rotation={[0, -Math.PI / 2, 0]}
+        castShadow
+        receiveShadow
+      >
         <Enamel color={color} />
       </mesh>
     </group>

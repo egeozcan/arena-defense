@@ -30,7 +30,7 @@ export interface Stage {
 }
 
 export const SWAY = 0.3;
-const MARGIN = 1.03;
+const MARGIN = 1.1;
 const SECTORS = 48;
 const SLABS = 32;
 

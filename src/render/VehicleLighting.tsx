@@ -15,7 +15,7 @@ export function VehicleLighting({ shadows = false }: { shadows?: boolean }) {
         shadow-camera-top={7}
         shadow-camera-bottom={-5}
         shadow-bias={-0.00015}
-        shadow-normalBias={0.012}
+        shadow-normalBias={0.03}
         shadow-radius={3.5}
       />
       <directionalLight position={[5, 3, -6]} intensity={1.6} color="#b4dfff" />

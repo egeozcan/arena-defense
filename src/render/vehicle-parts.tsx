@@ -83,10 +83,11 @@ export function Coat({
       <meshPhysicalMaterial
         color={color}
         side={side}
-        roughness={0.72}
+        roughness={0.6}
         metalness={0.02}
-        clearcoat={0.85}
-        clearcoatRoughness={0.14}
+        specularIntensity={0.45}
+        clearcoat={1}
+        clearcoatRoughness={0.07}
         {...worn('enamel')}
       />
     );

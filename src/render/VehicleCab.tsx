@@ -5,6 +5,8 @@ import type { VehicleKind } from '../sim/data';
 import type { SimVehicle } from '../sim/engine';
 import type { SimView } from '../ui/sim-client';
 import { cabLayout } from './vehicle-appearance';
+import { Hull, Driver } from './bodywork';
+import { Rod } from './construction-parts';
 import { Box, Paint } from './vehicle-parts';
 import { fleetBadge, glassTexture } from './vehicle-finishes';
 
@@ -26,11 +28,11 @@ function Window({ width, height }: { width: number; height: number }) {
       <meshPhysicalMaterial
         map={glassTexture()}
         transparent
-        opacity={0.78}
-        roughness={0.13}
+        roughness={0.09}
         clearcoat={1}
-        clearcoatRoughness={0.09}
-        metalness={0.22}
+        clearcoatRoughness={0.05}
+        metalness={0.1}
+        depthWrite={false}
       />
     </mesh>
   );
@@ -71,7 +73,7 @@ function Beacon({ sim, vehicle }: Pick<CabProps, 'sim' | 'vehicle'>) {
   );
 }
 
-function Interior({ vehicle }: Pick<CabProps, 'vehicle'>) {
+function Interior({ paint, vehicle }: Pick<CabProps, 'paint' | 'vehicle'>) {
   const wheel = useRef<Group>(null);
   useFrame(() => {
     if (wheel.current) wheel.current.rotation.z = -(vehicle?.steer ?? 0) * 2.6;
@@ -81,12 +83,14 @@ function Interior({ vehicle }: Pick<CabProps, 'vehicle'>) {
       <Paint position={[0, 0.31, -0.13]} size={[0.43, 0.14, 0.4]} color="#865531" />
       <Paint
         position={[0, 0.52, -0.26]}
-        size={[0.44, 0.5, 0.13]}
+        size={[0.5, 0.5, 0.13]}
         rotation={[-0.16, 0, 0]}
         color="#c77938"
       />
-      <Paint position={[0, 0.78, -0.31]} size={[0.33, 0.17, 0.13]} color="#dab173" />
       <Box position={[0, 0.33, 0.32]} size={[0.67, 0.17, 0.18]} color={seal} />
+      <group position={[0, 0.3, -0.08]} scale={0.9}>
+        <Driver livery={paint} vehicle={vehicle} />
+      </group>
       <Box
         position={[0, 0.42, 0.269]}
         size={[0.057, 0.196, 0.057]}
@@ -126,6 +130,127 @@ function Mirror({ side, x }: { side: number; x: number }) {
   );
 }
 
+/** How each roof differs, so that no two machines share a hat. */
+const ROOFS: Record<VehicleKind, { crown: number; over: number; visor: number }> = {
+  harvester: { crown: 0.05, over: 0.24, visor: 0.12 },
+  sprayer: { crown: 0.17, over: 0.12, visor: 0.03 },
+  baler: { crown: 0.07, over: 0.16, visor: 0.06 },
+  blower: { crown: 0.11, over: 0.1, visor: 0.1 },
+  excavator: { crown: 0.04, over: 0.18, visor: 0.05 },
+  crane: { crown: 0.04, over: 0.14, visor: 0.02 },
+  bulldozer: { crown: 0.03, over: 0.34, visor: 0.14 },
+  mixer: { crown: 0.06, over: 0.14, visor: 0.2 },
+};
+
+function Roof({ kind, paint, width }: { kind: VehicleKind; paint: string; width: number }) {
+  const { crown, over, visor } = ROOFS[kind];
+  const half = width / 2,
+    top = 1.075 + crown;
+  return (
+    <>
+      <Hull
+        color={ivory}
+        position={[0, 1, -0.025]}
+        end={0.07}
+        cuts={[
+          { z: -0.6, y: -0.01, w: width + over - 0.12, h: 0.14, r: 0.065, crown: crown * 0.5 },
+          { z: -0.36, w: width + over, h: 0.16, r: 0.075, crown },
+          { z: 0.3, w: width + over, h: 0.16, r: 0.075, crown },
+          {
+            z: 0.6 + visor,
+            y: -0.02 - visor * 0.16,
+            w: width + over - 0.1,
+            h: 0.1,
+            r: 0.05,
+            crown: crown * 0.4,
+          },
+        ]}
+      />
+      {/* A hatch with the number, to be read from above. */}
+      {kind !== 'baler' && (
+        <>
+          <Hull
+            color={paint}
+            position={[0, top - 0.012, 0.12]}
+            end={0.02}
+            cuts={[
+              { z: -0.21, w: width * 0.6, h: 0.05, r: 0.022 },
+              { z: 0.21, w: width * 0.6, h: 0.05, r: 0.022 },
+            ]}
+          />
+          <mesh position={[0, top + 0.015, 0.12]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[width * 0.51, width * 0.255]} />
+            <meshStandardMaterial map={fleetBadge(kind)} roughness={0.55} />
+          </mesh>
+        </>
+      )}
+      {kind === 'mixer' &&
+        [-0.42, -0.21, 0, 0.21, 0.42].map((x) => (
+          <Box
+            key={x}
+            position={[x * width, 1.055, 0.66]}
+            size={[0.09, 0.05, 0.07]}
+            color="#ff9d1e"
+          />
+        ))}
+      {kind === 'blower' && (
+        <>
+          {/* A ram scoop: this one lives on air. */}
+          <Hull
+            color={paint}
+            position={[0, top + 0.03, -0.1]}
+            end={0.03}
+            cuts={[
+              { z: -0.62, y: -0.05, w: 0.14, h: 0.06, r: 0.03 },
+              { z: -0.2, y: 0.02, w: 0.36, h: 0.17, r: 0.08 },
+              { z: 0.06, y: 0.04, w: 0.44, h: 0.21, r: 0.09 },
+            ]}
+          />
+          <Box position={[0, top + 0.07, -0.028]} size={[0.34, 0.12, 0.02]} color="#101922" />
+        </>
+      )}
+      {kind === 'sprayer' && (
+        <Hull
+          color={paint}
+          position={[0, 1.13, -0.52]}
+          cuts={[
+            { z: -0.2, w: 0.5, h: 0.2, r: 0.07 },
+            { z: 0.14, w: 0.56, h: 0.24, r: 0.08 },
+          ]}
+        />
+      )}
+      {kind === 'bulldozer' &&
+        [-1, 1].map((side) => (
+          <group key={side}>
+            {/* The bars that hold if it rolls over. */}
+            <Rod
+              from={[side * (half + 0.1), 0.02, -0.5]}
+              to={[side * (half + 0.1), 0.95, -0.5]}
+              radius={0.05}
+              color={paint}
+            />
+            <Rod
+              from={[side * (half + 0.1), 0.0, 0.36]}
+              to={[side * (half + 0.1), 0.95, 0.52]}
+              radius={0.05}
+              color={paint}
+            />
+          </group>
+        ))}
+      {kind === 'excavator' &&
+        [-1, 1].map((side) => (
+          <Rod
+            key={side}
+            from={[side * (half - 0.02), top + 0.06, -0.46]}
+            to={[side * (half - 0.02), top + 0.06, 0.42]}
+            radius={0.022}
+            color={seal}
+          />
+        ))}
+    </>
+  );
+}
+
 // Origin at the cab floor. Offset the crawler cabs to clear the boom, bring
 // the truck cab ahead of the drum, and lower the baler below the turntable.
 export function VehicleCab({ kind, paint, vehicle, sim }: CabProps) {
@@ -133,9 +258,16 @@ export function VehicleCab({ kind, paint, vehicle, sim }: CabProps) {
   const half = width / 2;
   return (
     <group position={[x, y, z]} scale={[1, height, 1]}>
-      <Paint position={[0, 0.095, 0]} size={[width + 0.04, 0.29, 1.04]} color={paint} />
+      <Hull
+        color={paint}
+        position={[0, 0.095, 0]}
+        cuts={[
+          { z: -0.53, w: width + 0.06, h: 0.29, r: 0.07, top: 0.96 },
+          { z: 0.54, w: width + 0.06, h: 0.29, r: 0.07, top: 0.96 },
+        ]}
+      />
       <Paint position={[0, 0.233, 0]} size={[width, 0.074, 0.999]} color={seal} />
-      <Interior vehicle={vehicle} />
+      <Interior paint={paint} vehicle={vehicle} />
       <group position={[0, 0.583, 0.457]} rotation={[-0.12, 0, 0]}>
         <Window width={width - 0.094} height={0.68} />
         <Box position={[0, 0.332, 0]} size={[width - 0.06, 0.054, 0.072]} color={seal} />
@@ -194,15 +326,9 @@ export function VehicleCab({ kind, paint, vehicle, sim }: CabProps) {
         </group>
       ))}
       <Paint position={[0, 0.913, -0.025]} size={[width + 0.09, 0.096, 1.068]} color={seal} />
-      <Paint position={[0, 0.997, -0.025]} size={[width + 0.18, 0.135, 1.158]} color={ivory} />
-      <Paint position={[0, 1.055, -0.055]} size={[width - 0.056, 0.067, 0.919]} color={ivory} />
+      <Roof kind={kind} paint={paint} width={width} />
       {[-1, 1].map((side) => (
         <group key={side}>
-          <Paint
-            position={[side * (half - 0.105), 1.087, -0.05]}
-            size={[0.057, 0.042, 0.82]}
-            color={paint}
-          />
           <Paint
             position={[side * (half - 0.086), 0.952, 0.558]}
             size={[0.249, 0.121, 0.096]}
@@ -216,13 +342,7 @@ export function VehicleCab({ kind, paint, vehicle, sim }: CabProps) {
           ))}
         </group>
       ))}
-      {kind !== 'baler' && (
-        <mesh position={[0, 1.091, 0.089]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[width * 0.51, width * 0.255]} />
-          <meshStandardMaterial map={fleetBadge(kind)} roughness={0.55} />
-        </mesh>
-      )}
-      <group position={[0, 1.081, -0.302]}>
+      <group position={[0, 1.07 + ROOFS[kind].crown, -0.302]}>
         <Beacon sim={sim} vehicle={vehicle} />
       </group>
     </group>

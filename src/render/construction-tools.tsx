@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { PlaneGeometry, Vector2, type Group } from 'three';
 import { SPOUT } from '../sim/projectiles';
+import { Bezel, Hull } from './bodywork';
 import { Box, Paint } from './vehicle-parts';
 import {
   Alloy,
@@ -49,7 +50,7 @@ function Bucket() {
       {/* Open mouth with a bent steel liner, reinforced cheeks and replaceable teeth. */}
       <Plate
         width={1}
-        color={ink}
+        color="#5c6d77"
         outline={[
           [-0.27, 0.11],
           [-0.37, 0.02],
@@ -412,23 +413,33 @@ function Crane(props: VehicleToolProps) {
     <>
       <group position={[0, 1.384, -1.378]}>
         <Paint position={[0, -0.112, 0.276]} size={[1.41, 0.4, 0.32]} color={steel} />
-        <Paint size={[1.8, 0.72, 0.54]} color={c} />
-        <Paint position={[0, -0.25, -0.08]} size={[1.834, 0.184, 0.49]} color={ink} />
+        {/* Three slabs of iron, stacked and pinned. */}
+        {[-0.27, 0.0, 0.27].map((y, i) => (
+          <Hull
+            key={y}
+            color={i === 1 ? c : ink}
+            position={[0, y, 0]}
+            end={0.05}
+            cuts={[
+              { z: -0.36, w: 1.3, h: 0.25, r: 0.07 },
+              { z: -0.2, w: 1.76 - (i === 2 ? 0.14 : 0), h: 0.25, r: 0.07 },
+              { z: 0.27, w: 1.86 - (i === 2 ? 0.14 : 0), h: 0.25, r: 0.07 },
+            ]}
+          />
+        ))}
+        {sides.map((side) => (
+          <Pin key={side} position={[side * 0.86, 0, 0.02]} width={0.2} radius={0.075} />
+        ))}
         {sides.map((side) => (
           <Stripes
             key={side}
-            position={[side * 0.905, 0.044, 0]}
+            position={[side * 0.935, 0.0, 0.06]}
             rotation={[0, (side * Math.PI) / 2, 0]}
-            width={0.43}
-            height={0.153}
+            width={0.3}
+            height={0.13}
           />
         ))}
-        <Stripes
-          position={[0, 0.057, -0.275]}
-          rotation={[0, Math.PI, 0]}
-          width={1.42}
-          height={0.225}
-        />
+        <Stripes position={[0, 0, -0.363]} rotation={[0, Math.PI, 0]} width={1.1} height={0.15} />
       </group>
       <group
         ref={tool}
@@ -635,22 +646,31 @@ function Bulldozer({
   });
   return (
     <>
-      <Paint position={[0, 1.062, 0.653]} size={[1.092, 0.47, 0.929]} color={c} />
-      <mesh position={[0, 1.3, 0.623]} rotation={[-Math.PI / 2, 0, 0]}>
+      {/* A long nose with a broad brow over the radiator. */}
+      <Hull
+        color={c}
+        end={0.09}
+        cuts={[
+          { z: 0.02, y: 1.09, w: 1.2, h: 0.58, r: 0.14, crown: 0.02 },
+          { z: 0.7, y: 1.07, w: 1.1, h: 0.54, r: 0.15, crown: 0.02 },
+          { z: 1.02, y: 1.06, w: 1.04, h: 0.52, r: 0.16, crown: 0.015 },
+          { z: 1.16, y: 1.05, w: 0.98, h: 0.48, r: 0.16 },
+        ]}
+      />
+      <Paint position={[0, 1.352, 0.62]} size={[0.8, 0.03, 0.44]} color={ink} />
+      <mesh position={[0, 1.369, 0.623]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.76, 0.398]} />
         <meshStandardMaterial map={grilleTexture()} />
       </mesh>
       {[-0.145, -0.05, 0.05, 0.145].map((z) => (
-        <Box key={z} position={[0, 1.312, 0.623 + z]} size={[0.76, 0.025, 0.039]} color={steel} />
+        <Box key={z} position={[0, 1.376, 0.623 + z]} size={[0.76, 0.025, 0.039]} color={steel} />
       ))}
-      <Paint position={[0, 1.075, 1.108]} size={[0.79, 0.335, 0.06]} color={ink} />
+      <Paint position={[0, 1.05, 1.165]} size={[0.74, 0.31, 0.05]} color={ink} />
+      {[-2, -1, 0, 1, 2].map((n) => (
+        <Box key={n} position={[n * 0.135, 1.05, 1.195]} size={[0.05, 0.27, 0.03]} color={c} />
+      ))}
       {sides.map((side) => (
-        <Box
-          key={side}
-          position={[side * 0.416, 1.253, 0.639]}
-          size={[0.036, 0.123, 0.592]}
-          color={ink}
-        />
+        <Box key={side} position={[side * 0.56, 1.1, 0.5]} size={[0.036, 0.16, 0.5]} color={ink} />
       ))}
       <group
         ref={tool}
@@ -773,26 +793,56 @@ function Mixer({ kind, c, tool, reel, upper, tiers }: VehicleToolProps) {
   const rim = tiers.unique >= 2 ? unique : ink;
   return (
     <group name="concrete-mixer">
-      <Paint position={[0, 0.957, 1.103]} size={[1.344, 0.564, 1.002]} color={c} />
-      <Paint position={[0, 0.688, 1.604]} size={[1.677, 0.198, 0.221]} color={ink} />
-      <Paint position={[0, 0.967, 1.608]} size={[0.754, 0.342, 0.071]} color={ink} />
+      {/* A snub nose with round eyes and a grin. */}
+      <Hull
+        color={c}
+        end={0.1}
+        cuts={[
+          { z: 0.5, y: 0.95, w: 1.36, h: 0.6, r: 0.1 },
+          { z: 1.4, y: 0.96, w: 1.36, h: 0.6, r: 0.16 },
+          { z: 1.68, y: 0.94, w: 1.24, h: 0.52, r: 0.18 },
+        ]}
+      />
+      <Hull
+        color={ink}
+        end={0.05}
+        cuts={[
+          { z: 1.42, y: 0.66, w: 1.74, h: 0.2, r: 0.08 },
+          { z: 1.7, y: 0.66, w: 1.7, h: 0.2, r: 0.08 },
+          { z: 1.8, y: 0.66, w: 1.4, h: 0.17, r: 0.07 },
+        ]}
+      />
+      <Hull
+        color={ink}
+        end={0.015}
+        cuts={[
+          { z: 1.6, y: 0.95, w: 0.68, h: 0.34, r: 0.13 },
+          { z: 1.7, y: 0.95, w: 0.68, h: 0.34, r: 0.13 },
+        ]}
+      />
       {[0.864, 0.934, 1.004, 1.074].map((y) => (
-        <Box key={y} position={[0, y, 1.649]} size={[0.694, 0.021, 0.027]} color={chrome} />
+        <Box key={y} position={[0, y - 0.02, 1.706]} size={[0.6, 0.026, 0.03]} color={chrome} />
       ))}
       {sides.map((side) => (
         <group key={side}>
-          <Paint
-            position={[side * 0.533, 0.982, 1.615]}
-            size={[0.202, 0.194, 0.071]}
-            color={steel}
-          />
-          <Box
-            position={[side * 0.533, 0.99, 1.653]}
-            size={[0.152, 0.107, 0.041]}
-            color="#fff4c4"
-          />
-          <Box position={[side * 0.533, 0.885, 1.628]} size={[0.152, 0.049, 0.041]} color={gold} />
-          <Stripes position={[side * 0.582, 0.684, 1.719]} width={0.387} height={0.094} />
+          <group position={[side * 0.48, 0.99, 1.7]}>
+            <Bezel r={0.125} color={c} />
+            <mesh
+              position={[0, 0, 0.018]}
+              rotation={[Math.PI / 2, 0, 0]}
+              scale={[0.117, 0.05, 0.117]}
+            >
+              <sphereGeometry args={[1, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
+              <meshStandardMaterial
+                color="#fff4c4"
+                emissive="#ffe6a0"
+                emissiveIntensity={0.4}
+                roughness={0.2}
+              />
+            </mesh>
+          </group>
+          <Box position={[side * 0.49, 0.815, 1.685]} size={[0.16, 0.05, 0.05]} color={gold} />
+          <Stripes position={[side * 0.46, 0.66, 1.803]} width={0.42} height={0.11} />
         </group>
       ))}
       <Paint position={[0, 1.333, -0.56]} size={[1.653, 0.188, 2.079]} color={steel} />
@@ -885,7 +935,14 @@ function Mixer({ kind, c, tool, reel, upper, tiers }: VehicleToolProps) {
         <Rod from={[0, -0.381, 0]} to={[0, -0.302, 0]} radius={0.371} color={gold} segments={24} />
         <group ref={tool} userData={{ dynamic: true }}>
           <ToolUpgrades kind={kind} upgrades={tiers} paint={c} />
-          <Paint position={[0, 0, 0.213]} size={[0.674, 0.543, 0.942]} color={c} />
+          <Hull
+            color={c}
+            cuts={[
+              { z: -0.26, w: 0.6, h: 0.5, r: 0.16 },
+              { z: 0.2, w: 0.674, h: 0.56, r: 0.12 },
+              { z: 0.68, w: 0.674, h: 0.56, r: 0.12 },
+            ]}
+          />
           <Paint position={[0, 0, 0.653]} size={[0.73, 0.69, 0.172]} color={ink} />
           {sides.map((side) => (
             <group key={side}>

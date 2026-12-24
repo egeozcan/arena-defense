@@ -6,7 +6,7 @@ export const STOCK_UPGRADES: VehicleUpgrades = { attack: 0, speed: 0, traction: 
 export const UPGRADE_COLORS = {
   attack: '#ed654e',
   speed: '#ffd45e',
-  traction: '#76b995',
+  traction: '#4fb277',
   unique: '#56cadd',
 };
 
@@ -42,8 +42,9 @@ export function cabLayout(kind: VehicleKind) {
     narrow,
     x: narrow ? -0.36 : 0,
     y: truck ? 1.16 : 1.23,
-    z: truck ? 1.06 : -0.5,
-    width: narrow ? 0.86 : truck ? 1.25 : 1.18,
+    // The harvester's stands further forward, before the grain tank.
+    z: truck ? 1.06 : kind === 'harvester' ? -0.2 : -0.5,
+    width: narrow ? 0.86 : truck ? 1.25 : kind === 'harvester' ? 1.32 : 1.14,
     height: kind === 'baler' ? 0.82 : 1,
   };
 }

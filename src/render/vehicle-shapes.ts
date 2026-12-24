@@ -1,4 +1,15 @@
-import { BufferAttribute, BufferGeometry, CatmullRomCurve3, TubeGeometry, Vector3 } from 'three';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  CatmullRomCurve3,
+  ExtrudeGeometry,
+  Shape,
+  SphereGeometry,
+  TubeGeometry,
+  Vector2,
+  Vector3,
+} from 'three';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** Shapes depend on their measures alone, so every vehicle shares them and nobody frees them. */
 const kept = new Map<string, BufferGeometry>();
@@ -337,3 +348,138 @@ export function snail(r: number, foot: number, end: number) {
     return build(at, normal, uv);
   });
 }
+
+type Spot = [number, number, number];
+
+/**
+ * A skin over rings of equally many corners, closed at both ends. A corner leans toward the larger
+ * of the faces around it, so broad panels stay flat and only their edges shine.
+ */
+function loft(rings: Spot[][]) {
+  const n = rings[0].length;
+  const at = rings.flat(2),
+    index: number[] = [];
+  for (let k = 0; k + 1 < rings.length; k++)
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const [a, b, c, d] = [k * n + i, k * n + j, (k + 1) * n + j, (k + 1) * n + i];
+      index.push(a, b, c, a, c, d);
+    }
+  // The ends have corners of their own, or they would round the rim twice.
+  for (const [k, turn] of [
+    [0, true],
+    [rings.length - 1, false],
+  ] as const) {
+    const first = at.length / 3;
+    const middle = [0, 1, 2].map((i) => rings[k].reduce((sum, p) => sum + p[i], 0) / n);
+    at.push(...middle, ...rings[k].flat());
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [first + 1 + i, first + 1 + ((i + 1) % n)];
+      index.push(first, ...(turn ? [b, a] : [a, b]));
+    }
+  }
+  const skin = new BufferGeometry();
+  skin.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
+  skin.setAttribute('uv', new BufferAttribute(new Float32Array((at.length / 3) * 2), 2));
+  let volume = 0;
+  const corner = (i: number) => new Vector3().fromArray(at, index[i] * 3);
+  for (let i = 0; i < index.length; i += 3)
+    volume += corner(i).dot(corner(i + 1).cross(corner(i + 2)));
+  if (volume < 0) index.reverse();
+  skin.setIndex(index);
+  skin.computeVertexNormals();
+  return skin;
+}
+
+/** A rectangle with round corners, `inset` smaller all round. */
+function outline(w: number, h: number, round: number, { inset = 0, crown = 0, top = 1 } = {}) {
+  const [a, b] = [Math.max(0.004, w / 2 - inset), Math.max(0.004, h / 2 - inset)];
+  const r = Math.min(Math.max(0.003, round - inset * 0.5), a, b);
+  const ring: [number, number][] = [];
+  const steps = 5;
+  for (let q = 0; q < 4; q++) {
+    const [sx, sy] = [q === 0 || q === 3 ? 1 : -1, q < 2 ? 1 : -1];
+    for (let i = 0; i <= steps; i++) {
+      const t = ((q + i / steps) * Math.PI) / 2;
+      ring.push([sx * (a - r) + r * Math.cos(t), sy * (b - r) + r * Math.sin(t)]);
+    }
+    // A few more along top and foot, for the crown to bend.
+    if (q % 2 === 0) for (const u of [0.6, 0.2, -0.2, -0.6]) ring.push([sx * u * (a - r), sy * b]);
+  }
+  return ring.map(([x, y]): [number, number] => [
+    x * (1 + (top - 1) * (y / h + 0.5)),
+    y + (y > 0 ? crown * (1 - (x / a) ** 2) * (y / b) : 0),
+  ]);
+}
+
+/** One cut through a body: where it is, its size, and how round its corners are. */
+export interface Cut {
+  z: number;
+  y?: number;
+  w: number;
+  h: number;
+  r: number;
+  /** How far the top bulges. */
+  crown?: number;
+  /** How wide the top is, compared with the foot. */
+  top?: number;
+}
+
+/** A pressed body panel, drawn over its cuts from back to front, with ends rounded by `end`. */
+export function hull(cuts: Cut[], end = 0.06) {
+  return keep(`hull${JSON.stringify(cuts)},${end}`, () => {
+    const rings: Spot[][] = [];
+    const ring = ({ z, y = 0, w, h, r, crown, top }: Cut, inset: number, shift: number) =>
+      rings.push(
+        outline(w, h, r, { inset, crown, top }).map(([x, v]): Spot => [x, y + v, z + shift]),
+      );
+    const turns = [0, 0.32, 0.62, 0.86, 1].map((t) => (t * Math.PI) / 2);
+    const [first, last] = [cuts[0], cuts[cuts.length - 1]];
+    for (const t of turns) ring(first, end * (1 - Math.sin(t)), end * (1 - Math.cos(t)));
+    for (const cut of cuts.slice(1, -1)) ring(cut, 0, 0);
+    for (const t of [...turns].reverse())
+      ring(last, end * (1 - Math.sin(t)), -end * (1 - Math.cos(t)));
+    return loft(rings);
+  });
+}
+
+/** A mudguard: a crowned plate bent round the axle along x, between two angles from the front. */
+export function arch(r: number, thick: number, wide: number, from: number, to: number, crown = 0) {
+  return keep(`arch${[r, thick, wide, from, to, crown]}`, () => {
+    const steps = Math.max(6, Math.round((to - from) * 9));
+    const rings: Spot[][] = [];
+    for (let i = -1; i <= steps + 1; i++) {
+      const last = i < 0 || i > steps;
+      const a = from + ((to - from) * Math.min(steps, Math.max(0, i))) / steps;
+      // Both ends are rounded, so that the lip catches the light.
+      const reach = (last ? 0 : i === 0 || i === steps ? -0.02 : 0) * (i > steps / 2 ? 1 : -1);
+      rings.push(
+        outline(wide, thick, thick * 0.45, { inset: last ? thick * 0.3 : 0, crown }).map(
+          ([x, v]): Spot => {
+            const rho = r + thick / 2 + v,
+              b = a - reach / r;
+            return [x, Math.sin(b) * rho, Math.cos(b) * rho];
+          },
+        ),
+      );
+    }
+    return loft(rings);
+  });
+}
+
+/** A plate cut to an outline. Bends shine round where they are gentle, as in rolled steel. */
+export function plate(outline: [number, number][], width: number, bevel: number) {
+  return keep(`plate${outline.flat().join()},${width},${bevel}`, () => {
+    const shape = new Shape(outline.map(([x, y]) => new Vector2(x, y)));
+    const flat = new ExtrudeGeometry(shape, {
+      depth: width,
+      bevelThickness: bevel,
+      bevelSize: bevel,
+      bevelSegments: 1,
+    });
+    return toCreasedNormals(flat, 0.66);
+  });
+}
+
+/** A unit ball, to be stretched. */
+export const ball = () => keep('ball', () => new SphereGeometry(1, 28, 18));

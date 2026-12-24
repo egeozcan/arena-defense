@@ -21,6 +21,7 @@ import {
   rubber,
 } from './equipment';
 import { cabLayout, UPGRADE_COLORS } from './vehicle-appearance';
+import { Arch, Hull } from './bodywork';
 import { Box, Paint, type Vec } from './vehicle-parts';
 
 const { attack, speed, traction, unique } = UPGRADE_COLORS;
@@ -33,6 +34,8 @@ export function packSeat(kind: VehicleKind): Vec {
   if (kind === 'crane') return [0, 1.75, -1.4];
   if (kind === 'mixer') return [0, 1.36, -1.86];
   if (kind === 'baler') return [0, 1.3, -1.42];
+  if (kind === 'harvester') return [0, 1.3, -1.92];
+  if (kind === 'excavator') return [0, 1.53, -1.36];
   return [0, 1.3, -1.38];
 }
 
@@ -518,23 +521,36 @@ export function gripKit(kind: VehicleKind, tier: number, paint: string) {
                       />
                     </group>
                   ))}
-                  {/* Wide flares over the rear wheels. */}
-                  <Paint
-                    position={[s * 1.14, mudguard, -0.7]}
-                    size={[0.07, 0.07, 0.88]}
-                    color={traction}
-                  />
-                  <Paint
-                    position={[s * 1.12, mudguard - 0.045, -0.7]}
-                    size={[0.06, 0.06, 0.9]}
-                    color={gun}
-                  />
-                  <Bolts
-                    r={0.018}
-                    at={[-0.36, -0.12, 0.12, 0.36].map(
-                      (z) => [s * 1.13, mudguard + 0.035, -0.7 + z] as Vec,
-                    )}
-                  />
+                  {/* Wider flares over both wheels. */}
+                  {(
+                    [
+                      [0.58, 0.75, 1.17],
+                      [0.43, -0.72, 1.13],
+                    ] as const
+                  ).map(([r, z, x]) => (
+                    <group key={z} position={[s * x, r * grow, z]}>
+                      <Arch
+                        r={r * grow + 0.075}
+                        thick={0.13}
+                        wide={0.06}
+                        from={0.5}
+                        to={2.75}
+                        color={traction}
+                      />
+                      <Bolts
+                        way={s > 0 ? 'x' : '-x'}
+                        r={0.016}
+                        at={[0.7, 1.15, 1.6, 2.05, 2.5].map(
+                          (a) =>
+                            [
+                              s * 0.03,
+                              Math.sin(a) * (r * grow + 0.14),
+                              Math.cos(a) * (r * grow + 0.14),
+                            ] as Vec,
+                        )}
+                      />
+                    </group>
+                  ))}
                 </>
               )
             }
@@ -547,26 +563,31 @@ export function gripKit(kind: VehicleKind, tier: number, paint: string) {
             {(s) =>
               tracked ? (
                 <>
-                  {/* Tensioners along the track frame. */}
-                  {[1, -1].map((end) => (
-                    <group key={end}>
-                      <Paint
-                        position={[s * 1.12, 0.4, end * 0.16]}
-                        size={[0.09, 0.16, 0.14]}
+                  {/* A beam ties the rollers together, with a cap over each hub. */}
+                  <Hull
+                    color={paint}
+                    position={[s * 1.135, 0.375, 0]}
+                    end={0.02}
+                    cuts={[
+                      { z: -0.86, w: 0.05, h: 0.09, r: 0.024 },
+                      { z: 0, w: 0.06, h: 0.13, r: 0.028 },
+                      { z: 0.86, w: 0.05, h: 0.09, r: 0.024 },
+                    ]}
+                  />
+                  {[-1, -1 / 3, 1 / 3, 1].map((t) => (
+                    <group key={t} position={[s * 1.15, 0.375, t * 0.85]}>
+                      <Spun
+                        way={s > 0 ? 'x' : '-x'}
                         color={gun}
+                        outline={[
+                          [0.105, -0.03],
+                          [0.105, 0.03],
+                          [0.085, 0.05],
+                          [0, 0.05],
+                        ]}
                       />
-                      <Rod
-                        from={[s * 1.13, 0.4, end * 0.2]}
-                        to={[s * 1.13, 0.4, end * 0.44]}
-                        radius={0.05}
-                        color={traction}
-                      />
-                      <Rod
-                        from={[s * 1.13, 0.4, end * 0.44]}
-                        to={[s * 1.13, 0.4, end * 0.66]}
-                        radius={0.028}
-                        color={bright}
-                      />
+                      <Band at={[s * 0.01, 0, 0]} way="x" r={0.1} wide={0.026} color={traction} />
+                      <Bolts way={s > 0 ? 'x' : '-x'} at={[[s * 0.05, 0, 0]]} r={0.026} />
                     </group>
                   ))}
                 </>
@@ -638,8 +659,16 @@ export function gripKit(kind: VehicleKind, tier: number, paint: string) {
                       [s * 1.0, 0.88, -1.0],
                     ]}
                     r={0.036}
-                    color={traction}
+                    color={gun}
                   />
+                  {[-0.3, 0.3].map((z) => (
+                    <Paint
+                      key={z}
+                      position={[s * 1.24, 1.02, z]}
+                      size={[0.09, 0.09, 0.14]}
+                      color={traction}
+                    />
+                  ))}
                   {[-0.5, 0, 0.5].map((z) => (
                     <Rod
                       key={z}
@@ -653,33 +682,35 @@ export function gripKit(kind: VehicleKind, tier: number, paint: string) {
                 </>
               ) : (
                 <>
-                  {/* Tubes from the front fender over the shocks to the tail. */}
+                  {/* A tube round the front mudguard, on past the shocks to the tail. */}
                   <Bar
                     points={[
-                      [s * 0.94, 1.36 + tier * 0.02, 1.02],
-                      [s * 1.2, 1.44 + tier * 0.02, 0.9],
-                      [s * 1.22, 1.45 + tier * 0.02, 0.3],
-                      [s * 1.21, 1.24, -0.1],
-                      [s * 1.23, 1.13, -0.4],
-                      [s * 1.23, 1.13, -1.0],
-                      [s * 1.12, 1.0, -1.22],
+                      ...[0.45, 0.9, 1.4, 1.9, 2.35].map((a): Vec => [
+                        s * 1.21,
+                        0.58 * grow + Math.sin(a) * (0.58 * grow + 0.22),
+                        0.75 + Math.cos(a) * (0.58 * grow + 0.22),
+                      ]),
+                      [s * 1.2, 0.43 * grow + 0.7, -0.5],
+                      [s * 1.19, 0.43 * grow + 0.68, -0.9],
+                      [s * 1.12, 0.9, -1.3],
                     ]}
-                    r={0.036}
-                    color={traction}
-                  />
-                  <Rod
-                    from={[s * 1.21, 1.24, -0.1]}
-                    to={[s * 0.86, 0.72, 0]}
-                    radius={0.03}
+                    r={0.034}
                     color={gun}
                   />
-                  <Rod
-                    from={[s * 1.22, 1.52, 0.5]}
-                    to={[s * 0.98, 1.36, 0.5]}
-                    radius={0.026}
-                    color={gun}
-                  />
-                  <Lamp at={[s * 1.08, 1.53, 1.0]} r={0.085} />
+                  {[0.9, 1.9].map((a) => (
+                    <group
+                      key={a}
+                      position={[
+                        s * 1.19,
+                        0.58 * grow + Math.sin(a) * (0.58 * grow + 0.18),
+                        0.75 + Math.cos(a) * (0.58 * grow + 0.18),
+                      ]}
+                      rotation={[-a, 0, 0]}
+                    >
+                      <Paint size={[0.09, 0.1, 0.13]} color={traction} />
+                    </group>
+                  ))}
+                  <Lamp at={[s * 1.0, 0.58 * grow * 2 + 0.24, 0.92]} r={0.085} />
                 </>
               )
             }
