@@ -1,0 +1,298 @@
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import {
+  Color,
+  DoubleSide,
+  type InstancedMesh,
+  Matrix4,
+  MeshLambertMaterial,
+  Object3D,
+  Vector3,
+} from 'three';
+import { Random } from '../sim/data';
+import { plantShape, sprigTexture, tuftShape, varied, type PlantKind } from './foliage-shapes';
+import { useCalm } from './motion';
+
+export interface Plant {
+  kind: PlantKind;
+  matrix: Matrix4;
+  color: Color;
+}
+
+/** Seconds of wind, shared by everything that grows. */
+export const wind = { value: 0 };
+export function useWind() {
+  const calm = useCalm();
+  useFrame((_, delta) => {
+    if (!calm) wind.value += Math.min(delta, 0.05);
+  });
+}
+
+const SWAY = /* glsl */ `
+  uniform float uWind;
+  vec3 windPush(vec3 at, float much) {
+    float gust = sin(uWind * 0.7 + at.x * 0.09 + at.z * 0.06) * 0.5 + 0.5;
+    float flutter = sin(uWind * 3.1 + at.x * 1.7 + at.y * 2.3 + at.z * 1.3);
+    return vec3(0.055 * gust + 0.016 * flutter, 0.011 * flutter, 0.03 * gust - 0.012 * flutter) * much;
+  }`;
+
+const materials = new Map<boolean, MeshLambertMaterial>();
+function leafMaterial(rich: boolean) {
+  let material = materials.get(rich);
+  if (material) return material;
+  material = new MeshLambertMaterial({
+    map: sprigTexture(),
+    alphaTest: rich ? 0.42 : 0,
+    side: rich ? DoubleSide : 0,
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uWind = wind;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>\nattribute vec4 aLeaf; varying vec4 vLeaf; varying vec3 vRoot;${SWAY}`,
+      )
+      .replace(
+        '#include <project_vertex>',
+        `vLeaf = aLeaf;
+        #ifdef USE_INSTANCING
+          vRoot = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+        #else
+          vRoot = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        #endif
+        transformed += windPush(vRoot, aLeaf.z);
+        #include <project_vertex>`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec4 vLeaf; varying vec3 vRoot;')
+      .replace(
+        '#include <color_fragment>',
+        `vec3 lit = vec3(1.0);
+        #ifdef USE_COLOR
+          lit = vColor.rgb;
+        #endif
+        float grey = diffuseColor.r;
+        // Down in the crown a green turns cool and deep; on top it catches the sun.
+        vec3 deep = lit * vec3(0.2, 0.33, 0.38);
+        vec3 high = min(lit * vec3(1.22, 1.14, 0.86) + vec3(0.02, 0.018, 0.0), vec3(1.0));
+        float sky = clamp(vLeaf.x + (vLeaf.y - 0.5) * 0.24, 0.0, 1.0);
+        vec3 leaf = mix(deep, mix(lit, high, smoothstep(0.62, 1.0, sky)), smoothstep(0.02, 0.8, sky));
+        leaf *= mix(0.8, 1.5, grey) * mix(0.93, 1.07, fract(vLeaf.y * 7.3));
+        // No two trees and no two sprigs are quite the same green.
+        float patchy = sin(vRoot.x * 0.61) * sin(vRoot.z * 0.53 + 1.3) * 0.5 + 0.5;
+        leaf *= mix(vec3(0.94, 1.0, 1.05), vec3(1.08, 1.0, 0.86), patchy);
+        vec3 bark = mix(vec3(0.075, 0.045, 0.03), vec3(0.27, 0.17, 0.105), vLeaf.x)
+          * (0.8 + 0.35 * sin(vRoot.x * 31.0 + sin(vRoot.y * 9.0) * 1.7) * sin(vRoot.z * 29.0));
+        vec3 blossom = mix(vec3(0.62, 0.26, 0.02), vec3(1.0, 0.68, 0.06), vLeaf.x);
+        diffuseColor.rgb = mix(leaf, mix(bark, blossom, step(1.5, vLeaf.w)), min(vLeaf.w, 1.0));`,
+      )
+      .replace(
+        '#include <normal_fragment_begin>',
+        // Both sides of a sprig are lit as the ball it stands for.
+        'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;',
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `{
+          // Sun through the leaves, seen against the light.
+          vec3 sunV = normalize((viewMatrix * vec4(-0.5, 0.78, 0.39, 0.0)).xyz);
+          float through = pow(clamp(dot(normalize(vViewPosition), -sunV) * 0.5 + 0.5, 0.0, 1.0), 2.0);
+          outgoingLight += diffuseColor.rgb * vec3(0.9, 1.0, 0.35) * through * 0.55 * vLeaf.x * max(0.0, 1.0 - vLeaf.w);
+        }
+        #include <opaque_fragment>`,
+      );
+  };
+  material.customProgramCacheKey = () => `leaf${rich}`;
+  materials.set(rich, material);
+  return material;
+}
+
+const KINDS: PlantKind[] = [
+  'broad',
+  'round',
+  'pine',
+  'bush',
+  'corn',
+  'cabbage',
+  'sunflower',
+  'reed',
+];
+function Kind({
+  kind,
+  plants,
+  rich,
+  shadows,
+}: {
+  kind: PlantKind;
+  plants: Plant[];
+  rich: boolean;
+  shadows: boolean;
+}) {
+  const ref = useRef<InstancedMesh>(null);
+  useLayoutEffect(() => {
+    plants.forEach((plant, i) => {
+      ref.current!.setMatrixAt(i, plant.matrix);
+      ref.current!.setColorAt(i, plant.color);
+    });
+    ref.current!.instanceMatrix.needsUpdate = true;
+    ref.current!.instanceColor!.needsUpdate = true;
+    ref.current!.computeBoundingSphere();
+  }, [plants]);
+  return (
+    <instancedMesh
+      ref={ref}
+      args={[plantShape(kind, rich), leafMaterial(rich), plants.length]}
+      castShadow={shadows}
+      receiveShadow={shadows}
+      raycast={() => null}
+      dispose={null}
+    />
+  );
+}
+
+/** Trees and bushes, one draw call for each kind that grows here. */
+export function Plants({
+  plants,
+  rich,
+  shadows = true,
+}: {
+  plants: Plant[];
+  rich: boolean;
+  shadows?: boolean;
+}) {
+  const sorted = useMemo(
+    () =>
+      KINDS.map((kind) => ({ kind, list: plants.filter((plant) => plant.kind === kind) })).filter(
+        ({ list }) => list.length,
+      ),
+    [plants],
+  );
+  return sorted.map(({ kind, list }) => (
+    <Kind
+      key={`${kind}${list.length}${rich}`}
+      kind={kind}
+      plants={list}
+      rich={rich}
+      shadows={shadows}
+    />
+  ));
+}
+
+export interface Ground {
+  /** Red, green and blue of the painted land at a point, 0 to 255, or null off the picture. */
+  at(x: number, z: number): [number, number, number] | null;
+}
+
+function bladeMaterial() {
+  const material = new MeshLambertMaterial({ side: DoubleSide });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uWind = wind;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>\nattribute float aHigh; varying float vHigh;${SWAY}`,
+      )
+      .replace(
+        '#include <project_vertex>',
+        `vHigh = aHigh;
+        vec3 root = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        transformed += windPush(root, aHigh * aHigh * 3.4);
+        #include <project_vertex>`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vHigh;')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        // The foot has the tone of the ground it grows from, the tip that of the sun.
+        diffuseColor.rgb *= mix(vec3(0.74, 0.84, 0.8), vec3(1.42, 1.36, 1.02), vHigh);`,
+      )
+      .replace(
+        '#include <normal_fragment_begin>',
+        'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;',
+      );
+  };
+  return material;
+}
+
+/**
+ * Tufts of grass wherever the painted land is green, in its own colour. They thin out where the
+ * grass does, so roads and trodden edges stay bare without being told.
+ */
+export function Grass({
+  ground,
+  area,
+  count,
+  y,
+  close,
+}: {
+  ground: Ground;
+  /** Left, top, right and bottom, in metres. */
+  area: [number, number, number, number];
+  count: number;
+  y: number;
+  close: boolean;
+}) {
+  const ref = useRef<InstancedMesh>(null);
+  const material = useMemo(bladeMaterial, []);
+  useEffect(() => () => material.dispose(), [material]);
+  const [left, top, right, bottom] = area;
+  useLayoutEffect(() => {
+    const rng = new Random(4711),
+      object = new Object3D(),
+      color = new Color(),
+      mesh = ref.current!;
+    let n = 0;
+    for (let i = 0; i < count * 3 && n < count; i++) {
+      const x = left + rng.next() * (right - left),
+        z = top + rng.next() * (bottom - top),
+        tone = ground.at(x, z);
+      const keep = rng.next(),
+        scale = rng.next(),
+        turn = rng.next();
+      if (!tone) continue;
+      const [r, g, b] = tone;
+      // Greener than it is red: grass. The clearer, the denser.
+      const green = (g - Math.max(r, b)) / 40;
+      if (green < 0.12 || keep > green + 0.15) continue;
+      const clump = Math.sin(x * 0.7 + Math.sin(z * 0.45) * 2) * Math.sin(z * 0.62) * 0.5 + 0.5;
+      const s = (0.24 + scale * 0.26 + clump * 0.18) * (0.6 + 0.4 * Math.min(1, green));
+      object.position.set(x, y - 0.02, z);
+      object.rotation.set(0, turn * 6.28, 0);
+      object.scale.set(s * 1.25, s, s * 1.25);
+      object.updateMatrix();
+      mesh.setMatrixAt(n, object.matrix);
+      color.setRGB(r / 255, g / 255, b / 255, 'srgb');
+      mesh.setColorAt(n++, color);
+    }
+    mesh.count = n;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [ground, left, top, right, bottom, count, y]);
+  return (
+    <instancedMesh
+      key={count}
+      ref={ref}
+      args={[tuftShape(close ? 7 : 5, close), material, count]}
+      receiveShadow
+      raycast={() => null}
+      dispose={null}
+    />
+  );
+}
+
+const scale = new Vector3();
+export function plantAt(
+  kind: PlantKind,
+  color: string,
+  frame: Matrix4,
+  size: number,
+  rng: Random,
+): Plant {
+  return {
+    kind,
+    matrix: frame.clone().scale(scale.setScalar(size)),
+    color: varied(color, rng),
+  };
+}

@@ -31,6 +31,7 @@ import { BalloonInstances, GatePreview } from './Balloons';
 import { Lighting, RushDusk } from './Lighting';
 import { CalmContext, QualityContext, useCalm, type Quality } from './motion';
 import { ContactShadows } from './ContactShadows';
+import { DRIVING, OVERVIEW, Picture, type Look } from './Picture';
 import { ArrivalFx, Dropped } from './ArrivalFx';
 import { Arrivals } from './arrival';
 import { ScreenPoints } from './screen-point';
@@ -503,8 +504,13 @@ function Scene(props: Props) {
     const at = e.ray.intersectPlane(FLOOR, new Vector3()) ?? e.point;
     return [at.x + a.width / 2, at.z + a.depth / 2];
   };
+  const look = useMemo<Look>(
+    () => (overview ? { ...OVERVIEW, sharp: [a.width / 2, a.depth / 2] } : DRIVING),
+    [overview, a.width, a.depth],
+  );
   return (
     <>
+      <Picture look={look} />
       <color attach="background" args={['#b9d08d']} />
       {props.driverId !== null && <SkyDome />}
       <fog attach="fog" args={['#c6d98f', 72, 170]} />

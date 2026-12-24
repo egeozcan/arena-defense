@@ -56,6 +56,8 @@ function stall(k: PropKit, o: Obstacle) {
       for (const s of [-1, 1])
         k.box(0, 2.42 + 0.3 - i * 0.14, s * (0.14 + i * 0.3), o.w + 0.24, 0.09, 0.36, {
           color: '#66808a',
+          made: 'tin',
+          grain: 2,
           rx: s * 0.42,
           vary: 0.14,
         });

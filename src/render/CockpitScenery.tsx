@@ -1,13 +1,13 @@
 import { useEffect, useMemo } from 'react';
-import { MeshLambertMaterial } from 'three';
 import type { Arena } from '../sim/data';
 import { bunting, LOW } from './dressing';
+import { useQuality } from './motion';
 import { PropKit } from './prop-kit';
+import { propPaint } from './surface-paint';
 
 // What stands beyond the fence, for the eye of a driver. From above it would only be clutter, so
 // it is mounted with the cockpit. Nothing here reaches into the arena or stands before a gate.
 
-const painted = new MeshLambertMaterial({ vertexColors: true });
 const INK = '#2f4456',
   CREAM = '#f4e6c4',
   GOLD = '#f2b03a',
@@ -289,11 +289,12 @@ function farm(k: PropKit, w: number, d: number) {
 
 export function CockpitScenery({ arena }: { arena: Arena }) {
   const { width, depth, kind } = arena;
+  const rich = useQuality() === 'high';
   const geometry = useMemo(() => {
     const k = new PropKit(23);
     (kind === 'barn' ? farm : yard)(k, width, depth);
     return k.build();
   }, [width, depth, kind]);
   useEffect(() => () => geometry.dispose(), [geometry]);
-  return <mesh geometry={geometry} material={painted} raycast={() => null} />;
+  return <mesh geometry={geometry} material={propPaint(rich)} raycast={() => null} />;
 }

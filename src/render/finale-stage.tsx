@@ -35,6 +35,7 @@ import {
 import { EDGE, StageSet } from './finale-set';
 import { VehicleModel } from './models';
 import { useCalm } from './motion';
+import { Picture, STAGE, type Look } from './Picture';
 import { SkyDome, type SkyMood } from './SkyDome';
 import type { Vec } from './vehicle-parts';
 
@@ -501,9 +502,10 @@ const smooth = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 function StageCamera({ lens, finale, points }: { lens: Lens; finale: boolean; points: Vector3[] }) {
   const calm = useCalm();
   const camera = useMemo(() => new PerspectiveCamera(FOV, 1, 0.1, 420), []);
+  const look = useMemo<Look>(() => ({ ...STAGE, focus: [0, 0.1, 30, 90] }), []);
   // The first frames compile and upload everything, so the move begins after them.
   const start = useRef({ frames: 0, time: 0 });
-  useFrame(({ clock, gl, scene, size }) => {
+  useFrame(({ clock, size }) => {
     const t = calm ? 0 : clock.elapsedTime;
     if (start.current.frames < 4) {
       start.current.frames++;
@@ -529,7 +531,8 @@ function StageCamera({ lens, finale, points }: { lens: Lens; finale: boolean; po
       size.width,
       size.height,
     );
-    gl.render(scene, camera);
-  }, 1);
-  return null;
+    look.focus![2] = now.z + 11;
+    look.focus![3] = now.z + 95;
+  });
+  return <Picture look={() => look} camera={camera} />;
 }

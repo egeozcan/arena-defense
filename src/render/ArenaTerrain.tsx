@@ -12,13 +12,14 @@ import type { Arena } from '../sim/data';
 import { BARN } from './barn-dressing';
 import type { Builder, Side } from './dressing';
 import { floorTexture } from './floor-paint';
+import { Plants } from './Foliage';
 import { useQuality } from './motion';
 import { buildObstacles } from './obstacle-props';
 import { PropKit } from './prop-kit';
+import { propPaint } from './surface-paint';
 import { surfaceTexture } from './textures';
 import { YARD } from './yard-dressing';
 
-const painted = new MeshLambertMaterial({ vertexColors: true });
 // Lamps keep their colour in any light, and shine a little above the paint around them.
 const lamps = new MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 
@@ -28,7 +29,11 @@ function Built({ build, arena, visible }: { build: Builder; arena: Arena; visibl
     const solid = new PropKit(),
       glow = new PropKit(5);
     build({ solid, glow, arena, rich });
-    return { solid: solid.build(), glow: glow.empty ? null : glow.build() };
+    return {
+      solid: solid.build(),
+      glow: glow.empty ? null : glow.build(),
+      plants: solid.plants,
+    };
   }, [build, arena, rich]);
   useEffect(
     () => () => {
@@ -41,12 +46,13 @@ function Built({ build, arena, visible }: { build: Builder; arena: Arena; visibl
     <group visible={visible}>
       <mesh
         geometry={made.solid}
-        material={painted}
+        material={propPaint(rich)}
         castShadow
         receiveShadow
         raycast={() => null}
       />
       {made.glow && <mesh geometry={made.glow} material={lamps} raycast={() => null} />}
+      <Plants plants={made.plants} rich={rich} />
     </group>
   );
 }

@@ -209,7 +209,13 @@ function barnHouse(d: Dress, x: number) {
               run / rows + 0.1,
               0.13,
               deep + 1.1,
-              { color: ROOF, rz: s * -(Math.atan2(y1 - y0, u0 - u1) - 0.05), vary: 0.14 },
+              {
+                color: ROOF,
+                made: 'tin',
+                grain: 0,
+                rz: s * -(Math.atan2(y1 - y0, u0 - u1) - 0.05),
+                vary: 0.14,
+              },
             );
           }
       k.box(0, 7.72, -deep / 2 + 0.1, 0.5, 0.2, deep + 1.2, { color: '#4f666f', bevel: 0.05 });
@@ -252,6 +258,8 @@ const northTall: Builder = (d) => {
     for (let i = 0; i < 3; i++)
       k.box((a + b) / 2, 2.72 + i * 0.23, -0.05 - i * 0.62, b - a, 0.1, 0.78, {
         color: ROOF,
+        made: 'tin',
+        grain: 2,
         rx: 0.3,
         vary: 0.1,
       });

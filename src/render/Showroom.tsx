@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { VehicleKind } from '../sim/data';
+import type { Quality } from './motion';
 import type { FreeArea } from './showroom-camera';
 import { openStudio, type Studio } from './showroom-studio';
 import type { VehicleUpgrades } from './vehicle-appearance';
@@ -28,6 +29,8 @@ export interface ShowroomProps {
   shift?: number;
   /** CSS pixels the interface covers on each side; the vehicle fits the rest. */
   free?: FreeArea;
+  /** Low: a plainer picture that costs less. */
+  quality?: Quality;
 }
 
 /**
@@ -41,6 +44,7 @@ export function Showroom({
   still = false,
   shift = 0,
   free,
+  quality,
 }: ShowroomProps) {
   const calm = useReducedMotion() || still;
   const host = useRef<HTMLDivElement>(null);
@@ -62,7 +66,16 @@ export function Showroom({
     };
   }, [life]);
   useLayoutEffect(() => {
-    studio.current?.show({ kind, upgrades, working, still: calm, shift, free, drop: swapped });
+    studio.current?.show({
+      kind,
+      upgrades,
+      working,
+      still: calm,
+      shift,
+      free,
+      quality,
+      drop: swapped,
+    });
   });
   return (
     <div

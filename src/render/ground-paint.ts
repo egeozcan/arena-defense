@@ -1,6 +1,7 @@
 import type { CanvasTexture } from 'three';
 import type { ArenaKind } from '../sim/data';
 import { gateSpan } from './floor-paint';
+import type { Ground } from './Foliage';
 import { Painter } from './paint-kit';
 
 /** Metres of land around the arena that are painted in detail. */
@@ -201,7 +202,7 @@ function nearGround(kind: ArenaKind, w: number, d: number, scale: number) {
   // Shade cast on the grass by the raised floor.
   p.foot(w / 2, d / 2, w + 1, d + 1, 3, 0.72, '18,44,36');
   p.foot(w / 2, d / 2, w + 0.6, d + 0.6, 0.9, 0.7, '14,30,28');
-  return p.texture();
+  return p;
 }
 
 /** Everything further out, kept quiet: large, pale, nearly flat shapes. */
@@ -238,14 +239,32 @@ function farGround(kind: ArenaKind) {
       p.rect(at * cell - 2, 0, 4, LAND, '#a3a390', 0.55);
       p.rect(0, at * cell - 2, LAND, 4, '#a3a390', 0.55);
     }
-  return p.texture();
+  return p;
 }
 
-const painted = new Map<string, CanvasTexture>();
-function once(key: string, paint: () => CanvasTexture) {
-  let texture = painted.get(key);
-  if (!texture) painted.set(key, (texture = paint()));
-  return texture;
+const painted = new Map<string, Painted>();
+interface Painted extends Ground {
+  texture: CanvasTexture;
+}
+function once(key: string, paint: () => Painter) {
+  let land = painted.get(key);
+  if (land) return land;
+  const p = paint(),
+    { canvas, ctx, scale, left, top } = p;
+  const texture = p.texture();
+  let pixels: Uint8ClampedArray | null = null;
+  land = {
+    texture,
+    at(x, z) {
+      const [u, v] = [Math.floor((x - left) * scale), Math.floor((z - top) * scale)];
+      if (u < 0 || v < 0 || u >= canvas.width || v >= canvas.height) return null;
+      pixels ??= ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const i = (v * canvas.width + u) * 4;
+      return [pixels[i], pixels[i + 1], pixels[i + 2]];
+    },
+  };
+  painted.set(key, land);
+  return land;
 }
 export function groundTextures(kind: ArenaKind, w: number, d: number, fine: boolean) {
   return {

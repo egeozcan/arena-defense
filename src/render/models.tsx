@@ -4,7 +4,6 @@ import {
   type BufferGeometry,
   InstancedMesh,
   Mesh,
-  MeshLambertMaterial,
   MeshStandardMaterial,
   Vector3,
   type Group,
@@ -26,7 +25,9 @@ import { ConstructionTools } from './construction-tools';
 import { FarmTools } from './farm-tools';
 import { EngineDeck, Frame } from './VehicleBody';
 import { bale } from './dressing';
+import { useQuality } from './motion';
 import { PropKit } from './prop-kit';
+import { propPaint } from './surface-paint';
 const MIN_SHADOW_RADIUS = 0.15;
 export const VehicleModel = memo(function VehicleModel({
   kind,
@@ -263,13 +264,8 @@ function baleGeometry() {
   if (baleShape) return baleShape;
   const kit = new PropKit(23);
   bale(kit, 0, 0, 0, 1.4, 0.9, 1);
-  for (let i = 0; i < 9; i++)
-    kit.box((kit.random() - 0.5) * 1.2, 0.1 + i * 0.085, 0.505, 0.34, 0.025, 0.02, {
-      color: i % 2 ? '#e9ca80' : '#b98d3e',
-    });
   return (baleShape = kit.build());
 }
-const baleMaterial = new MeshLambertMaterial({ vertexColors: true });
 export function Hay({
   x,
   z,
@@ -288,7 +284,7 @@ export function Hay({
       position={[x, 0, z]}
       scale={[w / 1.4, h / 0.9, d]}
       geometry={baleGeometry()}
-      material={baleMaterial}
+      material={propPaint(useQuality() === 'high')}
       castShadow
       receiveShadow
     />

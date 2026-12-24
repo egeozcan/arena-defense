@@ -4,6 +4,8 @@ import { PerspectiveCamera } from '@react-three/drei';
 import type { Group, SpotLight } from 'three';
 import type { VehicleKind } from '../sim/data';
 import { VehicleModel } from './models';
+import { QualityContext, type Quality } from './motion';
+import { GARAGE, Picture, type Look } from './Picture';
 import { DustPuff, LightShafts, Motes, Puffs, Vignette } from './showroom-air';
 import { glowTexture } from './showroom-atlas';
 import { CameraRig, measureHull, SWAY, type FreeArea, type Stage } from './showroom-camera';
@@ -178,12 +180,20 @@ export interface SceneProps {
   visit: number;
   shift: number;
   free?: FreeArea;
+  /** Low: drawn without the finishing pass. */
+  quality?: Quality;
   /** Stands in for the vehicle while the garage is prepared. */
   rehearsal?: ReactNode;
 }
 
 /** Everything inside the canvas. It outlives the screen, see `showroom-studio`. */
-export function ShowroomScene({ shift, free, rehearsal, ...vehicle }: SceneProps) {
+export function ShowroomScene({
+  shift,
+  free,
+  rehearsal,
+  quality = 'high',
+  ...vehicle
+}: SceneProps) {
   const { kind, still, visit, room } = vehicle;
   const width = useThree((state) => state.size.width);
   const pad = 32;
@@ -199,8 +209,19 @@ export function ShowroomScene({ shift, free, rehearsal, ...vehicle }: SceneProps
   }, [visit]);
   const glow = useMemo(glowTexture, []);
   useEffect(() => () => glow.dispose(), [glow]);
+  // The vehicle and the stand are sharp, the far wall a little less.
+  const camera = useThree((state) => state.camera);
+  const develop = useMemo(() => {
+    const look: Look = { ...GARAGE, focus: [0, 0.1, 1, 2] };
+    return () => {
+      const far = camera.position.length();
+      look.focus![2] = far + 3.4;
+      look.focus![3] = far + 13;
+      return look;
+    };
+  }, [camera]);
   return (
-    <>
+    <QualityContext.Provider value={quality}>
       <PerspectiveCamera makeDefault fov={30} position={[0, 3, 12]} near={0.5} far={70} />
       <CameraRig stage={stage} free={area} still={still} />
       <color attach="background" args={['#141c36']} />
@@ -221,6 +242,7 @@ export function ShowroomScene({ shift, free, rehearsal, ...vehicle }: SceneProps
         <VehicleStand {...vehicle} stage={stage} glow={glow} />
       )}
       <Vignette free={area} />
-    </>
+      <Picture look={develop} />
+    </QualityContext.Provider>
   );
 }

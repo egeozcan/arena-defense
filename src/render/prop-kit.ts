@@ -11,7 +11,9 @@ import {
   Vector3,
 } from 'three';
 import { Random } from '../sim/data';
-import type { LeafShape } from './tree-shapes';
+import { detailPlace, surfaceOf, SURFACES, type Surface } from './surface-paint';
+import { plantAt, type Plant } from './Foliage';
+import type { PlantKind } from './foliage-shapes';
 
 interface Part {
   color: string;
@@ -22,6 +24,10 @@ interface Part {
   bevel?: number;
   /** Random lightness between parts, 0 to 1. */
   vary?: number;
+  /** What it is made of. Left out, the colour or the kit tells. */
+  made?: Surface;
+  /** The axis the grain runs along, 0 to 2. Left out, the longest side of a block. */
+  grain?: number;
 }
 
 /**
@@ -32,6 +38,8 @@ export class PropKit {
   private readonly at: number[] = [];
   private readonly normal: number[] = [];
   private readonly color: number[] = [];
+  private readonly detail: number[] = [];
+  private readonly edge: number[] = [];
   private readonly rng: Random;
   private readonly tone = new Color();
   private readonly point = new Vector3();
@@ -40,6 +48,10 @@ export class PropKit {
   private readonly frames: Matrix4[] = [new Matrix4()];
   /** Dirt that rises from this height: [bottom, top, strength]. */
   grime: [number, number, number] | null = null;
+  /** What everything is made of that does not say so itself. */
+  made: Surface | null = null;
+  /** Where trees and bushes stand. They are drawn apart from the solids, see `Foliage`. */
+  readonly plants: Plant[] = [];
 
   constructor(seed = 17) {
     this.rng = new Random(seed);
@@ -61,8 +73,39 @@ export class PropKit {
     this.frames.pop();
   }
 
+  /**
+   * Tells the paint what each corner is made of and where on the part it lies. `half` is half the
+   * size of a block, whose rims wear; round parts have none.
+   */
+  private describe(points: ArrayLike<number>, part: Part, axis: number, half?: number[]) {
+    const kind = SURFACES[part.made ?? this.made ?? surfaceOf(part.color)],
+      seed = this.rng.next();
+    const [a, b, c, n] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+    for (let i = 0; i < points.length; i += 9) {
+      [a, b, c].forEach((v, k) => v.fromArray(points as number[], i + k * 3));
+      n.subVectors(b, a).cross(c.clone().sub(a)).normalize();
+      const flat = Math.max(Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)) > 0.99;
+      for (const v of [a, b, c]) {
+        const [u, w] = detailPlace(v, n, axis);
+        this.detail.push(u, w, kind, seed);
+        if (half && flat) {
+          const out = [n.x, n.y, n.z].findIndex((side) => Math.abs(side) > 0.99),
+            first = out === axis ? (axis + 1) % 3 : axis;
+          this.edge.push(u, w, half[first], half[3 - out - first]);
+        } else this.edge.push(0, 0, 0, 0);
+      }
+    }
+  }
+
   /** Adds triangles given in part space. `points` holds three corners per triangle. */
-  private add(points: ArrayLike<number>, normals: ArrayLike<number> | null, part: Part) {
+  private add(
+    points: ArrayLike<number>,
+    normals: ArrayLike<number> | null,
+    part: Part,
+    axis = 1,
+    half?: number[],
+  ) {
+    this.describe(points, part, part.grain ?? axis, half);
     this.tone.set(part.color);
     if (part.vary) this.tone.multiplyScalar(1 + (this.rng.next() - 0.5) * part.vary);
     const { r, g, b } = this.tone;
@@ -172,7 +215,128 @@ export class PropKit {
             out.push(...tri.flat());
           }
     }
-    this.add(out, null, part);
+    this.add(out, null, part, half.indexOf(Math.max(...half)), half);
+  }
+
+  /**
+   * A stuffed block centred on the point: round rims, uneven faces, and drawn in where it is tied.
+   * `ties` are places along x, as shares of the width.
+   */
+  cushion(
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    part: Part & { round?: number; lump?: number; ties?: number[]; tuck?: number },
+  ) {
+    this.enter(x, y, z, part);
+    const half = [w / 2, h / 2, d / 2],
+      round = Math.min(part.round ?? 0.12, ...half.map((side) => side * 0.9)),
+      lump = part.lump ?? 0.03,
+      seed = this.rng.next() * 50;
+    const steps = 7;
+    // Corners sit close together at the rims, where the block bends.
+    const rung = (i: number, side: number) => {
+      const t = [0, 0.45, 1, 2, 3, 3.55, 4][i];
+      if (t <= 1) return -side + round * t;
+      if (t >= 3) return side - round * (4 - t);
+      return 0;
+    };
+    const swell = (p: Vector3) =>
+      Math.sin(p.x * 5.1 + seed) * Math.sin(p.y * 6.3 + seed * 1.7) * 0.5 +
+      Math.sin(p.z * 7.7 + p.x * 3.1 + seed * 2.3) * 0.5;
+    const corners = new Map<string, { at: Vector3; n: Vector3 }>();
+    const make = (raw: number[]) => {
+      const key = raw.map((v) => v.toFixed(3)).join();
+      let corner = corners.get(key);
+      if (corner) return corner;
+      const core = raw.map((v, i) =>
+        Math.max(-half[i] + round, Math.min(half[i] - round, v)),
+      );
+      const out = new Vector3(raw[0] - core[0], raw[1] - core[1], raw[2] - core[2]).normalize();
+      const at = new Vector3(core[0], core[1], core[2]).addScaledVector(out, round);
+      let push = swell(at) * lump;
+      for (const tie of part.ties ?? [])
+        push -= (part.tuck ?? 0.05) * Math.exp(-(((at.x - tie * w) / (w * 0.055)) ** 2));
+      at.addScaledVector(out, push);
+      corners.set(key, (corner = { at, n: new Vector3() }));
+      return corner;
+    };
+    const faces: { at: Vector3; n: Vector3 }[][] = [];
+    for (let n = 0; n < 3; n++) {
+      const [u, v] = [(n + 1) % 3, (n + 2) % 3];
+      for (const s of [1, -1])
+        for (let i = 0; i + 1 < steps; i++)
+          for (let j = 0; j + 1 < steps; j++) {
+            const point = (a: number, b: number) => {
+              const raw = [0, 0, 0];
+              raw[n] = s * half[n];
+              raw[u] = rung(a, half[u]);
+              raw[v] = rung(b, half[v]);
+              return make(raw);
+            };
+            const quad = [point(i, j), point(i + 1, j), point(i + 1, j + 1), point(i, j + 1)];
+            if (s < 0) quad.reverse();
+            faces.push([quad[0], quad[1], quad[2]], [quad[0], quad[2], quad[3]]);
+          }
+    }
+    const [e, f] = [new Vector3(), new Vector3()];
+    for (const [a, b, c] of faces) {
+      e.subVectors(b.at, a.at).cross(f.subVectors(c.at, a.at));
+      for (const corner of [a, b, c]) corner.n.add(e);
+    }
+    for (const { n } of corners.values()) n.normalize();
+    this.add(
+      faces.flatMap((face) => face.flatMap(({ at }) => at.toArray())),
+      faces.flatMap((face) => face.flatMap(({ n }) => n.toArray())),
+      part,
+      half.indexOf(Math.max(...half)),
+    );
+  }
+
+  /** Loose stalks that stand out of a block, `long` metres each. */
+  stalks(
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    count: number,
+    long: number,
+    part: Part,
+  ) {
+    this.enter(x, y, z, part);
+    const at: number[] = [],
+      facing: number[] = [];
+    const roll = () => this.rng.next() - 0.5;
+    for (let i = 0; i < count; i++) {
+      const root = new Vector3(roll() * w, roll() * h, roll() * d),
+        side = Math.floor(this.rng.next() * 5);
+      const out = new Vector3();
+      if (side < 2) out.x = side ? 1 : -1;
+      else if (side < 4) out.z = side === 2 ? 1 : -1;
+      else out.y = 1;
+      if (out.x) root.x = (out.x * w) / 2;
+      if (out.y) root.y = h / 2;
+      if (out.z) root.z = (out.z * d) / 2;
+      root.addScaledVector(out, -0.03);
+      const way = out
+        .clone()
+        .multiplyScalar(0.55)
+        .add(new Vector3(roll(), roll() * 0.8, roll()).multiplyScalar(1.7))
+        .setLength(long * (0.5 + this.rng.next()));
+      const thick = new Vector3()
+        .crossVectors(way, new Vector3(roll(), 1, roll()))
+        .setLength(0.012);
+      const [a, b, c] = [root.clone().add(thick), root.clone().sub(thick), root.clone().add(way)];
+      at.push(...a.toArray(), ...b.toArray(), ...c.toArray());
+      at.push(...b.toArray(), ...a.toArray(), ...c.toArray());
+      for (let k = 0; k < 6; k++) facing.push(out.x * 0.6, 0.8, out.z * 0.6);
+    }
+    this.add(at, facing, { made: 'plain', ...part });
   }
 
   private solid(geometry: BufferGeometry, part: Part) {
@@ -196,25 +360,10 @@ export class PropKit {
     this.solid(new CylinderGeometry(top, bottom, height, part.sides ?? 10, 1, part.open), part);
   }
 
-  /** Foliage: a smooth crown or bush, from its shaded side to its sunlit one. */
-  leaves(
-    x: number,
-    y: number,
-    z: number,
-    size: number,
-    shape: LeafShape,
-    part: Part & { shade: string },
-  ) {
+  /** A tree or a bush whose foot is at the point. `color` is its sunlit green. */
+  plant(x: number, y: number, z: number, size: number, kind: PlantKind, part: Part) {
     this.enter(x, y, z, part);
-    this.matrix.scale(new Vector3(size, size, size));
-    const start = this.color.length;
-    this.add(shape.at, shape.normal, part);
-    const deep = new Color(part.shade);
-    for (let i = 0; i < shape.light.length; i++)
-      [deep.r, deep.g, deep.b].forEach((tone, k) => {
-        const at = start + i * 3 + k;
-        this.color[at] = tone + (this.color[at] - tone) * shape.light[i];
-      });
+    this.plants.push(plantAt(kind, part.color, this.matrix, size, this.rng));
   }
 
   /** A faceted ball, squashed to `flat` of its height: crowns, bushes, rocks and sacks. */
@@ -288,6 +437,8 @@ export class PropKit {
     geometry.setAttribute('position', new BufferAttribute(new Float32Array(this.at), 3));
     geometry.setAttribute('normal', new BufferAttribute(new Float32Array(this.normal), 3));
     geometry.setAttribute('color', new BufferAttribute(new Float32Array(this.color), 3));
+    geometry.setAttribute('aDetail', new BufferAttribute(new Float32Array(this.detail), 4));
+    geometry.setAttribute('aEdge', new BufferAttribute(new Float32Array(this.edge), 4));
     geometry.computeBoundingSphere();
     return geometry;
   }
