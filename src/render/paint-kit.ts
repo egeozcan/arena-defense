@@ -109,11 +109,51 @@ export class Painter {
     const { ctx } = this;
     for (const line of this.wheelLines(path, gauge)) {
       ctx.lineCap = 'butt';
-      this.line(line, color, width, alpha * 0.6);
-      if (tread) this.line(line, color, width * 0.92, alpha, [0.09, 0.13]);
+      // No wheel presses evenly: the print comes and goes, and runs out at both ends.
+      const step = 4,
+        phase = this.rng.next() * 9;
+      for (let i = 0; i + 1 < line.length; i += step) {
+        const t = i / (line.length - 1),
+          ends = Math.min(1, t * 7 + 0.25, (1 - t) * 7),
+          firm = 0.62 + 0.38 * Math.sin(i * 0.31 + phase) * Math.sin(i * 0.13 + phase * 2);
+        const bit = line.slice(i, i + step + 1),
+          much = alpha * ends * firm;
+        this.line(bit, color, width, much * 0.55);
+        if (tread) this.lugs(bit, color, width, much);
+      }
       ctx.lineCap = 'round';
       if (press) this.relief?.rut(line, width, alpha * press, tread);
     }
+  }
+
+  /** The print of a tractor tyre: slanting bars that take turns left and right of the middle. */
+  lugs(line: [number, number][], color: string, width: number, alpha: number) {
+    const { ctx } = this,
+      gap = width * 0.56;
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width * 0.2;
+    ctx.beginPath();
+    let along = 0;
+    for (let i = 1; i < line.length; i++) {
+      const [x0, z0] = line[i - 1],
+        [x1, z1] = line[i];
+      const long = Math.hypot(x1 - x0, z1 - z0) || 1,
+        ux = (x1 - x0) / long,
+        uz = (z1 - z0) / long;
+      for (; along < long; along += gap / 2) {
+        const side = Math.round(along / (gap / 2)) % 2 ? 1 : -1,
+          x = x0 + ux * along,
+          z = z0 + uz * along,
+          out = side * width * 0.5,
+          back = width * 0.36;
+        ctx.moveTo(x - uz * out * 0.06, z + ux * out * 0.06);
+        ctx.lineTo(x - uz * out - ux * back, z + ux * out - uz * back);
+      }
+      along -= long;
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
   }
 
   /** Where the left and the right wheels of something run that follows a curve. */
@@ -245,7 +285,7 @@ export class Relief extends Painter {
         [0.85, 0.8],
       ])
         this.line(line, '#00ffff', width * grow, Math.min(0.5, weight * alpha));
-      if (tread) this.line(line, '#00ffff', width * 0.8, Math.min(0.4, weight * 0.7), [0.1, 0.12]);
+      if (tread) this.lugs(line, '#00ffff', width * 0.9, Math.min(0.42, weight * 0.75));
     });
     this.ctx.lineCap = 'round';
   }

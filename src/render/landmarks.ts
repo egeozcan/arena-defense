@@ -212,13 +212,47 @@ export function countyDuck(k: PropKit, s: number) {
       rx: -0.3,
     });
   k.ball(0, 5.4 * s, 0.7 * s, 1.62 * s, down);
-  // The beak is open, for it has a lot to say.
-  k.ball(0, 5.2 * s, 2.3 * s, 0.8 * s, { ...down, color: '#ff8a1f', flat: 0.34, rx: -0.16 });
-  k.ball(0, 4.86 * s, 2.12 * s, 0.62 * s, { ...down, color: '#e86f12', flat: 0.3, rx: 0.2 });
+  // The beak is open, for it has a lot to say: a ridge, two nostrils, and corners that smile.
+  const bill = '#ff8a1f';
+  k.ball(0, 5.2 * s, 2.24 * s, 0.84 * s, { ...down, color: bill, flat: 0.34, rx: -0.2 });
+  k.ball(0, 5.3 * s, 1.98 * s, 0.56 * s, { ...down, color: bill, flat: 0.62, rx: -0.3 });
+  k.ball(0, 4.99 * s, 2.02 * s, 0.6 * s, { ...down, color: '#a93324', flat: 0.24 });
+  k.ball(0, 4.83 * s, 2.02 * s, 0.64 * s, { ...down, color: '#ef7412', flat: 0.28, rx: 0.16 });
   for (const x of [-1, 1]) {
-    k.ball(x * 0.74 * s, 5.86 * s, 1.92 * s, 0.38 * s, { ...down, color: '#ffffff' });
-    k.ball(x * 0.72 * s, 5.86 * s, 2.14 * s, 0.24 * s, { ...down, color: '#1f2738' });
+    k.ball(x * 0.7 * s, 5.13 * s, 1.92 * s, 0.17 * s, { ...down, color: bill });
+    k.ball(x * 0.2 * s, 5.5 * s, 2.5 * s, 0.065 * s, { ...down, color: '#a8460c' });
+    k.ball(x * 1.1 * s, 5.02 * s, 1.66 * s, 0.32 * s, { ...down, color: '#ffa04e', flat: 0.7 });
+    // Tall eyes set into the head, under heavy lids that catch the shade of the hat.
+    k.ball(x * 0.6 * s, 5.92 * s, 1.76 * s, 0.43 * s, { ...down, color: '#fffdf6', flat: 1.24 });
+    k.ball(x * 0.54 * s, 5.88 * s, 2.0 * s, 0.27 * s, { ...down, color: '#1f2738', flat: 1.3 });
+    k.ball(x * 0.54 * s + 0.09 * s, 6.05 * s, 2.23 * s, 0.075 * s, { ...down, color: '#ffffff' });
+    k.ball(x * 0.61 * s, 6.24 * s, 1.72 * s, 0.5 * s, {
+      ...down,
+      color: '#ffbf24',
+      flat: 0.54,
+      rz: x * -0.16,
+    });
   }
+  // A kerchief hides where the head sits on the body.
+  k.tube(0, 4.24 * s, 0.32 * s, 1.36 * s, 1.72 * s, 0.4 * s, {
+    color: RED,
+    sides: 24,
+    made: 'plain',
+    rx: 0.12,
+  });
+  k.ball(-0.5 * s, 4.1 * s, 1.92 * s, 0.24 * s, { ...down, color: RED });
+  for (const turn of [-0.5, 0.35])
+    k.prism(
+      [
+        [-0.5 * s - 0.06 * s, 4.1 * s],
+        [(-0.5 + turn - 0.2) * s, 3.4 * s],
+        [(-0.5 + turn + 0.2) * s, 3.4 * s],
+        [-0.5 * s + 0.06 * s, 4.1 * s],
+      ],
+      1.98 * s,
+      2.06 * s,
+      { color: '#c23a28', made: 'plain' },
+    );
   // A straw hat keeps the sun off.
   k.group(
     0,

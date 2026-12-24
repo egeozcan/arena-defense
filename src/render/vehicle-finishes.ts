@@ -142,56 +142,63 @@ export function enamelRoughness() {
 
 // Clear enough to see who drives. The printed frit around the rim, the sun strip and the streaks
 // of reflected sky stay legible even on a thumbnail.
-/** A headlamp from the front: a silvered bowl in facets, the bulb, and fluted glass over both. */
+/**
+ * A headlamp from the front. It has to read from afar as a deep silvered bowl: dark under the upper
+ * rim, bright where the light collects below, with the bulb glowing through a few broad flutes.
+ */
 export const lampTexture = () =>
   finish('lamp', (ctx) => {
     const TAU = Math.PI * 2;
-    ctx.fillStyle = '#26313a';
+    ctx.fillStyle = '#1b2630';
     ctx.fillRect(0, 0, 256, 256);
     ctx.translate(128, 128);
-    for (let i = 0; i < 28; i++) {
-      const bowl = ctx.createRadialGradient(0, 0, 18, 0, 0, 118);
-      const [near, far] = i % 2 ? ['#fff8e2', '#8f9ca6'] : ['#e6dfcc', '#5c6a76'];
-      bowl.addColorStop(0, near);
-      bowl.addColorStop(0.55, i % 2 ? '#d3d6d2' : '#a2abb0');
-      bowl.addColorStop(1, far);
-      ctx.fillStyle = bowl;
+    const disc = (r: number, fill: CanvasGradient | string, y = 0) => {
+      ctx.fillStyle = fill;
       ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.arc(0, 0, 118, (i / 28) * TAU, ((i + 1.04) / 28) * TAU);
+      ctx.arc(0, y, r, 0, TAU);
       ctx.fill();
+    };
+    const bowl = ctx.createLinearGradient(0, -112, 0, 112);
+    bowl.addColorStop(0, '#5b6a78');
+    bowl.addColorStop(0.34, '#a9b4ba');
+    bowl.addColorStop(0.7, '#f3ead2');
+    bowl.addColorStop(1, '#fff9e6');
+    disc(114, bowl);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, 114, 0, TAU);
+    ctx.clip();
+    // Flutes: every one a small cylinder of glass, light on the left and dark on the right.
+    for (let x = -112; x < 112; x += 32) {
+      const flute = ctx.createLinearGradient(x, 0, x + 32, 0);
+      flute.addColorStop(0, 'rgba(255,255,255,0)');
+      flute.addColorStop(0.3, 'rgba(255,255,255,.42)');
+      flute.addColorStop(0.62, 'rgba(255,255,255,0)');
+      flute.addColorStop(0.94, 'rgba(38,52,66,.42)');
+      flute.addColorStop(1, 'rgba(38,52,66,.1)');
+      ctx.fillStyle = flute;
+      ctx.fillRect(x, -120, 32, 240);
     }
-    const deep = ctx.createRadialGradient(0, 0, 70, 0, 0, 122);
-    deep.addColorStop(0, 'rgba(20,28,36,0)');
-    deep.addColorStop(1, 'rgba(20,28,36,.72)');
-    ctx.fillStyle = deep;
-    ctx.fillRect(-128, -128, 256, 256);
-    // The bulb in its shade.
-    ctx.fillStyle = '#36424c';
-    ctx.beginPath();
-    ctx.arc(0, 0, 41, 0, TAU);
-    ctx.fill();
-    const bulb = ctx.createRadialGradient(-6, -8, 2, 0, 0, 34);
-    bulb.addColorStop(0, '#ffffff');
-    bulb.addColorStop(0.6, '#fff3c4');
-    bulb.addColorStop(1, '#ffc65e');
-    ctx.fillStyle = bulb;
-    ctx.beginPath();
-    ctx.arc(0, 0, 33, 0, TAU);
-    ctx.fill();
-    const spill = ctx.createRadialGradient(0, 0, 30, 0, 0, 84);
-    spill.addColorStop(0, 'rgba(255,224,150,.6)');
-    spill.addColorStop(1, 'rgba(255,224,150,0)');
+    const spill = ctx.createRadialGradient(0, 4, 10, 0, 4, 92);
+    spill.addColorStop(0, 'rgba(255,247,214,1)');
+    spill.addColorStop(0.32, 'rgba(255,226,150,.92)');
+    spill.addColorStop(1, 'rgba(255,196,96,0)');
     ctx.fillStyle = spill;
     ctx.fillRect(-128, -128, 256, 256);
-    for (let x = -108; x <= 108; x += 18) {
-      ctx.fillStyle = 'rgba(255,255,255,.2)';
-      ctx.fillRect(x, -128, 3, 256);
-      ctx.fillStyle = 'rgba(24,34,44,.2)';
-      ctx.fillRect(x + 3, -128, 4, 256);
-    }
+    disc(25, '#fffdf2', 4);
+    // The bezel throws its shade into the bowl.
+    ctx.lineWidth = 26;
+    ctx.strokeStyle = 'rgba(16,24,34,.5)';
+    ctx.shadowColor = 'rgba(16,24,34,.8)';
+    ctx.shadowBlur = 18;
+    ctx.beginPath();
+    ctx.arc(0, 10, 126, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
   });
 
+// Clear enough to see who drives. The printed frit around the rim, the sun strip and the streaks
+// of reflected sky stay legible even on a thumbnail.
 export const glassTexture = () =>
   finish('glass', (ctx) => {
     const glass = ctx.createLinearGradient(0, 0, 40, 256);
@@ -204,9 +211,9 @@ export const glassTexture = () =>
     ctx.fillRect(0, 0, 256, 256);
     ctx.transform(1, 0, -0.49, 1, 0, 0);
     for (const [x, w, clear] of [
-      [70, 40, 0.34],
-      [120, 9, 0.42],
-      [318, 22, 0.3],
+      [70, 40, 0.17],
+      [120, 9, 0.22],
+      [318, 22, 0.16],
     ]) {
       const streak = ctx.createLinearGradient(0, 0, 0, 256);
       streak.addColorStop(0.1, `rgba(222,250,255,${clear})`);

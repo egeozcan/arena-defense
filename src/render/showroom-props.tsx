@@ -174,20 +174,17 @@ function gear(teeth: number, radius: number, hole: number) {
 }
 
 function pegboard(k: Kit) {
-  const paint = '#4b3423';
+  const paint = '#5d4330';
   const z = 0.055;
   const shadow = (shape: Shape, x: number, y: number, turn: number, scale: number) =>
     k.at(
       [x, y, z - 0.002],
       [0, 0, turn],
       () => {
-        k.cut(shape, 0.012, [0, 0, 0], C.cream, {
-          bevel: 0.034,
-          finish: MATTE,
-          tex: region('white'),
-        });
-        k.cut(shape, 0.012, [0, 0, 0.0035], paint, {
-          bevel: 0.016,
+        // The place of every tool is painted on the board; what hangs there also throws a shade.
+        k.cut(shape, 0.012, [0, 0, 0], paint, { bevel: 0.02, finish: MATTE, tex: region('white') });
+        k.cut(shape, 0.012, [0.035, -0.05, 0.0035], '#2a1c14', {
+          bevel: 0.012,
           finish: MATTE,
           tex: region('white'),
         });
@@ -892,14 +889,19 @@ function door(k: Kit) {
         finish: STEEL,
       });
     // Slats: ribbed sections with one glazed row.
-    const slat = '#7f8592';
+    const slat = '#8d95a6';
     const row = 0.27;
     for (let i = 0; i < 15; i++) {
       const y = 0.24 + i * row;
       if (y > 2.2 && y < 2.98) continue;
-      k.box([w - 0.2, row - 0.02, 0.12], [0, y, 0.12], i % 2 ? slat : '#777d8b', {
+      k.box([w - 0.2, row - 0.02, 0.12], [0, y, 0.12], i % 2 ? slat : '#848c9e', {
         tex: region('slats'),
         r: 0.045,
+      });
+      // A rolled bead stiffens every slat.
+      k.box([w - 0.24, 0.05, 0.05], [0, y - 0.01, 0.185], '#a3abbb', {
+        tex: region('white'),
+        r: 0.02,
       });
     }
     k.box([w - 0.2, 0.86, 0.08], [0, 2.58, 0.1], slat, { tex: region('slats') });
@@ -984,7 +986,7 @@ function sign(k: Kit) {
     k.cut(roundedPanel(w + 0.14, h + 0.14, 0.2), 0.16, [0, 0, -0.1], C.darkWood, {
       tex: region('wood'),
     });
-    k.cut(roundedPanel(w, h, 0.16), 0.12, [0, 0, 0.02], '#d2cac2', {
+    k.cut(roundedPanel(w, h, 0.16), 0.12, [0, 0, 0.02], '#a39d99', {
       tex: region('garage'),
       bevel: 0.02,
     });
@@ -997,7 +999,7 @@ function sign(k: Kit) {
     for (const y of [-0.26, 0, 0.26]) bulbs.push([-w / 2 - 0.005, y], [w / 2 + 0.005, y]);
     for (const [x, y] of bulbs) {
       k.cylinder(0.036, 0.04, [x, y, 0.12], C.iron, { rot: [Math.PI / 2, 0, 0], segments: 8 });
-      k.sphere(0.04, [x, y, 0.16], '#ffe3a0', { finish: [0.4, 0, 1.15], tex: region('white') });
+      k.sphere(0.036, [x, y, 0.16], '#f3c778', { finish: [0.4, 0, 0.8], tex: region('white') });
     }
     for (const x of [-1.2, 1.2]) k.cylinder(0.02, 0.5, [x, h / 2 + 0.3, 0], C.iron);
   });

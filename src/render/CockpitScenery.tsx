@@ -422,7 +422,12 @@ function farm(k: Town, w: number, d: number, above: boolean) {
           made: 'wood',
         });
   }
-  if (above) return;
+  if (above) {
+    // The same landmarks, near enough to be in the picture.
+    k.stand([w * 0.33, d + 13, 1.15], 5, 6, () => countyDuck(k, 0.72));
+    k.stand([-13, d - 13.5, 0.75], 6, 6, () => crookedMill(k, 0.8));
+    return;
+  }
   // What a driver steers by, one or two on every side.
   k.stand([w * 0.3, d + 44, Math.PI - 0.24], 8, 8, () => crookedMill(k, 1.35));
   k.stand([w * 0.78, d + 27, Math.PI + 0.35], 6, 8, () => countyDuck(k, 1.05));

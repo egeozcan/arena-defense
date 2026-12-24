@@ -285,6 +285,8 @@ function farGround(kind: ArenaKind, w: number, d: number) {
       const x = column * cell + 1.1,
         z = row * cell + 1.1,
         s = cell - 2.2;
+      // Round the arena lies open meadow. The first fields begin where it can no longer be seen whole.
+      if (Math.hypot(x + s / 2 - LAND / 2, z + s / 2 - LAND / 2) < 62) continue;
       ctx.save();
       ctx.beginPath();
       ctx.roundRect(x, z, s, s, 2.4);
@@ -354,11 +356,6 @@ function farGround(kind: ArenaKind, w: number, d: number) {
     else p.line(path, '#e9e3cd', 0.24, 0.6, [2.4, 2.4]);
     ctx.restore();
   }
-  if (!barn)
-    for (const at of [2.5, 6.5]) {
-      p.rect(at * cell - 2, 0, 4, LAND, '#8d8b74', 0.55);
-      p.rect(0, at * cell - 2, LAND, 4, '#8d8b74', 0.55);
-    }
   return p;
 }
 

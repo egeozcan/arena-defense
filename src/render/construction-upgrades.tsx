@@ -145,7 +145,7 @@ export function excavatorBucket(u: VehicleUpgrades, paint: string) {
                 <Spun
                   at={[s * 0.58, 0, 0]}
                   way={s > 0 ? 'x' : '-x'}
-                  color={gun}
+                  color={paint}
                   outline={[
                     [0.2, 0],
                     [0.2, 0.05],
@@ -157,7 +157,7 @@ export function excavatorBucket(u: VehicleUpgrades, paint: string) {
                 />
                 <Band at={[s * 0.61, 0, 0]} way="x" r={0.2} wide={0.036} color={attack} />
                 {[0.655, 0.69, 0.725].map((x) => (
-                  <Band key={x} at={[s * x, 0, 0]} way="x" r={0.145} wide={0.014} color={iron} />
+                  <Band key={x} at={[s * x, 0, 0]} way="x" r={0.145} wide={0.014} color={bright} />
                 ))}
                 <Bolts
                   way={s > 0 ? 'x' : '-x'}
@@ -191,14 +191,14 @@ export function excavatorBucket(u: VehicleUpgrades, paint: string) {
       )}
       {u.attack >= 4 && (
         <group name="attack-heavy-housing">
-          {/* Ribs around the shell and a second skin on its sides. */}
+          {/* Ribs around the shell and a second skin on its sides, painted like the arm. */}
           {[-0.36, 0, 0.36].map((x) => (
             <Plate
               key={x}
               position={[x, 0, 0]}
               width={0.1}
               bevel={0.012}
-              color={gun}
+              color={paint}
               outline={[
                 [-0.28, 0.2],
                 [-0.46, 0.06],
@@ -773,29 +773,47 @@ export function bulldozerBlade(u: VehicleUpgrades, paint: string) {
                   r={0.085}
                   accent={attack}
                 />
-                {/* Two more lie along the top of the blade and set the angle of its wings. */}
-                <Ram
-                  from={[s * 0.2, 0.7, 0.03]}
-                  to={[s * 1.02, 0.7, 0.03]}
-                  r={0.075}
-                  accent={attack}
+                {/* On each cheek a ram stands over the end bit and drives it into the ground. */}
+                <Plate
+                  position={[s * 1.43, 0, 0]}
+                  width={0.13}
+                  color={gun}
+                  outline={[
+                    [-0.02, 0.36],
+                    [-0.02, 0.56],
+                    [0.06, 0.62],
+                    [0.22, 0.6],
+                    [0.28, 0.5],
+                    [0.2, 0.36],
+                  ]}
                 />
-                {[0.2, 1.02].map((x) => (
-                  <Paint
-                    key={x}
-                    position={[s * x, 0.66, 0.03]}
-                    size={[0.1, 0.18, 0.2]}
-                    color={gun}
-                  />
-                ))}
+                <Ram
+                  from={[s * 1.46, 0.5, 0.13]}
+                  to={[s * 1.46, -0.36, 0.42]}
+                  r={0.08}
+                  accent={attack}
+                  open={0.34}
+                />
+                <Plate
+                  position={[s * 1.43, 0, 0]}
+                  width={0.13}
+                  color={attack}
+                  outline={[
+                    [0.3, -0.27],
+                    [0.5, -0.24],
+                    [0.66, -0.52],
+                    [0.62, -0.62],
+                    [0.36, -0.58],
+                  ]}
+                />
                 <Line
                   points={[
-                    [s * 0.32, 0.77, 0.03],
-                    [s * 0.36, 0.86, -0.04],
-                    [s * 0.5, 0.78, -0.2],
-                    [s * 0.56, 0.5, -0.3],
+                    [s * 1.46, 0.42, 0.06],
+                    [s * 1.47, 0.4, -0.1],
+                    [s * 1.38, 0.2, -0.22],
+                    [s * 1.2, 0.05, -0.3],
                   ]}
-                  r={0.03}
+                  r={0.028}
                   fitting={attack}
                 />
               </>

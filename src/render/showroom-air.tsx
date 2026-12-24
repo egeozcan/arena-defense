@@ -45,7 +45,7 @@ function shaft(color: string, strength: number, cone: boolean) {
         float fall = pow(vUv.y, 2.6) * smoothstep(1.0, 0.78, vUv.y);
         float side = ${
           cone
-            ? 'pow(smoothstep(0.25, 1.0, vEdge), 3.4)'
+            ? 'pow(smoothstep(0.1, 1.0, vEdge), 5.0)'
             : 'smoothstep(0.0, 0.3, vUv.x) * smoothstep(1.0, 0.7, vUv.x)'
         };
         gl_FragColor = vec4(color * strength * fall * side, 1.0);
@@ -94,7 +94,7 @@ function sunbeams() {
 export function LightShafts({ glow }: { glow: Texture }) {
   const parts = useMemo(
     () => ({
-      lamp: shaft('#ffca8c', 0.13, true),
+      lamp: shaft('#ffca8c', 0.12, true),
       sun: shaft('#ffb96a', 0.035, false),
       beams: sunbeams(),
     }),

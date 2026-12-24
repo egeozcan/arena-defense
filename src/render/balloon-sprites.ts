@@ -307,7 +307,8 @@ const fragmentShader = /* glsl */ `
     color = mix(color, mix(edge, mix(crowd, behind, inside(d)), fill), mass);
     grey = dot(color, vec3(0.3, 0.55, 0.15));
     color = mix(color, mix(vec3(grey), vec3(0.74, 0.68, 0.58), 0.5), vState.y * 0.68);
-    color = mix(color, vec3(1.0, 0.99, 0.94), vState.x * fill);
+    // Struck, it lights up but stays the balloon it was.
+    color = mix(color, min(vec3(1.0), color * 1.2 + vec3(0.32, 0.31, 0.26)), vState.x * fill);
 
     // Each one throws a soft shade on those behind it.
     float thrown = outline(p - vec2(0.1, -0.16), kind, armor, flees) - line;

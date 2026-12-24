@@ -28,7 +28,7 @@ const BONES = 256; // Moving parts of the whole fleet; a vehicle has four to sev
 const GRAIN = 13;
 /** One thin line in the deep of the vehicle's own paint; a second only where there is news. */
 const LINES = [
-  { hue: '#141a33', width: 1.35 },
+  { hue: '#141a33', width: 1.15 },
   { hue: '#fff6dc', width: 3.6 },
 ];
 /** What an outer line says about a vehicle that the player is dealing with. */
@@ -136,7 +136,7 @@ export class FleetOutline {
   private ring(mark: number, line: number, geometry: BufferGeometry, kind: VehicleKind) {
     const { hue, width } = LINES[line];
     const paint = new Color().setStyle(hue, 'srgb-linear');
-    if (!line) paint.lerp(new Color().setStyle(VEHICLES[kind].color, 'srgb-linear'), 0.24);
+    if (!line) paint.lerp(new Color().setStyle(VEHICLES[kind].color, 'srgb-linear'), 0.36);
     const mesh = new Mesh(
       geometry,
       new ShaderMaterial({

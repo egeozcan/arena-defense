@@ -338,10 +338,7 @@ export function trackShoeGeometry(wide: boolean) {
       new BoxGeometry(0.02, 0.05, 0.112).translate(side * 0.32, 0.008, 0),
       UPGRADE_COLORS.traction,
     ),
-    tint(
-      new BoxGeometry(0.085, 0.024, 0.112).translate(side * 0.268, 0.052, 0),
-      UPGRADE_COLORS.traction,
-    ),
+    tint(new BoxGeometry(0.085, 0.024, 0.112).translate(side * 0.268, 0.052, 0), '#4a5a62'),
   ]);
   return mergeGeometries([plate, band, pin, spur, ...caps]);
 }

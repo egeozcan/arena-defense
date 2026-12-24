@@ -79,6 +79,8 @@ export const SHADE = /* glsl */ `
   uniform vec3 uShade;
   uniform float uClouds;
   uniform float uTime;
+  /** Half the size of the piece of land the light is on. Zero: it lies on everything. */
+  uniform vec2 uStage;
   uniform mat4 uWorld;
   ${VIEW_AT}
   float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
@@ -92,12 +94,24 @@ export const SHADE = /* glsl */ `
     if (uOn > 0.5) {
       float open = texture2D(uMap, at).r;
       shade = mix(uShade, vec3(1.0), clamp(1.0 - (1.0 - open) * uDeep, 0.0, 1.0));
-      if (uClouds > 0.0 && texture2D(uDepth, at).r < 0.99999) {
+      if ((uClouds > 0.0 || uStage.x > 0.0) && texture2D(uDepth, at).r < 0.99999) {
         vec3 w = (uWorld * vec4(viewAt(at), 1.0)).xyz;
         // Along the sun, so that a tower and the ground under its shadow agree.
         vec2 p = (w.xz + vec2(0.63, -0.5) * w.y) * 0.052 + vec2(uTime * 0.012, uTime * 0.005);
         float cloud = puff(p) * 0.62 + puff(p * 2.1 + 7.0) * 0.27 + puff(p * 4.7 + 3.0) * 0.11;
-        shade *= mix(vec3(1.0), vec3(0.66, 0.74, 0.9), smoothstep(0.5, 0.68, cloud) * uClouds);
+        float drawn = smoothstep(0.5, 0.68, cloud) * uClouds;
+        if (uStage.x > 0.0) {
+          // The sun has found a gap over the arena. Round it the land lies under a thin cloud,
+          // and what is drawn there stays behind what happens in the light.
+          float away = length(max(abs(w.xz) - uStage, 0.0));
+          float round = smoothstep(0.6, 9.0, away) * 0.72 + smoothstep(9.0, 30.0, away) * 0.28;
+          drawn *= mix(0.3, 1.25, round);
+          shade *= mix(vec3(1.0), vec3(0.64, 0.74, 0.88), round);
+          // Its edge is soft, so the corners of the floor are a little cooler than its middle.
+          vec2 across = w.xz / uStage;
+          shade *= mix(vec3(1.0), vec3(0.8, 0.85, 0.94), smoothstep(0.7, 1.5, length(across)) * (1.0 - round));
+        }
+        shade *= mix(vec3(1.0), vec3(0.6, 0.7, 0.88), min(1.0, drawn));
       }
     }
     gl_FragColor = vec4(shade, 1.0);

@@ -7,7 +7,7 @@ import {
   Quaternion,
   Vector3,
 } from 'three';
-import type { VehicleKind } from '../sim/data';
+import { Random, type VehicleKind } from '../sim/data';
 import { toolExtension } from '../sim/projectiles';
 import {
   CHROME,
@@ -340,6 +340,62 @@ function harvester(paint: string, tiers: VehicleUpgrades): CockpitTool {
   };
 }
 
+/** What years of pushing leave on the back of a blade, where the driver has it in view all day. */
+function bladeWear(kit: CockpitKit, back: (y: number) => Vec, paint: string) {
+  const rng = new Random(77);
+  // The top edge is scraped to the metal, in stretches.
+  for (const [from, to] of [
+    [-1.3, -0.86],
+    [-0.8, -0.22],
+    [0.2, 0.52],
+    [0.58, 1.02],
+    [1.1, 1.31],
+  ])
+    kit.bar([from, 0.632, 0.077], [to, 0.632, 0.077], 0.0275, SILVER, STEEL, 0.0275, 10);
+  // A patch over an old tear, welded all round.
+  const [lean, y, z] = back(0.27);
+  kit.at([1.2, y, z - 0.004], [lean, 0, 0.09], () => {
+    kit.block([0.24, 0.26, 0.022], [0, 0, 0], '#8f7a2c', { finish: SATIN }, 0.008);
+    kit.block([0.2, 0.22, 0.026], [0, 0, 0], paint, {}, 0.008);
+    for (const x of [-0.08, 0.08])
+      for (const h of [-0.085, 0.085]) kit.ball(0.014, [x, h, -0.012], SILVER, { finish: STEEL });
+  });
+  // Earth that never quite falls off: along the edge, in the corners and at the foot of the ribs.
+  const mud = ['#5a3b22', '#6d4a2c', '#4a2f1b'];
+  const clod = (x: number, h: number, ahead: number, r: number) =>
+    kit.ball(
+      r,
+      [x, h, ahead],
+      mud[Math.floor(rng.next() * 3)],
+      { finish: MATT, rot: [0, 0, rng.next() * 3] },
+      [1.2 + rng.next() * 0.7, 0.5 + rng.next() * 0.3, 0.6],
+    );
+  for (let i = 0; i < 26; i++) {
+    const x = (rng.next() * 2 - 1) * 1.28;
+    clod(x, 0.648 + rng.next() * 0.008, 0.1 + rng.next() * 0.05, 0.014 + rng.next() ** 2 * 0.026);
+  }
+  for (const x of [-1.05, -0.42, 0.42, 1.05])
+    for (let i = 0; i < 6; i++) {
+      const h = 0.16 + rng.next() ** 2 * 0.16,
+        [, , deep] = back(h);
+      clod(
+        x + (rng.next() < 0.5 ? -1 : 1) * (0.05 + rng.next() * 0.05),
+        h,
+        deep,
+        0.02 + rng.next() * 0.025,
+      );
+    }
+  // A length of chain, hooked into the left eye until somebody needs it.
+  for (let i = 0; i < 9; i++)
+    kit.ring(
+      0.027,
+      0.0085,
+      [0.735 + Math.sin(i * 1.3) * 0.004, 0.6 - i * 0.036, -0.03 - i * 0.004],
+      SILVER,
+      { rot: [0, i % 2 ? Math.PI / 2 : 0, 0], finish: STEEL },
+    );
+}
+
 function bulldozer(paint: string, tiers: VehicleUpgrades): CockpitTool {
   const kind = 'bulldozer';
   const root = new Group(),
@@ -450,6 +506,7 @@ function bulldozer(paint: string, tiers: VehicleUpgrades): CockpitTool {
     kit.decal('grille', 0.38, 0.13, [-0.735, y + 0.008, z - 0.017], { rot: [lean, 0, 0] });
   }
   for (const x of [-0.735, 0.735]) kit.ring(0.06, 0.02, [x, 0.655, 0.12], CREAM);
+  bladeWear(kit, back, paint);
   // Rolled top edge with warning tape on the driver's side.
   kit.bar([-1.36, 0.57, 0.12], [1.36, 0.57, 0.12], 0.085, paint);
   kit.block([2.4, 0.17, 0.05], [0, 0.53, 0.025], INK, { finish: SATIN }, 0.02);

@@ -1,8 +1,8 @@
 import type { Material, WebGLProgramParametersWithUniforms } from 'three';
 import { detailTexture } from './surface-paint';
 
-/** Glossy enamel, dull plastic and cast parts, bare metal, or rubber and cloth. */
-export type Finish = 'enamel' | 'satin' | 'metal' | 'trim';
+/** Glossy enamel, dull plastic and cast parts, bare metal, plated metal, or rubber and cloth. */
+export type Finish = 'enamel' | 'satin' | 'metal' | 'chrome' | 'trim';
 
 const vertexHead = /* glsl */ `
   varying vec3 vBody;
@@ -39,10 +39,12 @@ const wear: Record<Finish, string> = {
     float rubbed = rim * smoothstep(0.42, 0.62, wide4.b * 0.7 + wide4.a * 0.3);
     base = mix(base, min(base * 1.2 + 0.02, vec3(1.0)), rim * 0.22 + rubbed * 0.25);
     float chip = smoothstep(0.66, 0.74, rubbed * 0.52 + near4.b * 0.34 + wide4.a * 0.24);
+    // On pale trim a dark chip looks like a piece cut out of it.
+    chip *= 1.0 - 0.85 * smoothstep(0.35, 0.7, min(base.r, min(base.g, base.b)) * 1.3);
     base = mix(base, mix(vec3(0.075, 0.07, 0.07), vec3(0.42, 0.43, 0.43), smoothstep(0.35, 0.7, near4.a)), chip * 0.85);
     float dusty = low * smoothstep(0.24, 0.62, wide4.b * 0.55 + near4.b * 0.35 + low * 0.2);
     dusty = max(dusty, up * smoothstep(0.5, 0.75, wide4.b) * 0.16);
-    base = mix(base, vec3(0.42, 0.31, 0.2), dusty * 0.7);
+    base = mix(base, vec3(0.2, 0.135, 0.08), dusty * 0.5);
     rough += (near4.a - 0.5) * 0.16 + chip * 0.1 + dusty * 0.5;
     metal = mix(metal, 0.75, chip * 0.8);
     dull = max(chip, dusty);`,
@@ -67,6 +69,13 @@ const wear: Record<Finish, string> = {
     base = mix(base, vec3(0.2, 0.13, 0.085), grime * 0.55);
     rough += (0.5 - brush) * 0.3 - rim * 0.1 + grime * 0.35;
     metal *= 1.0 - grime * 0.7;`,
+  chrome: /* glsl */ `
+    // Plating stays clean: a few hairlines, and dust only right above the ground.
+    float line = smoothstep(0.62, 0.8, brushed(vBody, w, 11.0, 0.3, 0.1).b);
+    float grime = low * low * smoothstep(0.35, 0.7, near4.b) * (1.0 - rim);
+    base = mix(base, vec3(0.24, 0.17, 0.11), grime * 0.5);
+    rough += line * 0.1 + grime * 0.4;
+    metal *= 1.0 - grime * 0.7;`,
   trim: /* glsl */ `
     base *= mix(0.86, 1.1, near4.b);
     base = mix(base, base * 1.35 + 0.02, rim * 0.35);
@@ -90,9 +99,33 @@ const tint = (finish: Finish) => /* glsl */ `
     diffuseColor.rgb = base;
   }`;
 
+/**
+ * What bare metal mirrors: a bright sky, the dark line of the land under a white haze, and the warm
+ * ground. The surroundings that three filters for it are far too soft to tell chrome from grey.
+ */
+const mirror = (much: string) => /* glsl */ `
+  #include <lights_fragment_maps>
+  #if defined(USE_ENVMAP) && defined(RE_IndirectSpecular)
+  {
+    vec3 seen = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
+    float h = seen.y + sin(atan(seen.x, seen.z) * 3.0) * 0.035;
+    float soft = 0.02 + material.roughness * 0.42;
+    vec3 sky = mix(vec3(1.05, 1.03, 0.98), vec3(0.3, 0.47, 0.72), smoothstep(0.04, 0.85, h));
+    vec3 land = mix(vec3(0.06, 0.08, 0.13), vec3(0.62, 0.47, 0.32), smoothstep(-0.02, -0.75, h));
+    vec3 scene = mix(land, sky, smoothstep(-soft, soft, h));
+    // A strip of light overhead gives every bend its hard highlight.
+    scene += vec3(1.5, 1.4, 1.2) * smoothstep(soft * 0.7, 0.0, abs(h - 0.52) - 0.035);
+    radiance = mix(radiance, scene * 0.85, (${much}) * smoothstep(0.3, 0.7, metal));
+  }
+  #endif`;
+const mirrors: Partial<Record<Finish, string>> = {
+  metal: mirror('0.5'),
+  chrome: mirror('0.9'),
+};
+
 const compile: Record<Finish, (shader: WebGLProgramParametersWithUniforms) => void> = {} as never;
 const keys: Record<Finish, () => string> = {} as never;
-for (const finish of ['enamel', 'satin', 'metal', 'trim'] as const) {
+for (const finish of ['enamel', 'satin', 'metal', 'chrome', 'trim'] as const) {
   keys[finish] = () => `body-${finish}`;
   compile[finish] = (shader) => {
     shader.uniforms.uDetail = { value: detailTexture() };
@@ -113,6 +146,10 @@ for (const finish of ['enamel', 'satin', 'metal', 'trim'] as const) {
         #ifdef USE_CLEARCOAT
           material.clearcoat *= 1.0 - dull * 0.9;
         #endif`,
+      )
+      .replace(
+        '#include <lights_fragment_maps>',
+        mirrors[finish] ?? '#include <lights_fragment_maps>',
       )
       .replace(
         'vec3 totalSpecular =',

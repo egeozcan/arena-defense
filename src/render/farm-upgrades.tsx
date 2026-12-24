@@ -24,10 +24,18 @@ import {
 } from './equipment';
 import { UPGRADE_COLORS, type VehicleUpgrades } from './vehicle-appearance';
 import { Box, Coat, Paint, type Vec } from './vehicle-parts';
-import { shutter } from './vehicle-shapes';
+import { knifeSection, shutter } from './vehicle-shapes';
 import { farmTexture } from './farm-parts';
 
 const { attack, unique } = UPGRADE_COLORS;
+const gold = '#f2b632';
+
+/** `n` places evenly around a ring. */
+const around = (n: number, r: number, from = 0) =>
+  Array.from({ length: n }, (_, i) => {
+    const a = from + (i / n) * Math.PI * 2;
+    return { i, a, at: [Math.sin(a) * r, Math.cos(a) * r, 0] as Vec };
+  });
 
 /** A forged spike along +z. */
 function Spike({ at, r, long, accent }: { at: Vec; r: number; long: number; accent: string }) {
@@ -60,6 +68,8 @@ function Spike({ at, r, long, accent }: { at: Vec; r: number; long: number; acce
 /** Where the fans of the thresher turn, right of the middle. The driver sees between them. */
 export const THRESHER_R = 0.31;
 export const THRESHER: Vec = [1.38, 0.74, -0.2];
+/** The small fans beside the great one, high enough to clear its duct. */
+const SIDE_FAN = [0.96, 1.1];
 
 /** Around the header: 3.24 wide, the reel turning at y .34 and the knife at y -.14. */
 export function harvesterTools(u: VehicleUpgrades, paint: string, turning: boolean) {
@@ -255,8 +265,28 @@ export function harvesterTools(u: VehicleUpgrades, paint: string, turning: boole
                 </group>
                 <Paint position={[s * 1.9, -0.146, 0.26]} size={[0.5, 0.1, 0.68]} color={gun} />
                 <Paint position={[s * 1.9, -0.134, 0.6]} size={[0.5, 0.06, 0.1]} color={brass} />
-                {[1.74, 1.91, 2.06].map((x) => (
-                  <Tooth key={x} at={[s * x, -0.17, 0.56]} wide={0.12} long={0.4} accent={unique} />
+                {/* The same knife as on the table between, on a bar in the colour of the kit. */}
+                <Paint position={[s * 1.9, -0.13, 0.63]} size={[0.44, 0.05, 0.08]} color={unique} />
+                {[1.79, 2.0].map((x) => (
+                  <group key={x} position={[s * x, -0.12, 0.64]}>
+                    <mesh geometry={knifeSection(0.2, 0.34, 0.022)} castShadow receiveShadow>
+                      <Coat color="#e3eaee" finish="metal" />
+                    </mesh>
+                  </group>
+                ))}
+                {[1.69, 1.895, 2.1].map((x) => (
+                  <Spun
+                    key={x}
+                    way="z"
+                    at={[s * x, -0.155, 0.6]}
+                    color={iron}
+                    outline={[
+                      [0.034, 0],
+                      [0.032, 0.14],
+                      [0.008, 0.44],
+                      [0, 0.45],
+                    ]}
+                  />
                 ))}
                 <Rod
                   from={[s * 1.7, 0.24, -0.02]}
@@ -677,39 +707,104 @@ export function sprayerTank(u: VehicleUpgrades, paint: string) {
       )}
       {u.unique >= 5 && (
         <group name="specialist-radial-fog-cannon" position={[0, 2.12, 0.36]}>
-          <Rod from={[0, 0, 0]} to={[0, 0.42, 0]} radius={0.13} color={gun} />
-          <Band at={[0, 0.1, 0]} r={0.13} wide={0.05} color={iron} />
+          {/* A flanged riser, a bell that opens upward and a lid that opens down over it: the fog
+              leaves through the slot between them, all the way round. */}
           <Spun
-            at={[0, 0.36, 0]}
+            at={[0, -0.02, 0]}
+            color={gun}
+            outline={[
+              [0.24, 0],
+              [0.24, 0.05],
+              [0.15, 0.07],
+              [0.13, 0.14],
+              [0.13, 0.26],
+              [0.17, 0.33],
+            ]}
+          />
+          <Bolts r={0.022} at={around(6, 0.195).map(({ at }) => [at[0], 0.035, at[1]] as Vec)} />
+          <Spun
+            at={[0, 0.28, 0]}
             color={paint}
+            sides={48}
             outline={[
-              [0.16, 0],
-              [0.34, 0.05],
-              [0.38, 0.12],
-              [0.38, 0.24],
-              [0.3, 0.33],
-              [0.14, 0.38],
-              [0, 0.39],
+              [0.13, 0],
+              [0.19, 0.02],
+              [0.3, 0.07],
+              [0.42, 0.15],
+              [0.5, 0.25],
+              [0.47, 0.26],
+              [0.38, 0.17],
+              [0.2, 0.12],
+              [0, 0.11],
             ]}
           />
-          <Band at={[0, 0.54, 0]} r={0.385} wide={0.05} color={unique} />
           <Spun
-            at={[0, 0.74, 0]}
-            color={unique}
+            at={[0, 0.4, 0]}
+            color="#17232b"
             outline={[
-              [0.1, 0],
-              [0.1, 0.08],
-              [0.05, 0.12],
-              [0, 0.12],
+              [0.3, 0],
+              [0.27, 0.13],
+              [0.3, 0.26],
             ]}
           />
-          {Array.from({ length: 8 }, (_, i) => (
-            <group key={i} rotation={[0, (i * Math.PI) / 4, 0]} position={[0, 0.53, 0]}>
-              <group rotation={[-0.12, 0, 0]}>
-                <Nozzle at={[0, 0, 0.34]} r={0.085} long={0.38} accent={unique} color={gun} />
-              </group>
-            </group>
+          {around(16, 0.4).map(({ i, a, at }) => (
+            <Paint
+              key={i}
+              position={[at[0], 0.545, at[1]]}
+              rotation={[0, Math.PI / 2 - a, 0]}
+              size={[0.018, 0.15, 0.13]}
+              color={bright}
+            />
           ))}
+          <Band at={[0, 0.535, 0]} r={0.495} wide={0.045} color={unique} />
+          <Spun
+            at={[0, 0.6, 0]}
+            color={paint}
+            sides={48}
+            outline={[
+              [0, -0.02],
+              [0.4, 0.02],
+              [0.55, -0.01],
+              [0.57, 0.02],
+              [0.5, 0.08],
+              [0.36, 0.15],
+              [0.2, 0.2],
+              [0, 0.215],
+            ]}
+          />
+          <Band at={[0, 0.612, 0]} r={0.565} wide={0.035} color={unique} />
+          {/* The motor that spins the vanes, under a cowl with a lifting eye. */}
+          <Spun
+            at={[0, 0.79, 0]}
+            color={gun}
+            outline={[
+              [0.17, 0],
+              [0.17, 0.03],
+              [0.13, 0.05],
+              [0.125, 0.13],
+              [0.09, 0.17],
+              [0, 0.18],
+            ]}
+          />
+          <mesh position={[0, 0.99, 0]} castShadow>
+            <torusGeometry args={[0.05, 0.016, 8, 20]} />
+            <Coat color={unique} />
+          </mesh>
+          {/* Two pressure lines climb from the pump into the riser. */}
+          <Both>
+            {(s) => (
+              <Line
+                points={[
+                  [s * 0.2, -0.12, -0.06],
+                  [s * 0.34, 0.0, -0.1],
+                  [s * 0.32, 0.18, -0.07],
+                  [s * 0.12, 0.22, -0.02],
+                ]}
+                r={0.036}
+                fitting={unique}
+              />
+            )}
+          </Both>
         </group>
       )}
     </>
@@ -1184,11 +1279,6 @@ export function balerTools(u: VehicleUpgrades, paint: string) {
 
 /** Around the duct, .83 in radius at its mouth. The sweep of the propeller stays free. */
 export function blowerTools(u: VehicleUpgrades, paint: string) {
-  const around = (n: number, r: number, from = 0) =>
-    Array.from({ length: n }, (_, i) => {
-      const a = from + (i / n) * Math.PI * 2;
-      return { i, a, at: [Math.sin(a) * r, Math.cos(a) * r, 0] as Vec };
-    });
   return (
     <>
       {u.attack >= 1 && (
@@ -1370,13 +1460,39 @@ export function blowerTools(u: VehicleUpgrades, paint: string) {
           <Both>
             {(s) => (
               <>
-                <Turbine at={[s * 0.9, 0.98, 0.0]} r={0.27} color={paint} accent={unique} />
-                <Paint
-                  position={[s * 0.7, 0.75, 0]}
-                  rotation={[0, 0, -s * 0.76]}
-                  size={[0.18, 0.2, 0.22]}
-                  color={gun}
-                />
+                {/* Two small fans in cream shells, each in a fork on a pylon from the drum. */}
+                <group position={[s * SIDE_FAN[0], SIDE_FAN[1], 0]}>
+                  <Turbine at={[0, 0, 0]} r={0.27} color="#f3e2bd" accent={gold} />
+                  <group rotation={[0, 0, -s * 0.72]}>
+                    <group rotation={[0, Math.PI / 2, 0]}>
+                      <Arch
+                        r={0.33}
+                        thick={0.055}
+                        wide={0.15}
+                        from={Math.PI - 0.1}
+                        to={Math.PI * 2 + 0.1}
+                        color={gun}
+                      />
+                    </group>
+                    <Both>
+                      {(t) => (
+                        <Bolts way={t > 0 ? 'x' : '-x'} r={0.04} at={[[t * 0.385, 0.02, 0]]} />
+                      )}
+                    </Both>
+                    <Hull
+                      color={gun}
+                      position={[0, -0.34, 0]}
+                      rotation={[Math.PI / 2, 0, 0]}
+                      end={0.02}
+                      cuts={[
+                        { z: -0.02, w: 0.16, h: 0.16, r: 0.05 },
+                        { z: 0.12, w: 0.13, h: 0.15, r: 0.05 },
+                        { z: 0.34, w: 0.26, h: 0.3, r: 0.07 },
+                      ]}
+                    />
+                    <Band at={[0, -0.41, 0]} r={0.088} wide={0.05} color={unique} />
+                  </group>
+                </group>
               </>
             )}
           </Both>

@@ -407,6 +407,36 @@ function decalSheet(kind: VehicleKind) {
   return texture;
 }
 
+/** Which way the sun stands from the seat, and how the world turns into the seat's own space. */
+export const cabinSun = {
+  uCab: { value: new Matrix4() },
+  uSunAt: { value: new Vector3(0, 1, 0) },
+};
+/**
+ * The cab as the sun knows it: a windscreen between two posts, a window on each side, and a roof.
+ * Whatever sits inside is lit only where a ray toward the sun leaves through one of them, so the
+ * shadows of the posts wander over the dash as the vehicle turns.
+ */
+const cabin = /* glsl */ `
+  uniform vec3 uSunAt;
+  varying vec3 vCab;
+  float pane(float v, float low, float high, float blur) {
+    return smoothstep(low - blur, low + blur, v) * smoothstep(high + blur, high - blur, v);
+  }
+  float sunInCab(vec3 p) {
+    // Its rays come in flatter than they are, or the roof would keep nearly all of them out.
+    vec3 toSun = normalize(uSunAt * vec3(1.0, 0.38, 1.0));
+    float ahead = (0.98 - p.z) / max(toSun.z, 0.001);
+    vec3 q = p + toSun * ahead;
+    float blur = 0.006 + 0.045 * min(ahead, 1.0);
+    float front = step(0.001, toSun.z) * pane(q.x, -1.18, 1.18, blur) * pane(q.y, -1.2, 0.68, blur);
+    float far = (1.36 - p.x * sign(toSun.x)) / max(abs(toSun.x), 0.001);
+    q = p + toSun * far;
+    blur = 0.006 + 0.045 * min(far, 1.0);
+    float beside = pane(q.z, -0.3, 0.8, blur) * pane(q.y, -0.62, 0.72, blur);
+    return min(1.0, front + beside);
+  }`;
+
 const materials = new Map<VehicleKind, MeshStandardMaterial>();
 /** One material per cab. Roughness, metal and glow come with each vertex. */
 export function cockpitMaterial(kind: VehicleKind) {
@@ -424,17 +454,18 @@ export function cockpitMaterial(kind: VehicleKind) {
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute vec3 aSurf; varying vec3 vSurf; varying vec3 vPart;',
+        '#include <common>\nattribute vec3 aSurf; uniform mat4 uCab; varying vec3 vSurf; varying vec3 vPart; varying vec3 vCab;',
       )
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvSurf = aSurf; vPart = position;',
+        '#include <begin_vertex>\nvSurf = aSurf; vPart = position; vCab = (uCab * modelMatrix * vec4(position, 1.0)).xyz;',
       );
     shader.uniforms.uDetail = { value: detailTexture() };
+    Object.assign(shader.uniforms, cabinSun);
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vSurf; varying vec3 vPart; uniform sampler2D uDetail; float grain = 0.0; float soft = 0.0;',
+        `#include <common>\nvarying vec3 vSurf; varying vec3 vPart; uniform sampler2D uDetail; float grain = 0.0; float soft = 0.0;${cabin}`,
       )
       // The low sun and the tone curve bleach paint this close to the eye, so it starts richer.
       .replace(
@@ -471,9 +502,14 @@ export function cockpitMaterial(kind: VehicleKind) {
       .replace(
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
-        reflectedLight.directDiffuse *= 1.0 - 0.52 * soft;
-        reflectedLight.directSpecular *= 1.0 - 0.72 * soft;
-        reflectedLight.indirectDiffuse *= 1.0 + 0.3 * soft;`,
+        float within = smoothstep(1.03, 0.97, vCab.z) * step(abs(vCab.x), 1.5) * step(0.05, vCab.z);
+        float sunny = mix(1.0, sunInCab(vCab), within);
+        reflectedLight.directDiffuse *= sunny * (1.0 - 0.3 * soft) * (1.0 + 0.3 * within);
+        reflectedLight.directSpecular *= sunny * (1.0 - 0.72 * soft);
+        reflectedLight.indirectDiffuse *= 1.0 + 0.3 * soft - 0.3 * within;
+        // The bright ground outside shines up under the windscreen.
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.1, 0.075, 0.05)
+          * within * smoothstep(0.35, 0.95, vCab.z);`,
       )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurf.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')

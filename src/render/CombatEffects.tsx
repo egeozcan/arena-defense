@@ -40,7 +40,7 @@ const GOLD = '#ffc53d';
 // What a pop shows by its rank: size of its star, strokes of light, scraps and their life.
 // In the cab every pop leads; from above scraps are few, small and soon gone.
 const SPEND = [
-  { star: 1.5, sparks: 9, scraps: 9, life: 0.72 },
+  { star: 1.75, sparks: 9, scraps: 9, life: 0.72 },
   { star: 0.78, sparks: 3, scraps: 4, life: 0.42 },
   { star: 0.46, sparks: 0, scraps: 1, life: 0.28 },
 ];
@@ -105,6 +105,14 @@ function coinGeometry() {
     paint(new CylinderGeometry(0.68, 0.68, 0.3, 10).rotateX(Math.PI / 2), '#fff0a6'),
   ]);
 }
+/** The dust inside a balloon has taken a little of its colour. */
+const powders = new Map<string, string>();
+function powder(hue: string) {
+  let pale = powders.get(hue);
+  if (!pale)
+    powders.set(hue, (pale = `#${new Color(hue).lerp(new Color('#fff3dd'), 0.5).getHexString()}`));
+  return pale;
+}
 /** A lumpy little cloud rather than a ball. */
 function puffGeometry() {
   const lobes = [
@@ -145,7 +153,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
       flecks: new PropBatch(paint(new BoxGeometry(), '#ffffff'), 1200),
       shreds: new PropBatch(shredGeometry(), 1000, { twoSided: true, shine: 0.8 }),
       settled: new PropBatch(shredGeometry(), 300, { twoSided: true, shine: 0.3 }),
-      puffs: new PropBatch(puffGeometry(), 320, { shade: [0.84, 0.77, 0.74], soft: true }),
+      puffs: new PropBatch(puffGeometry(), 320, { shade: [0.8, 0.66, 0.68], soft: true }),
       coins: new PropBatch(coinGeometry(), 90, { shine: 1 }),
     }),
     [],
@@ -328,12 +336,12 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
     }
     const scraps = sim.traces?.scraps ?? [];
     // Some fly to where nobody looks. What stays is large enough not to pass for straw.
-    for (let i = 0; i < scraps.length; i += thin < 1 ? 4 : 2) {
+    for (let i = 0; i < scraps.length; i += thin < 1 ? 4 : 3) {
       const s = scraps[i],
         age = now - s.tick - LANDING;
       if (age < 0) continue;
       const size =
-        s.size * 1.5 * bold * Math.min(1, age / 6, Math.max(0, SCRAP_TICKS - LANDING - age) / 90);
+        s.size * 1.35 * bold * Math.min(1, age / 6, Math.max(0, SCRAP_TICKS - LANDING - age) / 90);
       if (size <= 0.01) continue;
       obj.position.set(s.x, 0.1 + size * 0.2, s.z);
       obj.rotation.set(-Math.PI / 2 + 0.16 * Math.sin(s.turn * 5), 0.2 * Math.cos(s.turn), s.turn);
@@ -423,7 +431,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             z,
             bold * (0.6 + age * 6),
             bold * (0.6 + age * 6),
-            '#fff6d8',
+            '#ff9a30',
             1 - age * 6,
             hit.tick * 0.37,
           );
@@ -537,7 +545,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             z,
             size,
             size,
-            armor ? '#ffe27a' : '#fffdf2',
+            armor ? '#ffb52e' : '#ff8f2a',
             1 - age * 5,
             hit.tick * 0.61,
           );
@@ -680,18 +688,18 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         }
       // Flash, then rubber, and last the powder from inside, which opens out and thins away.
       if (!calm && age > 0.07 && age < 0.72 && lead)
-        for (let i = 0; i < some(5); i++) {
-          const angle = e.id + i * 1.26,
+        for (let i = 0; i < some(7); i++) {
+          const angle = e.id + i * 2.4,
             t = (age - 0.07) / 0.65,
             open = 1 - (1 - t) ** 3,
-            r = size * (0.16 + open * 0.62);
+            r = size * (0.12 + open * 0.6) * (0.45 + 0.55 * scatter(e.id * 1.7 + i));
           puff(
             e.x + Math.cos(angle) * r,
             e.y + Math.sin(i * 2.1 + e.id) * r * 0.45 + t * 0.6,
             e.z + Math.sin(angle) * r,
-            size * (0.2 + scatter(e.id + i) * 0.17) * (0.55 + open * 0.85),
-            i % 2 ? '#fff4e2' : '#f3e4cf',
-            0.12 + 0.88 * t ** 1.3,
+            size * (0.2 + scatter(e.id + i) * 0.2) * (0.6 + open * 0.7),
+            i % 3 ? '#fff6e6' : powder(e.color),
+            t ** 1.2,
           );
         }
       if (!calm && age < 0.3 && spend.sparks) {

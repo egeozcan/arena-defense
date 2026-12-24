@@ -160,7 +160,6 @@ export function buildWindscreen(dust: string) {
       uniforms: { uDust: { value: new Color(dust).convertLinearToSRGB() } },
       transparent: true,
       depthWrite: false,
-      depthTest: false,
       toneMapped: false,
     }),
   );

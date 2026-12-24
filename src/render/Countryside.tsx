@@ -25,7 +25,20 @@ import { PropKit } from './prop-kit';
 import { propPaint } from './surface-paint';
 import { bushCrown, hedgeLump, leafyCrown, type LeafShape } from './tree-shapes';
 
-const shadeGeometry = new CircleGeometry(1, 20).rotateX(-Math.PI / 2);
+/** The shade under a tree, dark at the trunk and gone at the rim. */
+const shadeGeometry = new CircleGeometry(1.25, 20).rotateX(-Math.PI / 2);
+shadeGeometry.setAttribute(
+  'color',
+  new Float32BufferAttribute(
+    Array.from({ length: shadeGeometry.attributes.position.count }, (_, i) => [
+      1,
+      1,
+      1,
+      i ? 0 : 1,
+    ]).flat(),
+    4,
+  ),
+);
 
 /** All the land in one draw call: detail beside the arena melting into quiet fields. */
 function Land({ kind, width, depth }: { kind: ArenaKind; width: number; depth: number }) {
@@ -45,7 +58,9 @@ function Land({ kind, width, depth }: { kind: ArenaKind; width: number; depth: n
           vec2 near = (vMapUv - 0.5) * vec2(${(LAND / w).toFixed(4)}, ${(LAND / d).toFixed(4)}) + 0.5;
           vec2 rim = min(near, 1.0 - near) * vec2(${w.toFixed(1)}, ${d.toFixed(1)});
           float detail = smoothstep(0.5, 9.0, min(rim.x, rim.y));
-          diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uNear, near).rgb, detail);`,
+          vec3 drawn = texture2D(uNear, near).rgb;
+          if (isOrthographic) drawn = mix(drawn, texture2D(uNear, near, 3.6).rgb, 0.45);
+          diffuseColor.rgb = mix(diffuseColor.rgb, drawn, detail);`,
       },
     });
   }, [kind, width, depth, fine]);
@@ -66,13 +81,13 @@ function Land({ kind, width, depth }: { kind: ArenaKind; width: number; depth: n
 const RIDGES = [
   { from: 90, to: 128, rise: 7.6, seed: 0, haze: 0.06, high: '#8fc65a', low: '#5d9c50' },
   { from: 132, to: 160, rise: 23, seed: 3.1, haze: 0.2, high: '#86c060', low: '#3f7f55' },
-  { from: 168, to: 205, rise: 46, seed: 7.4, haze: 0.5, high: '#8fb894', low: '#43768a' },
+  { from: 168, to: 205, rise: 46, seed: 7.4, haze: 0.34, high: '#86ad9c', low: '#35658c' },
 ];
 /** Beyond the town the hills lie lower, dry and hazy. */
 const PLAINS = [
   { from: 116, to: 134, rise: 3.4, seed: 5.2, haze: 0.34, high: '#a9bf6a', low: '#7d9a5c' },
   { from: 138, to: 166, rise: 9, seed: 1.7, haze: 0.4, high: '#aeb978', low: '#6b8a72' },
-  { from: 172, to: 205, rise: 34, seed: 11.3, haze: 0.62, high: '#b1b7a8', low: '#6a869c' },
+  { from: 172, to: 205, rise: 34, seed: 11.3, haze: 0.48, high: '#a9b0ae', low: '#547698' },
 ];
 const FIELDS = ['#e9cf63', '#b9d65c', '#7cba4d', '#d8b456', '#a2cc5e'];
 
@@ -84,7 +99,7 @@ export function Hills({ arena: { width, depth, kind } }: { arena: Arena }) {
   const geometry = useMemo(() => {
     const at: number[] = [],
       paint: number[] = [];
-    const haze = new Color(kind === 'barn' ? '#d7e6dc' : '#e6e0cc'),
+    const haze = new Color(kind === 'barn' ? '#d2e4ea' : '#e4dfd4'),
       sun = new Vector3(-0.5, 0.75, 0.4).normalize(),
       color = new Color(),
       tint = new Color();
@@ -522,7 +537,7 @@ function Woods({
         renderOrder={-1}
       >
         {/* Each lies a hair below the one before and tests depth, so overlaps stay one tone. */}
-        <meshBasicMaterial color="#1c4a35" transparent opacity={0.3} />
+        <meshBasicMaterial color="#12352c" vertexColors transparent opacity={0.62} />
       </instancedMesh>
     </>
   );

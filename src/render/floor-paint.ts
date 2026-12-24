@@ -599,7 +599,7 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
       0.06,
       0.5,
     );
-    p.line(points, '#5b5148', 0.1, 0.85);
+    p.line(points, '#6d6256', 0.09, 0.62);
     relief.line(points, '#a40000', 0.34, 0.5);
     relief.line(points, '#200000', 0.13);
   };
@@ -754,8 +754,18 @@ function yardFloor(arena: Arena, scale: number, marks: number) {
     p.rect(x + 0.03, z + 0.05, size, size * 0.75, '#4a3c2a', 0.4);
     p.rect(x, z, size, size * 0.75, p.pick(['#e2c48c', '#b08a55', '#eedbb0', '#98754a']), 0.85);
   }
-  p.tracks([gx + 2, d, gx + 4, 40, gx + 6, 34, gx + 3, gz - 2], '#5f4d36', 0.5);
-  p.tracks([gx + gw - 2, d, gx + 10, 42, gx + 12, 34, gx + 13, gz - 2], '#5f4d36', 0.44);
+  p.tracks([gx + 2, d, gx + 4, 40, gx + 6, 34, gx + 3, gz - 2], '#8a6a40', 0.42, {
+    width: 0.62,
+    gauge: 2,
+    tread: false,
+    press: 0.6,
+  });
+  p.tracks([gx + gw - 2, d, gx + 10, 42, gx + 12, 34, gx + 13, gz - 2], '#8a6a40', 0.34, {
+    width: 0.62,
+    gauge: 2,
+    tread: false,
+    press: 0.6,
+  });
   ctx.restore();
 
   // A turning circle left of the gravel, a cargo square on the right.

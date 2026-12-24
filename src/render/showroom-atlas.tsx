@@ -618,15 +618,22 @@ const PICTURES: Record<RegionName, (ctx: Draw, w: number, h: number, rng: Random
   slats(ctx, w, h, rng) {
     ctx.fillStyle = '#e9e9ec';
     ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 34; i++) {
+    // Enamel over tin: grey toward the lower lip, a little rust out of the seams.
+    const lip = ctx.createLinearGradient(0, 0, 0, h);
+    lip.addColorStop(0, 'rgba(255,255,255,.5)');
+    lip.addColorStop(0.4, 'rgba(255,255,255,0)');
+    lip.addColorStop(1, 'rgba(70,76,100,.34)');
+    ctx.fillStyle = lip;
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 9; i++) {
       const x = rng.next() * w;
       const drip = ctx.createLinearGradient(0, 0, 0, h);
-      drip.addColorStop(0, 'rgba(96,58,30,.2)');
+      drip.addColorStop(0, 'rgba(96,58,30,.16)');
       drip.addColorStop(1, 'rgba(96,58,30,0)');
       ctx.fillStyle = drip;
-      ctx.fillRect(x, 0, 1 + rng.next() * 5, h * rng.next());
+      ctx.fillRect(x, 0, 1 + rng.next() * 2, h * rng.next());
     }
-    wear(ctx, rng, w, h, 50);
+    wear(ctx, rng, w, h, 7);
   },
 };
 

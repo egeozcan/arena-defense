@@ -4,7 +4,7 @@ import { PATHS, VEHICLES, type OwnedVehicle, type PathName, type VehicleKind } f
 export type VehicleUpgrades = OwnedVehicle['upgrades'];
 export const STOCK_UPGRADES: VehicleUpgrades = { attack: 0, speed: 0, traction: 0, unique: 0 };
 export const UPGRADE_COLORS = {
-  attack: '#ed654e',
+  attack: '#e6492f',
   speed: '#ffd45e',
   traction: '#4fb277',
   unique: '#56cadd',

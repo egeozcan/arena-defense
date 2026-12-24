@@ -54,7 +54,7 @@ export function Paint({
 }
 
 const finishes = new Map<string, Finish>();
-/** Dark parts are plastic and castings, greys are metal, everything with a colour is painted. */
+/** Dark parts are plastic and castings, greys are metal, the palest of them plated. The rest is painted. */
 export function finishOf(color: string): Finish {
   let finish = finishes.get(color);
   if (finish) return finish;
@@ -62,7 +62,7 @@ export function finishOf(color: string): Finish {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(digits.slice(i, i + 2), 16) / 255);
   const [top, foot] = [Math.max(r, g, b), Math.min(r, g, b)];
   if (top < 0.36) finish = 'satin';
-  else if (top - foot < 0.16 && !(r > b && top > 0.85)) finish = 'metal';
+  else if (top - foot < 0.16 && !(r > b && top > 0.85)) finish = foot > 0.78 ? 'chrome' : 'metal';
   else finish = 'enamel';
   finishes.set(color, finish);
   return finish;
@@ -91,9 +91,12 @@ export function Coat({
         {...worn('enamel')}
       />
     );
-  const [roughness, metalness] = { satin: [0.58, 0.1], metal: [0.36, 0.78], trim: [0.82, 0] }[
-    finish
-  ];
+  const [roughness, metalness] = {
+    satin: [0.58, 0.1],
+    metal: [0.36, 0.78],
+    chrome: [0.12, 0.94],
+    trim: [0.82, 0],
+  }[finish];
   return (
     <meshStandardMaterial
       color={color}

@@ -157,9 +157,22 @@ const OIL = /* glsl */ `
     rainbow = mix(vec3(dot(rainbow, vec3(0.333))), rainbow, 1.25);
     float shows = smoothstep(0.42, 0.75, puff(q * 0.8 + 21.0)) * 0.75 + (1.0 - smoothstep(0.02, 0.5, shore)) * 0.6;
     vec3 c = mix(vec3(0.05, 0.045, 0.075), vec3(0.1, 0.085, 0.13), puff(q));
+    // From overhead only the thin places show it, or a puddle would outshine every balloon.
+    if (isOrthographic)
+      shows = smoothstep(0.45, 1.0, shows) * 0.42
+        + 0.8 * smoothstep(0.05, 0.2, shore) * smoothstep(0.62, 0.24, shore);
     c += rainbow * shows * (0.2 + 0.3 * fresnel);
     c = mix(c, sky, clamp(0.13 + 0.95 * fresnel + bend * 0.16, 0.0, 0.82));
     c += vec3(1.0, 0.93, 0.78) * (pow(sun, 260.0) * 1.6 + pow(sun, 24.0) * 0.26) * (isOrthographic ? 1.0 - bend : 1.0);
+    if (isOrthographic) {
+      // A pale piece of sky drifts across the middle, so that no slick looks like a hole.
+      float cloud = puff(p * 0.55 + uWind * 0.04) * 0.7 + puff(p * 1.7 - uWind * 0.03) * 0.3;
+      c = mix(c, vec3(0.36, 0.45, 0.6), 0.5 * smoothstep(0.36, 0.66, cloud) * smoothstep(0.1, 0.7, shore));
+      // The thick rim catches the light on the side of the sun.
+      c += rainbow * 0.15 * shows;
+      float rim = smoothstep(0.2, 0.11, shore) * smoothstep(0.015, 0.07, shore);
+      c += vec3(1.0, 0.94, 0.86) * rim * (0.1 + 0.62 * max(0.0, dot(normalize(vShore.yz + 1e-4), normalize(uSun.xz))));
+    }
     // Thin at the very edge, where the ground looks through.
     float a = mix(0.62, 0.985, smoothstep(0.0, 0.1, shore));`;
 const RAIN = /* glsl */ `

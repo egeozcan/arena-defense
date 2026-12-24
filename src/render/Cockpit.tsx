@@ -14,12 +14,15 @@ import {
   RIGHT_DIAL,
 } from './cockpit-dash';
 import { buildControls } from './cockpit-controls';
-import { CockpitKit, REST_PITCH, seen } from './cockpit-kit';
+import { cabinSun, CockpitKit, REST_PITCH, seen } from './cockpit-kit';
+import { DRIVEN } from './Lighting';
 import { buildTool, type ToolFrame } from './cockpit-tools';
 import { buildCharm, buildKeepsake, buildWindscreen, CHARM_HOOK } from './cockpit-trim';
 import type { DriverRig } from './driver-rig';
 import { useCalm } from './motion';
 import { vehicleAppearance } from './vehicle-appearance';
+
+const OVERHEAD: [number, number, number] = [0, 1, 0];
 
 /** Casts the shadow of the vehicle's body without drawing it over the driver's view. */
 const ghost = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
@@ -134,6 +137,10 @@ export function Cockpit({
     aim.position.copy(seat.position);
     aim.rotation.set(-pitch, yaw - rig.trail * 1.5, rig.lean.value * -0.8);
     root.updateWorldMatrix(true, true);
+    cabinSun.uCab.value.copy(seat.matrixWorld).invert();
+    cabinSun.uSunAt.value
+      .set(...(DRIVEN[sim.arena.kind].sun ?? OVERHEAD))
+      .transformDirection(cabinSun.uCab.value);
 
     const age = sim.effectTick - v.firedTick;
     frame.dt = dt;

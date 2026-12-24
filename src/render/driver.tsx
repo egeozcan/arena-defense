@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import type { Group } from 'three';
+import { LatheGeometry, Vector2, type Group } from 'three';
 import type { VehicleKind } from '../sim/data';
 import type { SimVehicle } from '../sim/engine';
 import { Ball } from './bodywork';
@@ -13,7 +13,7 @@ const DOWN = '#ffcf1c',
   NIGHT = '#15202a',
   CREAM = '#fff1cb',
   /** The roof keeps the sun off. */
-  LIT = 0.26;
+  LIT = 0.38;
 const sides = [-1, 1];
 
 interface Character {
@@ -39,11 +39,27 @@ function Disc({ at, r, thick, color }: { at: Vec; r: number; thick: number; colo
   );
 }
 
+/** Years of sun have rolled the edge up all round. */
+const brim = new LatheGeometry(
+  [
+    [0.12, 0.026],
+    [0.19, 0.008],
+    [0.235, 0.014],
+    [0.27, 0.042],
+    [0.263, 0.052],
+    [0.225, 0.028],
+    [0.18, 0.026],
+    [0.12, 0.044],
+  ].map(([r, y]) => new Vector2(r, y)),
+  40,
+);
+
 function StrawHat({ livery }: { livery: string }) {
   return (
-    <group position={[0, 0.225, -0.01]} rotation={[-0.1, 0, 0.05]}>
-      <Disc at={[0, 0, 0]} r={0.262} thick={0.022} color="#e9b957" />
-      <Disc at={[0, 0.013, 0]} r={0.205} thick={0.012} color="#f3cb74" />
+    <group position={[0, 0.226, -0.02]} rotation={[-0.16, 0, 0.05]}>
+      <mesh geometry={brim} castShadow receiveShadow>
+        <Coat color="#ecbf5f" />
+      </mesh>
       <Ball at={[0, 0.02, 0]} size={[0.15, 0.115, 0.15]} color="#eec266" finish="trim" />
       <Disc at={[0, 0.036, 0]} r={0.156} thick={0.038} color={livery} />
     </group>

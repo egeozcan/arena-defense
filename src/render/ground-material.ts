@@ -195,7 +195,7 @@ const matters = /* glsl */ `
     c = mix(c, base * mix(vec3(0.6, 0.55, 0.52), vec3(1.2, 1.17, 1.12), smoothstep(0.16, 0.74, h.r)), earth);
     c = mix(c, base * mix(vec3(0.8, 0.81, 0.84), vec3(1.12, 1.11, 1.08), smoothstep(0.34, 0.86, h.g)), poured);
     c = mix(c, base * mix(vec3(0.52, 0.5, 0.52), vec3(1.26, 1.24, 1.2), smoothstep(0.12, 0.8, h.b)), stony);
-    c = mix(c, base * mix(vec3(0.6, 0.7, 0.62), vec3(1.3, 1.26, 0.98), smoothstep(0.08, 0.6, h.a)), lawn);
+    c = mix(c, base * mix(vec3(0.6, 0.7, 0.62), vec3(1.3, 1.26, 0.98), smoothstep(0.08, 0.6, h.a)), lawn * (isOrthographic ? 0.55 : 1.0));
     // Tarmac is a bed of small stones, worn flat and dark in between.
     vec4 chips = texture2D(uRelief, p / 0.92 + 0.17);
     c = mix(c, base * mix(vec3(0.86, 0.88, 0.95), vec3(1.42, 1.42, 1.42), smoothstep(0.1, 0.86, chips.b)), tar);
@@ -208,6 +208,13 @@ const matters = /* glsl */ `
     }
     groundGloss = poured * (0.16 + 0.24 * h.g) * (1.0 - stony) + boards * 0.2 + tar * 0.2 * chips.b;
     GROUND_LAY
+    if (isOrthographic) {
+      // Seen from above the floor is a stage, not a study: large shapes stay, small ones step back.
+      // Boards, lines and signs keep their edges.
+      vec3 broad = texture2D(map, groundUv, 3.4).rgb;
+      c = mix(c, broad, GROUND_CALM);
+      c *= GROUND_LIFT;
+    }
     diffuseColor.rgb = c;
   }`;
 
@@ -302,6 +309,9 @@ export function groundMaterial({ map, matter, relief, size, bed, rich, lookup }:
          stones = m.r; straw = m.g; boards = m.b;
          tar = texture2D(uLay, groundUv).b;
          ${bed === 'earth' ? 'earth' : 'poured'} = (1.0 - boards) * (1.0 - tar);`;
+  // The land has a painting of its own for what is near, and calms that one itself.
+  const calm = lookup ? '0.0' : '0.5 * (earth + poured) * (1.0 - straw) + 0.55 * straw',
+    lift = bed === 'land' ? 'vec3(1.0)' : 'mix(vec3(1.0), vec3(1.1, 1.09, 1.07), earth + poured)';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, lookup?.uniforms, {
       uRelief: { value: groundRelief() },
@@ -333,7 +343,9 @@ export function groundMaterial({ map, matter, relief, size, bed, rich, lookup }:
         ${lookup?.body ?? ''}
         ${matters
           .replace('GROUND_WEIGHTS', `vec3 base0 = diffuseColor.rgb;\n${weights}`)
-          .replace('GROUND_LAY', relief ? lay : '')}`,
+          .replace('GROUND_LAY', relief ? lay : '')
+          .replace('GROUND_CALM', calm)
+          .replace('GROUND_LIFT', lift)}`,
       );
     if (rich)
       shader.fragmentShader = shader.fragmentShader

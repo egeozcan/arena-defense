@@ -44,7 +44,7 @@ export interface Look {
   blur?: number;
   /** Near start and end, far start and end of the soft parts, in metres. */
   focus?: [number, number, number, number];
-  /** Half the size of a piece of land that stays sharp; `focus` counts from its edge. */
+  /** Half the size of a piece of land that lies in the light and stays sharp; `focus` counts from its edge. */
   sharp?: [number, number];
   /** How far the air takes the colours of everything beyond that piece. */
   air?: number;
@@ -59,31 +59,35 @@ export interface Look {
 }
 
 export const OVERVIEW: Look = {
-  reach: 1.15,
-  deep: 1.15,
-  shade: '#3d3355',
-  clouds: 0.5,
+  reach: 1.9,
+  deep: 1.3,
+  shade: '#372f58',
+  clouds: 0.6,
   bloom: 0.5,
   from: 0.86,
   blur: 0.0026,
   focus: [-2, -1, 16, 48],
-  middle: 0.86,
-  contrast: 0.24,
+  middle: 0.84,
+  contrast: 0.42,
   vibrance: 0.16,
-  low: [-0.006, -0.002, 0.022],
-  high: [0.022, 0.008, -0.022],
-  rim: 0.14,
-  air: 0.5,
+  low: [-0.01, -0.004, 0.026],
+  high: [0.026, 0.012, -0.02],
+  rim: 0.18,
+  air: 0.3,
 };
 export const DRIVING: Look = {
   ...OVERVIEW,
-  reach: 0.6,
+  reach: 0.8,
+  deep: 1.15,
+  shade: '#3d3355',
   clouds: 0.42,
   blur: 0,
-  middle: 1,
-  contrast: 0.2,
+  middle: 0.94,
+  contrast: 0.32,
   vibrance: 0.14,
-  rim: 0.3,
+  low: [-0.006, -0.002, 0.022],
+  high: [0.022, 0.008, -0.022],
+  rim: 0.34,
 };
 export const GARAGE: Look = {
   reach: 0.55,
@@ -93,7 +97,8 @@ export const GARAGE: Look = {
   from: 0.88,
   blur: 0.0075,
   focus: [0, 0.1, 100, 200],
-  contrast: 0.16,
+  middle: 0.9,
+  contrast: 0.24,
   vibrance: 0.12,
   low: [-0.004, -0.002, 0.016],
   high: [0.02, 0.008, -0.014],
@@ -103,6 +108,7 @@ export const STAGE: Look = {
   ...OVERVIEW,
   reach: 0.75,
   deep: 0.95,
+  shade: '#3d3355',
   clouds: 0,
   bloom: 0.5,
   from: 0.88,
@@ -111,6 +117,8 @@ export const STAGE: Look = {
   middle: 1,
   contrast: 0.22,
   vibrance: 0.18,
+  low: [-0.006, -0.002, 0.022],
+  high: [0.022, 0.008, -0.022],
   rim: 0.32,
 };
 
@@ -218,6 +226,7 @@ class Darkroom {
       uShade: new Color(),
       uClouds: 0,
       uTime: 0,
+      uStage: new Vector2(),
     });
     material.transparent = true;
     material.blending = CustomBlending;
@@ -250,6 +259,7 @@ class Darkroom {
     // Mixed in display colours, like everything here.
     shade.uShade.value.set(look.shade).convertLinearToSRGB();
     shade.uClouds.value = look.clouds ?? 0;
+    shade.uStage.value.set(...(look.sharp ?? [0, 0]));
   }
 
   setSize(width: number, height: number) {

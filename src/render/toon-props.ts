@@ -54,8 +54,9 @@ const fragmentShader = /* glsl */ `
     color += pow(1.0 - clamp(v.z, 0.0, 1.0), 3.0) * vec3(0.16, 0.2, 0.24);
     float grey = dot(color, vec3(0.3, 0.55, 0.15));
     color = mix(color, mix(vec3(grey), vec3(0.72, 0.67, 0.58), 0.55), vDim * 0.6 * (1.0 - uSoft));
-    // Dust has no edge: it is thick in the middle and nothing at the rim, and thins out with time.
-    float thick = smoothstep(0.12, 0.85, v.z) * (1.0 - vDim);
+    // Dust is a solid thing for a moment, lit on one side. Then it wears away from its rim inward.
+    float worn = vDim * 0.95;
+    float thick = smoothstep(worn, worn + 0.34, v.z) * (1.0 - vDim * vDim * 0.7);
     gl_FragColor = vec4(color, mix(1.0, thick, uSoft));
   }`;
 

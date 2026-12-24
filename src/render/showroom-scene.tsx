@@ -137,13 +137,13 @@ function Lights({ stage }: { stage: RefObject<Stage> }) {
   }, -1);
   return (
     <>
-      <hemisphereLight args={['#d3e0ff', '#e0a878', 0.95]} />
+      <hemisphereLight args={['#d3e0ff', '#e0a878', 1.15]} />
       <group ref={lights}>
         <spotLight
           position={[8.2, 21, 17]}
           penumbra={1}
           decay={0}
-          intensity={6}
+          intensity={7.6}
           color="#fff0d6"
           castShadow
           shadow-mapSize={[2048, 2048]}
@@ -157,14 +157,14 @@ function Lights({ stage }: { stage: RefObject<Stage> }) {
           position={[-9.5, 7.2, -8.6]}
           penumbra={0.7}
           decay={0}
-          intensity={19}
+          intensity={27}
           color="#9ccbff"
         />
         <spotLight
           position={[9.5, 6.2, -7.4]}
           penumbra={0.7}
           decay={0}
-          intensity={13}
+          intensity={17}
           color="#ffd39a"
         />
       </group>
@@ -225,8 +225,8 @@ export function ShowroomScene({
       look.focus![3] = far + 13;
       if (scene.fog instanceof Fog) {
         // Air gathers behind the stand, never in front of it.
-        scene.fog.near = far + 1.6;
-        scene.fog.far = far + 25;
+        scene.fog.near = far + 1.2;
+        scene.fog.far = far + 17;
       }
       return look;
     };
@@ -236,7 +236,7 @@ export function ShowroomScene({
       <PerspectiveCamera makeDefault fov={30} position={[0, 3, 12]} near={0.5} far={70} />
       <CameraRig stage={stage} free={area} still={still} />
       <color attach="background" args={['#5d6a8c']} />
-      <fog attach="fog" args={['#76829f', 14, 48]} />
+      <fog attach="fog" args={['#7f8cb0', 14, 48]} />
       <Lights stage={stage} />
       <group position={[0, FLOOR, 0]}>
         <primitive object={room.set} dispose={null} />

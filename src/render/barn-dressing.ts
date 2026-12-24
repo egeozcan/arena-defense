@@ -530,7 +530,7 @@ const always: Builder = (d) => {
   }
   // Two old pickups on the farm road, one loaded for the market.
   pickup(k, 39.5, z + 5.9, 0.04, '#3f8fa0', () => baleLoad(k));
-  pickup(k, -13.6, z - 14.6, 1.25, '#c9573d');
+  pickup(k, -14.6, z - 24, 1.25, '#c9573d');
   for (const [x, y, r, n, tone] of [
     [-3.4, z + 5, 1.6, 26, 0],
     [12, z + 10.4, 2.6, 40, 1],
