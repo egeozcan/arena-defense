@@ -51,12 +51,12 @@ const wear: Record<Finish, string> = {
   satin: /* glsl */ `
     // Sand castings: an even fine grain, corners rubbed bright, and dust that lies on top.
     vec4 grain = around(vBody * 3.3 + 0.7, w);
-    base *= mix(0.86, 1.16, smoothstep(0.25, 0.75, grain.b)) * mix(0.95, 1.04, wide4.b);
+    base *= mix(0.94, 1.07, smoothstep(0.25, 0.75, grain.b));
     base = mix(base, base * 1.7 + 0.055, rim * 0.6);
     // Dust thickens evenly towards the ground. In clouds it would look like stained cloth.
     float dusty = low * low * mix(0.55, 1.0, smoothstep(0.3, 0.7, grain.b)) * (1.0 - rim * 0.8);
-    base = mix(base, vec3(0.3, 0.225, 0.145), dusty * 0.5);
-    rough += (grain.b - 0.5) * 0.3 - rim * 0.16 + dusty * 0.25;
+    base = mix(base, vec3(0.3, 0.225, 0.145), dusty * 0.34);
+    rough += (grain.b - 0.5) * 0.16 - rim * 0.16 + dusty * 0.25;
     metal = mix(metal, 0.6, rim * 0.5);`,
   metal: /* glsl */ `
     // Brushed lengthways, with single scratches that go the same way. Broad stains would look
@@ -123,6 +123,18 @@ const mirrors: Partial<Record<Finish, string>> = {
   chrome: mirror('0.9'),
 };
 
+/**
+ * Under the clear coat the paint shines in its own colour. Only the coat itself mirrors white, and
+ * that stays small and sharp: a broad pale sheen would turn red into pink.
+ */
+const deepShine = /* glsl */ `
+  {
+    vec3 hue = diffuseColor.rgb / max(0.04, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
+    material.specularColor *= hue * hue;
+    material.specularColorBlended = mix(material.specularColor, diffuseColor.rgb, metalnessFactor);
+    material.specularF90 *= 0.4;
+  }`;
+
 const compile: Record<Finish, (shader: WebGLProgramParametersWithUniforms) => void> = {} as never;
 const keys: Record<Finish, () => string> = {} as never;
 for (const finish of ['enamel', 'satin', 'metal', 'chrome', 'trim'] as const) {
@@ -145,7 +157,8 @@ for (const finish of ['enamel', 'satin', 'metal', 'chrome', 'trim'] as const) {
         `#include <lights_physical_fragment>
         #ifdef USE_CLEARCOAT
           material.clearcoat *= 1.0 - dull * 0.9;
-        #endif`,
+        #endif
+        ${finish === 'enamel' ? deepShine : ''}`,
       )
       .replace(
         '#include <lights_fragment_maps>',

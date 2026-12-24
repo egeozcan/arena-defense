@@ -26,6 +26,7 @@ import { Flanges, Nipples, Weld } from './fabrication';
 import { Lens } from './lamps';
 import { Ladder, Panel, Seam } from './panels';
 import { fleetBadge, grilleTexture } from './vehicle-finishes';
+import { useRest } from './tool-rest';
 import type { VehicleToolProps } from './vehicle-tool-props';
 import { ToolUpgrades } from './vehicle-upgrades';
 import { UPGRADE_COLORS } from './vehicle-appearance';
@@ -657,7 +658,9 @@ function Bulldozer({
   vehicle,
   working,
   interpolation,
+  onShow,
 }: VehicleToolProps) {
+  const drop = useRest(tool, onShow, tiers);
   const high = tiers.unique >= 4;
   const h = high ? 1.08 : 0.78;
   useFrame(({ clock }) => {
@@ -684,7 +687,9 @@ function Bulldozer({
     const edge =
       2.2 * Math.max(0, pitch) +
       (tiers.unique >= 5 ? 2.04 : 1.45) * appearance.toolWidth * Math.abs(roll);
-    tool.current.position.y = Math.max(h + lift, tip + edge + 0.032) + 0.091 * kick;
+    tool.current.position.y = onShow
+      ? h - drop.current + 0.091 * kick
+      : Math.max(h + lift, tip + edge + 0.032) + 0.091 * kick;
     tool.current.rotation.y = steer * 0.143;
   });
   return (

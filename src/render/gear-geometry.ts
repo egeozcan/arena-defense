@@ -312,16 +312,21 @@ export function hubGeometry(style: RimStyle = 'spoke') {
 }
 
 export function trackShoeGeometry(wide: boolean) {
-  const plate = tint(new BoxGeometry(0.54, 0.062, 0.152), '#3a484e');
+  const plate = tint(new BoxGeometry(0.54, 0.062, 0.152), '#2c373f');
   const band = tint(
     new BoxGeometry(wide ? 0.62 : 0.56, wide ? 0.055 : 0.035, 0.052).translate(0, 0.043, 0),
-    wide ? '#a9b4b4' : '#89958f',
+    wide ? '#737f84' : '#55616a',
+  );
+  // Only the crest that meets the ground is rubbed bright.
+  const crest = tint(
+    new BoxGeometry(wide ? 0.6 : 0.53, 0.012, 0.02).translate(0, wide ? 0.073 : 0.064, 0),
+    '#aeb8ba',
   );
   const pin = tint(
     new CylinderGeometry(0.029, 0.031, 0.022, 6).rotateZ(-Math.PI / 2).translate(0.277, 0, 0),
     '#bec3b3',
   );
-  if (!wide) return mergeGeometries([plate, band, pin]);
+  if (!wide) return mergeGeometries([plate, band, crest, pin]);
   // A bar with a slanting crown grips across the shoe. Steel does the work, and the colour of
   // the upgrade runs along both edges of the belt as a neat line of pads.
   const spur = tint(
@@ -340,7 +345,7 @@ export function trackShoeGeometry(wide: boolean) {
     ),
     tint(new BoxGeometry(0.085, 0.024, 0.112).translate(side * 0.268, 0.052, 0), '#4a5a62'),
   ]);
-  return mergeGeometries([plate, band, pin, spur, ...caps]);
+  return mergeGeometries([plate, band, crest, pin, spur, ...caps]);
 }
 
 /** How a crawler stands on its belt: on road wheels, on a deep girder, or on a plated beam. */

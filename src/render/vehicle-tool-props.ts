@@ -18,4 +18,6 @@ export interface VehicleToolProps {
   vehicle?: SimVehicle;
   interpolation?: { current: number };
   working: boolean;
+  /** It stands still to be looked at, and what it can put down is down. */
+  onShow: boolean;
 }

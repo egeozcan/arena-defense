@@ -158,7 +158,7 @@ const openness = () =>
           inner = outer;
           outer *= 1.36;
         }
-        gl_FragColor = vec4(vec3(pow(clamp(1.0 - kept, 0.0, 1.0), 1.35)), 1.0);
+        gl_FragColor = vec4(vec3(pow(clamp(1.0 - kept, 0.0, 1.0), 1.8)), 1.0);
       }`,
   });
 

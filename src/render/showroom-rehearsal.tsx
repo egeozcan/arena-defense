@@ -22,6 +22,7 @@ function Tool({ kind }: { kind: VehicleKind }) {
       upper={{ current: null }}
       cockpit={false}
       working={false}
+      onShow
     />
   );
 }

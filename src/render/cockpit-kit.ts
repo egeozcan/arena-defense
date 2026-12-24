@@ -516,6 +516,13 @@ export function cockpitMaterial(kind: VehicleKind) {
         reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.1, 0.075, 0.05)
           * within * smoothstep(0.35, 0.95, vCab.z);`,
       )
+      // As on the bodies outside: full light deepens a colour instead of bleaching it.
+      .replace(
+        'vec3 totalSpecular =',
+        `float glare = max(totalDiffuse.r, max(totalDiffuse.g, totalDiffuse.b));
+        if (glare > 0.42) totalDiffuse *= (0.42 + 0.3 * (1.0 - exp((0.42 - glare) / 0.3))) / glare;
+        vec3 totalSpecular =`,
+      )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurf.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')
       .replace(

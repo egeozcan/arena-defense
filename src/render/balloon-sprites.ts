@@ -153,10 +153,13 @@ const fragmentShader = /* glsl */ `
   // Raising a colour to a power keeps its shadows rich instead of grey.
   vec3 rubber(vec3 base, vec3 n) {
     float sun = dot(n, normalize(vec3(-0.5, 0.66, 0.56)));
-    vec3 deep = pow(base, vec3(1.9)) * vec3(0.56, 0.48, 0.7);
-    vec3 lit = min(base * 1.22 + 0.06, vec3(1.0));
-    vec3 color = mix(deep, base, smoothstep(-0.66, 0.42, sun));
-    color = mix(color, mix(lit, vec3(1.0, 0.95, 0.82), 0.3), smoothstep(0.4, 1.02, sun));
+    vec3 deep = pow(base, vec3(1.75)) * vec3(0.5, 0.42, 0.62);
+    vec3 lit = min(base * 1.14 + 0.05, vec3(1.0));
+    vec3 color = mix(deep, base, smoothstep(-0.52, 0.56, sun));
+    color = mix(color, mix(lit, vec3(1.0, 0.96, 0.86), 0.16), smoothstep(0.5, 1.0, sun));
+    // The sky lies on its shoulder as a broad soft sheen that bends with the skin.
+    vec3 sky = reflect(vec3(0.0, 0.0, -1.0), n);
+    color = mix(color, vec3(0.94, 0.98, 1.0), smoothstep(0.25, 0.9, sky.y - sky.x * 0.35) * smoothstep(1.25, 0.6, sky.y - sky.x * 0.2) * 0.2);
     // Light goes in at the top and comes out again, saturated, on the far side.
     float through = smoothstep(0.35, 0.95, -dot(n.xy, vec2(-0.6, 0.8))) * smoothstep(0.02, 0.5, n.z);
     return mix(color, min(base * vec3(1.12, 0.96, 0.9) + vec3(0.1, 0.02, 0.0), vec3(1.0)), through * 0.62);
@@ -185,10 +188,12 @@ const fragmentShader = /* glsl */ `
     float chosen = smoothstep(0.1, 0.5, vBody.a), heals = step(0.5, vState.z) * (1.0 - mass);
 
     // A dark line in the balloon's own hue parts neighbours; a bright one says something.
-    float line = css * mix(clamp(0.085 / css, 1.1, 2.0), 3.2, max(chosen, heals * (0.75 - vCrowd.x * 0.45)));
-    vec3 ink = pow(base, vec3(1.6)) * vec3(0.42, 0.32, 0.46) + vec3(0.03, 0.02, 0.07);
+    float line = css * mix(clamp(0.05 / css, 0.75, 1.3), 3.2, max(chosen, heals * (0.75 - vCrowd.x * 0.45)));
+    // Where the sun meets it the line is hardly more than the balloon's own shade.
+    float sunward = smoothstep(-0.3, 1.1, p.y - p.x * 0.75);
+    vec3 ink = pow(base, vec3(1.6)) * mix(vec3(0.36, 0.26, 0.42), vec3(0.74, 0.62, 0.7), sunward) + vec3(0.03, 0.02, 0.07);
     // The big ones need an edge that no yellow machine has.
-    if (kind == 3.0) ink = vec3(0.4, 0.13, 0.1);
+    if (kind == 3.0) ink = mix(vec3(0.36, 0.11, 0.09), vec3(0.66, 0.3, 0.1), sunward);
     // Seen as one of many: a round body in the shade, and no more than a hint of its hue.
     float grey = dot(base, vec3(0.3, 0.55, 0.15));
     vec3 crowd = mix(mix(vec3(grey), vec3(0.45, 0.36, 0.62), 0.55), base, 0.56) * vec3(0.72, 0.68, 0.82);
@@ -280,7 +285,9 @@ const fragmentShader = /* glsl */ `
     // A crisp window of light says rubber, whatever the shape.
     vec2 at = kind == 1.0 ? vec2(-0.2, 0.26) : kind == 2.0 ? vec2(-0.46, 0.2) : kind == 4.0 ? vec2(-0.52, 0.56) : vec2(-0.44, 0.52);
     vec2 size = kind == 1.0 ? vec2(0.17, 0.1) : kind == 2.0 ? vec2(0.24, 0.1) : kind == 4.0 ? vec2(0.17, 0.1) : vec2(0.27, 0.145);
-    skin = mix(skin, vec3(1.0), gloss(p, at, size) * 0.93 * (1.0 - mass));
+    // The window is bright at its upper edge and thins out below, as a curved skin shows it.
+    float pane = mix(0.55, 0.98, smoothstep(-size.y, size.y, dot(p - at, normalize(vec2(-0.6, 0.8)))));
+    skin = mix(skin, vec3(1.0), gloss(p, at, size * 1.1) * pane * (1.0 - mass));
     // And a small one beside it, as on the balloons seen from the ground.
     skin = mix(skin, vec3(1.0), gloss(p, at + vec2(-0.2, -0.24) * (kind == 1.0 ? 0.6 : 1.0), size * vec2(0.3, 0.42)) * 0.75 * (1.0 - mass));
     color = mix(color, skin, inside(d));

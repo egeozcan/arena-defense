@@ -41,6 +41,7 @@ export const VehicleModel = memo(function VehicleModel({
   interpolation,
   upgrades,
   cockpit = false,
+  onShow = !vehicle,
 }: {
   kind: VehicleKind;
   upgrades?: VehicleUpgrades;
@@ -51,6 +52,8 @@ export const VehicleModel = memo(function VehicleModel({
   sim?: SimView;
   interpolation?: { current: number };
   cockpit?: boolean;
+  /** It stands still to be looked at. Without a vehicle in play that is what it is for. */
+  onShow?: boolean;
 }) {
   const lastTime = useRef<number | null>(null);
   const rotor = useRef({ speed: 0, angle: 0 });
@@ -79,6 +82,7 @@ export const VehicleModel = memo(function VehicleModel({
     vehicle,
     interpolation,
     working,
+    onShow,
   };
   const deps = [kind, cockpit, tiers.attack, tiers.speed, tiers.traction, tiers.unique];
   // Shadows of bolts, lamps and trim are a few pixels wide but each one is an

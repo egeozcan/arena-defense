@@ -18,6 +18,7 @@ import { Hose, Rod, Stripes } from './construction-parts';
 import { Arch, Ball, Hull } from './bodywork';
 import { Box, Coat, Enamel, Paint } from './vehicle-parts';
 import { knifeSection } from './vehicle-shapes';
+import { useRest } from './tool-rest';
 import type { VehicleToolProps } from './vehicle-tool-props';
 import { Bolts, Nozzle, Ram, TurbineWheel } from './equipment';
 import { THRESHER, THRESHER_R } from './farm-upgrades';
@@ -72,11 +73,14 @@ function CheekCover({ s }: { s: number }) {
   );
 }
 
-function Harvester({ c, tiers, appearance, tool, reel, cockpit }: VehicleToolProps) {
+function Harvester({ c, tiers, appearance, tool, reel, cockpit, onShow }: VehicleToolProps) {
+  const lift = tiers.unique >= 2 ? 0.78 : 0.58,
+    drop = useRest(tool, onShow, tiers);
   const knife = useRef<Group>(null);
   const leftRotor = useRef<Group>(null);
   const rightRotor = useRef<Group>(null);
   useFrame(() => {
+    if (tool.current) tool.current.position.y = lift - drop.current;
     // An eccentric drive from the reel shaft powers the reciprocating knife.
     if (!reel.current) return;
     const phase = reel.current.rotation.x;
@@ -84,7 +88,6 @@ function Harvester({ c, tiers, appearance, tool, reel, cockpit }: VehicleToolPro
     if (leftRotor.current) leftRotor.current.rotation.z = phase * 1.4;
     if (rightRotor.current) rightRotor.current.rotation.z = -phase * 1.4;
   });
-  const lift = tiers.unique >= 2 ? 0.78 : 0.58;
   return (
     <>
       <group position={[0, 1.08, 0.74]} rotation={[0.38, 0, 0]}>

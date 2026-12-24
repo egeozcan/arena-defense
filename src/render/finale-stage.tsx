@@ -123,6 +123,7 @@ function Parked({
     <group ref={ref} position={spot && [spot.x, spot.y, spot.z]} rotation={[0, spot?.turn ?? 0, 0]}>
       <VehicleModel
         grounded
+        onShow
         kind={vehicle.kind}
         upgrades={vehicle.upgrades}
         vehicle={live}

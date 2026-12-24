@@ -106,7 +106,7 @@ export const SHADE = /* glsl */ `
           float away = length(max(abs(w.xz) - uStage, 0.0));
           float round = smoothstep(0.6, 9.0, away) * 0.72 + smoothstep(9.0, 30.0, away) * 0.28;
           drawn *= mix(0.3, 0.8, round);
-          shade *= mix(vec3(1.0), vec3(0.84, 0.91, 1.0), round);
+          shade *= mix(vec3(1.0), vec3(0.94, 0.98, 1.03), round);
           // Its edge is soft, so the corners of the floor are a little cooler than its middle.
           vec2 across = w.xz / uStage;
           shade *= mix(vec3(1.0), vec3(0.8, 0.85, 0.94), smoothstep(0.7, 1.5, length(across)) * (1.0 - round));
@@ -206,7 +206,7 @@ export const DEVELOP = /* glsl */ `
       float tone = dot(c, vec3(0.3, 0.59, 0.11));
       // It steps back into the air, not into the dark: shadows fill with sky, lights come down.
       c = mix(c, mix(vec3(tone), c, 0.94), air);
-      c = mix(c, c * vec3(0.66, 0.7, 0.72) + vec3(0.12, 0.185, 0.23), air);
+      c = mix(c, c * vec3(0.72, 0.77, 0.78) + vec3(0.11, 0.15, 0.17), air);
     }
     vec3 glow = texture2D(uGlow, at).rgb * uBloom;
     c = 1.0 - (1.0 - c) * (1.0 - min(glow, 1.0));

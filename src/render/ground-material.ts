@@ -314,7 +314,10 @@ export function groundMaterial({ map, matter, relief, size, bed, rich, lookup }:
          ${bed === 'earth' ? 'earth' : 'poured'} = (1.0 - boards) * (1.0 - tar);`;
   // The land has a painting of its own for what is near, and calms that one itself.
   const calm = lookup ? '0.0' : '0.5 * (earth + poured) * (1.0 - straw) + 0.55 * straw',
-    lift = bed === 'land' ? 'vec3(1.0)' : 'mix(vec3(1.0), vec3(1.1, 1.09, 1.07), earth + poured)';
+    lift =
+      bed === 'land'
+        ? 'vec3(1.0)'
+        : 'mix(vec3(1.0), vec3(1.1, 1.09, 1.07), earth) * mix(vec3(1.0), vec3(0.95, 0.94, 0.96), poured)';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, lookup?.uniforms, {
       uRelief: { value: groundRelief() },

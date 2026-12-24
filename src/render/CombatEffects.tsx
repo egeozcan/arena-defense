@@ -79,7 +79,9 @@ function shredGeometry() {
     [-0.2, -0.62],
     [-0.46, -0.26],
   ];
-  const at: number[] = [];
+  const at: number[] = [],
+    edge: number[] = [];
+  const behind = ([x, y, z]: number[]) => [x * 0.94, y * 0.94, z - 0.2];
   const point = ([x, y]: [number, number], scale: number) => [
     x * scale,
     y * scale,
@@ -91,12 +93,24 @@ function shredGeometry() {
       [c, d] = [point(from, 1), point(to, 1)];
     // Turned the other way round than the clock, so that the face is the outside.
     at.push(0, 0, 0, ...b, ...a, ...a, ...d, ...c, ...a, ...b, ...d);
+    // The rubber is thick, and paler where it has torn.
+    edge.push(...c, ...d, ...behind(d), ...c, ...behind(d), ...behind(c));
   });
-  const scrap = new BufferGeometry();
-  scrap.setAttribute('position', new Float32BufferAttribute(at, 3));
-  const smooth = mergeVertices(scrap);
-  smooth.computeVertexNormals();
-  return paint(smooth, '#ffffff');
+  const sheet = (corners: number[]) => {
+    const part = new BufferGeometry();
+    part.setAttribute('position', new Float32BufferAttribute(corners, 3));
+    const smooth = mergeVertices(part);
+    smooth.computeVertexNormals();
+    return smooth;
+  };
+  const back = [];
+  for (let i = 0; i < at.length; i += 9)
+    for (const k of [0, 6, 3]) back.push(...behind(at.slice(i + k, i + k + 3)));
+  return merge([
+    paint(sheet(at), '#ffffff'),
+    paint(sheet(back), '#c9c3d6'),
+    paint(sheet(edge), '#fff6f0'),
+  ]);
 }
 /** A coin on edge: face, milled rim and a raised star-sized boss. */
 function coinGeometry() {
@@ -256,7 +270,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
     };
     /** What flashes above the floor lights it up: `t` runs from 0 to 1 as it dies away. */
     const lightFloor = (x: number, z: number, r: number, hue: string, t: number, much = 1) => {
-      sprite(floor, SHAPE.glow, LAY.floor, x, 0.11, z, r, r, hue, 0.55 * (1 - t) * much, 0, 0.85);
+      sprite(floor, SHAPE.glow, LAY.floor, x, 0.11, z, r, r, hue, 0.42 * (1 - t) * much, 0, 0.7);
       r *= 0.55;
       sprite(
         floor,
@@ -268,7 +282,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         r,
         r,
         '#fff4d2',
-        0.6 * (1 - t) ** 2 * much,
+        0.42 * (1 - t) ** 2 * much,
         0,
         0.8,
       );
@@ -532,7 +546,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
       }
       if (!calm && !crumble && hit.material !== 'range' && hit.material !== 'spent') {
         if (rank !== CRUMBS && age < 0.2 && y < 3)
-          lightFloor(x, z, 2.1 * power, '#ffd890', age / 0.2);
+          lightFloor(x, z, 1.7 * power, '#ffd890', age / 0.2);
         // Contact star. A pop brings its own, larger one.
         if (!hit.popped && age < 0.13 && rank !== CRUMBS) {
           const size = bold * (armor ? 1 : 0.8) * power * (0.55 + age * 4.5);
@@ -607,7 +621,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         spend = overview ? SPEND[rank] : CLOSE;
       const size = bold * (crowded ? 1.25 : power) * small(e.x, e.y, e.z) * spend.star;
       if (!calm && rank !== CRUMBS && age < 0.3 && e.y < 5)
-        lightFloor(e.x, e.z, size * 2.6, e.color, age / 0.3, share);
+        lightFloor(e.x, e.z, size * 2.1, e.color, age / 0.3, share);
       // One bright beat: a star in the balloon's colour around a white heart, then a ring.
       if (!calm && age < 0.13) {
         const t = age / 0.13,
@@ -621,10 +635,10 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             e.x,
             e.y,
             e.z,
-            size * 2.1,
-            size * 2.1,
+            size * 1.6,
+            size * 1.6,
             e.color,
-            0.75 * (1 - t) * share,
+            0.45 * (1 - t) * share,
             0,
             0.8,
           );
@@ -697,9 +711,9 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             e.x + Math.cos(angle) * r,
             e.y + Math.sin(i * 2.1 + e.id) * r * 0.45 + t * 0.6,
             e.z + Math.sin(angle) * r,
-            size * (0.2 + scatter(e.id + i) * 0.2) * (0.6 + open * 0.7),
-            i % 3 ? '#fff6e6' : powder(e.color),
-            t ** 1.2,
+            size * (0.17 + scatter(e.id + i) * 0.24) * (0.55 + open * 0.65),
+            i % 2 ? '#fff1dc' : powder(e.color),
+            t ** 1.6,
           );
         }
       if (!calm && age < 0.3 && spend.sparks) {
