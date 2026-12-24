@@ -254,6 +254,34 @@ function Excavator({
           />
           {sides.map((side) => (
             <group key={side}>
+              {/* Ears welded to the boom carry the pins of both rams. */}
+              {[
+                [
+                  [0.36, 1.66],
+                  [0.38, 1.8],
+                  [0.5, 1.86],
+                  [0.74, 1.94],
+                  [0.6, 1.6],
+                  [0.46, 1.6],
+                ],
+                [
+                  [1.36, 1.8],
+                  [1.5, 1.7],
+                  [1.62, 1.66],
+                  [1.74, 1.74],
+                  [1.94, 2.02],
+                  [1.44, 1.84],
+                ],
+              ].map((outline, i) => (
+                <Plate
+                  key={i}
+                  position={[side * 0.185, 0, 0]}
+                  width={0.05}
+                  bevel={0.014}
+                  color={c}
+                  outline={outline as [number, number][]}
+                />
+              ))}
               {/* The foot and the bend are doubled, and the seams between show. */}
               <Plate
                 position={[side * 0.207, 0, 0]}

@@ -157,20 +157,22 @@ export function deckMaterial(map: Texture, deck: Deck) {
           float away = smoothstep(0.45, 1.0, open);
           vec4 seen = vec4(0.0);
           for (int i = 0; i < 9; i++) {
-            float a = float(i) * 2.39996, d = sqrt(float(i) / 9.0) * (0.007 + 0.013 * away);
-            seen += textureLod(uMirror, at + vec2(cos(a), sin(a) * 1.8) * d, 2.4 + 1.2 * away) / 9.0;
+            float a = float(i) * 2.39996, d = sqrt(float(i) / 9.0) * (0.013 + 0.032 * away);
+            seen += textureLod(uMirror, at + vec2(cos(a), sin(a) * 1.8) * d, 3.6 + 1.8 * away) / 9.0;
           }
+          // Lamps would be left lying about as loose scraps of light: they are held down.
           vec3 shown = seen.rgb * seen.rgb;
+          shown *= 0.34 / max(0.34, max(shown.r, max(shown.g, shown.b)));
           float graze = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.0);
           // It covers what is under it, dark parts as well as bright ones: a mirror that only adds
           // light would show loose scraps of whatever happens to gleam.
-          float shine = (0.26 + 0.6 * graze) * (1.0 - 0.86 * away) * uMirrorOn * seen.a;
+          float shine = (0.26 + 0.6 * graze) * (1.0 - away) * uMirrorOn * seen.a;
           // Nor may it outshine the plate: in the shade of the vehicle a pale rim would hang there
           // like a smudge.
           // The vehicle's colour glows on the plate all around its foot.
-          vec3 glow = textureLod(uMirror, at, 6.0).rgb;
-          outgoingLight += glow * glow * 0.22 * (1.0 - away);
-          outgoingLight = mix(outgoingLight, min(shown + outgoingLight * 0.12, outgoingLight * 1.5 + 0.05), shine);
+          vec3 glow = textureLod(uMirror, at, 6.5).rgb;
+          outgoingLight += min(glow * glow, 0.25) * 0.22 * (1.0 - away);
+          outgoingLight = mix(outgoingLight, min(shown + outgoingLight * 0.12, outgoingLight * 1.35 + 0.008), shine);
         }
         #include <opaque_fragment>`,
       );

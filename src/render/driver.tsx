@@ -4,16 +4,15 @@ import { LatheGeometry, MathUtils, Vector2, Vector3, type Group } from 'three';
 import type { VehicleKind } from '../sim/data';
 import type { SimVehicle } from '../sim/engine';
 import { Ball } from './bodywork';
+import { PLUMAGE } from './plumage';
 import { Coat, type Vec } from './vehicle-parts';
 import { hull, turned } from './vehicle-shapes';
 
-const DOWN = '#ffc002',
-  FEATHER = '#ffa800',
-  BILL = '#ff7a1c',
-  NIGHT = '#15202a',
+const NIGHT = '#15202a',
   CREAM = '#fff1cb',
+  BROW = '#5a3412',
   /** The roof keeps the sun off. */
-  LIT = 0.42;
+  LIT = 0.5;
 const sides = [-1, 1],
   looker = new Vector3();
 
@@ -176,7 +175,7 @@ const CREW: Record<VehicleKind, Character> = {
     brow: 0.3,
     lid: 0.2,
     jaw: 0.6,
-    Hat: ({ livery }) => <HardHat shell={CREAM} livery={livery} />,
+    Hat: ({ livery }) => <HardHat shell="#ff6a1f" livery={CREAM} />,
   },
   crane: {
     scarf: '#d8402f',
@@ -215,7 +214,8 @@ export function Driver({
   vehicle?: SimVehicle;
 }) {
   const head = useRef<Group>(null);
-  const { scarf, brow, lid, jaw, tilt = 0, Hat } = CREW[kind];
+  const { scarf, brow, lid, jaw, tilt = 0, Hat } = CREW[kind],
+    { body, wing, breast, head: crest = body, bill = '#ff7a1c' } = PLUMAGE[kind];
   useFrame(({ clock, camera, frameloop }) => {
     if (!head.current) return;
     if (!vehicle) {
@@ -233,16 +233,16 @@ export function Driver({
   });
   return (
     <group>
-      <Ball at={[0, 0.14, -0.03]} size={[0.24, 0.215, 0.24]} color={DOWN} glow={LIT} />
+      <Ball at={[0, 0.14, -0.03]} size={[0.24, 0.215, 0.24]} color={body} glow={LIT} />
       {/* A paler breast, and a tail that curls up. */}
-      <Ball at={[0, 0.15, 0.06]} size={[0.17, 0.16, 0.165]} color="#ffd65a" glow={LIT} />
+      <Ball at={[0, 0.15, 0.06]} size={[0.17, 0.16, 0.165]} color={breast} glow={LIT} />
       {[-0.5, 0, 0.5].map((a) => (
         <Ball
           key={a}
           at={[a * 0.12, 0.27, -0.23]}
           size={[0.045, 0.035, 0.12]}
           turn={[0.9, a * 0.7, 0]}
-          color={FEATHER}
+          color={wing}
           glow={LIT}
         />
       ))}
@@ -257,25 +257,25 @@ export function Driver({
       {/* Wings on the wheel, three feathers each. */}
       {sides.map((side) => (
         <group key={side} position={[side * 0.212, 0.18, 0.1]} rotation={[-0.42, -side * 0.42, 0]}>
-          <Ball size={[0.055, 0.1, 0.19]} color={FEATHER} glow={LIT} />
+          <Ball size={[0.055, 0.1, 0.19]} color={wing} glow={LIT} />
           {[0, 1, 2].map((n) => (
             <Ball
               key={n}
               at={[side * 0.014, -0.045 + n * 0.045, 0.13 + n * 0.03]}
               size={[0.032, 0.03, 0.1]}
-              color={n % 2 ? DOWN : FEATHER}
+              color={n % 2 ? body : wing}
               glow={LIT}
             />
           ))}
         </group>
       ))}
       <group ref={head} position={[0, 0.34, 0]} userData={{ dynamic: true }} scale={1.08}>
-        <Ball at={[0, 0.115, 0.01]} size={[0.18, 0.165, 0.174]} color={DOWN} glow={LIT} />
+        <Ball at={[0, 0.115, 0.01]} size={[0.18, 0.165, 0.174]} color={crest} glow={LIT} />
         <Ball
           at={[0, 0.074, 0.188]}
           size={[0.09, 0.034, 0.1]}
           turn={[0.38, 0, 0]}
-          color={BILL}
+          color={bill}
           glow={0.12}
         />
         <Ball
@@ -324,7 +324,7 @@ export function Driver({
                   at={[0, 0.062 - lid * 0.075, 0.004]}
                   size={[0.054, 0.034, 0.036]}
                   turn={[0.1, 0, side * brow * 0.6]}
-                  color={DOWN}
+                  color={crest}
                   glow={LIT}
                 />
               )}
@@ -332,7 +332,7 @@ export function Driver({
                 at={[side * 0.002, 0.08, 0.014]}
                 size={[0.05, 0.0155, 0.017]}
                 turn={[0, 0, side * brow]}
-                color="#7a4a12"
+                color={BROW}
               />
             </group>
           </group>

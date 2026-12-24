@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { BackSide, Group, Shape } from 'three';
+import { Random } from '../sim/data';
 import { PRESS } from '../sim/projectiles';
 import {
   Badge,
@@ -16,7 +17,7 @@ import {
 } from './farm-parts';
 import { Hose, Plate, Rod, Stripes } from './construction-parts';
 import { Arch, Ball, Hull } from './bodywork';
-import { Box, Coat, Enamel, Paint } from './vehicle-parts';
+import { Box, Coat, Enamel, Paint, type Vec } from './vehicle-parts';
 import { worn } from './vehicle-paint';
 import { knifeSection } from './vehicle-shapes';
 import { useRest } from './tool-rest';
@@ -688,12 +689,61 @@ function Mouth({ c }: { c: string }) {
               { z: 0.68, y: -0.2, w: 0.07, h: 0.12, r: 0.03 },
             ]}
           />
+          {/* A wear plate over the lower half, a pressed rib above it, and the pin it swings on. */}
+          <Plate
+            position={[s * 0.112, 0, 0]}
+            width={0.05}
+            bevel={0.014}
+            color={ink}
+            outline={[
+              [-0.02, -0.06],
+              [0.24, -0.08],
+              [0.46, -0.16],
+              [0.62, -0.25],
+              [0.44, -0.27],
+              [-0.02, -0.29],
+            ]}
+          />
+          <Plate
+            position={[s * 0.118, 0, 0]}
+            width={0.034}
+            bevel={0.012}
+            color={c}
+            outline={[
+              [-0.03, 0.05],
+              [0.2, 0.03],
+              [0.36, -0.02],
+              [0.3, 0.13],
+              [0.14, 0.24],
+              [-0.03, 0.25],
+            ]}
+          />
+          <group position={[s * 0.139, -0.16, 0.2]} rotation={[0, (s * Math.PI) / 2, 0]}>
+            <Stripes position={[0, 0, 0]} rotation={[0, 0, 0]} width={0.36} height={0.09} />
+          </group>
+          <Bolts
+            way={s > 0 ? 'x' : '-x'}
+            r={0.018}
+            at={[
+              [s * 0.136, -0.24, 0.03],
+              [s * 0.136, -0.24, 0.4],
+              [s * 0.136, -0.2, 0.5],
+            ]}
+          />
           <Shaft
-            at={[s * 0.13, 0.08, 0.16]}
+            at={[s * 0.13, 0.13, 0.1]}
             axis="x"
-            r={0.1}
+            r={0.066}
             length={0.05}
             color={gold}
+            facets={24}
+          />
+          <Shaft
+            at={[s * 0.15, 0.13, 0.1]}
+            axis="x"
+            r={0.036}
+            length={0.04}
+            color={silver}
             facets={6}
           />
         </group>
@@ -701,6 +751,22 @@ function Mouth({ c }: { c: string }) {
     </>
   );
 }
+
+/** Stalks on the face of the bale in the muzzle, from their root to their tip. */
+const TUFTS = (() => {
+  const rng = new Random(414);
+  return Array.from({ length: 46 }, (_, i) => {
+    const [x, y] = [(rng.next() - 0.5) * 0.6, (rng.next() - 0.5) * 0.42],
+      long = 0.05 + rng.next() * 0.07,
+      turn = rng.next() * 6.28;
+    return {
+      at: [x, y, -0.02] as Vec,
+      to: [x + Math.cos(turn) * long, y + Math.sin(turn) * long, 0.012 + rng.next() * 0.045] as Vec,
+      r: 0.007 + rng.next() * 0.006,
+      color: ['#e9b949', '#f7d675', '#c98f2e'][i % 3],
+    };
+  });
+})();
 
 /** The spring that throws the bale, wound up at the tail of the press. */
 function Mainspring() {
@@ -960,8 +1026,12 @@ function Baler({
               <boxGeometry args={[0.657, 0.461, 0.388]} />
               <meshStandardMaterial map={farmTexture('straw')} roughness={0.96} />
             </mesh>
+            {/* No press cuts clean: stalks stick out of its face in tufts. */}
+            {TUFTS.map(({ at, to, r, color }, i) => (
+              <Rod key={i} from={at} to={to} radius={r} color={color} />
+            ))}
             {[-0.2, 0.2].map((x) => (
-              <Box key={x} position={[x, 0, -0.19]} size={[0.037, 0.471, 0.394]} color="#7b4c29" />
+              <Box key={x} position={[x, 0, -0.17]} size={[0.037, 0.485, 0.4]} color="#7b4c29" />
             ))}
           </group>
         </group>

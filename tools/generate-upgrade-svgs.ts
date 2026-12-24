@@ -52,7 +52,7 @@ export const VEHICLE_COLORS: Record<VehicleKind, { main: string; dark: string; l
   sprayer: { main: '#65ae3a', dark: '#1e3810', light: '#8fd367' },
   excavator: { main: '#ffcf1c', dark: '#4d3c06', light: '#ffee85' },
   crane: { main: '#ff6b1e', dark: '#4d1f07', light: '#ff9a62' },
-  baler: { main: '#bb73dc', dark: '#3b1c47', light: '#d59eec' },
+  baler: { main: '#8a55dc', dark: '#2a1a4a', light: '#bfa0f2' },
   blower: { main: '#39b8c9', dark: '#0e343a', light: '#70d1de' },
   bulldozer: { main: '#fbb81a', dark: '#453208', light: '#ffd36a' },
   mixer: { main: '#3f86e0', dark: '#0f2748', light: '#82b3f0' },

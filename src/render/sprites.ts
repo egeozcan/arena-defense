@@ -266,7 +266,7 @@ const fragmentShader = /* glsl */ `
       n = normalize(n / max(all, 1e-4) + vec3(0.0, 0.0, 1e-3));
       float curl = sin(vP.x * 9.0 + seed * 3.0 + sin(vP.y * 7.0 + seed) * 1.6)
         * sin(vP.y * 8.0 - seed + sin(vP.x * 6.0) * 1.4) * 0.5 + 0.5;
-      float eaten = 0.03 + old * old * 0.3 + old * 0.34 * (curl - 0.25);
+      float eaten = 0.03 + old * old * 0.34 + old * 0.5 * (curl - 0.22);
       a = inside(eaten - top);
       float sun = dot(n, normalize(vec3(-0.42, 0.72, 0.5)));
       vec3 deep = pow(vColor.rgb, vec3(1.5)) * vec3(0.56, 0.44, 0.64);

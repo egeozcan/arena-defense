@@ -131,7 +131,7 @@ export const VEHICLES = {
     short: 'Baler',
     role: 'Piercing ranged damage',
     cost: 500,
-    color: '#bb73dc',
+    color: '#8a55dc',
     speed: 6.8,
     traction: 0.55,
     min: 0,

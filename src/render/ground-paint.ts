@@ -168,6 +168,30 @@ function brushGrass(p: Painter, count: number, w: number, d: number) {
   }
 }
 
+/** Flowers never stand alone: they run through the meadow in drifts, thick along the middle. */
+function drifts(p: Painter, count: number, hues: string[][]) {
+  for (let i = 0; i < count; i++) {
+    const [x, z] = [p.left + p.rng.next() * p.width, p.top + p.rng.next() * p.depth],
+      [long, deep, turn] = [p.between(2.2, 6), p.between(0.7, 1.6), p.between(0, 3.14)],
+      [c, s] = [Math.cos(turn), Math.sin(turn)],
+      tones = hues[i % hues.length];
+    // The grass is taller there, and darker at its foot.
+    p.stain(x, z, long * 0.9, deep * 1.1, '46,98,48', 0.3, turn);
+    for (let n = 0; n < long * deep * 26; n++) {
+      const spread = () => (p.rng.next() + p.rng.next() + p.rng.next()) / 1.5 - 1,
+        [u, v] = [spread() * long, spread() * deep + Math.sin((n % 9) * 0.4) * 0.2],
+        [fx, fz] = [x + u * c - v * s, z + u * s + v * c],
+        r = p.between(0.055, 0.12);
+      p.blob(fx + 0.05, fz + 0.06, r, r * 0.8, 0.2, 7, 2);
+      p.ctx.fillStyle = 'rgba(34,74,40,0.6)';
+      p.ctx.fill();
+      p.blob(fx, fz, r, r * 0.8, 0.25, 7, 2);
+      p.ctx.fillStyle = p.pick(tones);
+      p.ctx.fill();
+    }
+  }
+}
+
 /** The land right beside the arena: roads, trodden edges and the arena's own shade. */
 function nearGround(kind: ArenaKind, w: number, d: number, scale: number) {
   const p = new Painter(w + APRON * 2, d + APRON * 2, scale, 331, -APRON, -APRON);
@@ -200,6 +224,21 @@ function nearGround(kind: ArenaKind, w: number, d: number, scale: number) {
     }
   }
   brushGrass(p, 15000, w, d);
+  drifts(
+    p,
+    barn ? 46 : 26,
+    barn
+      ? [
+          ['#fff6d8', '#fffdf2', '#ffe48a'],
+          ['#ffcf3a', '#ffe06a', '#f7b522'],
+          ['#e8553f', '#f47a56', '#d83a32'],
+          ['#fff6d8', '#fffdf2', '#c9b2ee'],
+        ]
+      : [
+          ['#ffcf3a', '#ffe06a', '#f7b522'],
+          ['#fff6d8', '#fffdf2', '#ffe48a'],
+        ],
+  );
   // Bare earth where the grass gives up.
   const bare = barn ? '178,142,96' : '204,158,98';
   for (let i = 0; i < 190; i++) {

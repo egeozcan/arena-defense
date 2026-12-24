@@ -846,6 +846,29 @@ export function bulldozerBlade(u: VehicleUpgrades, paint: string) {
                     [0.36, -0.59],
                   ]}
                 />
+                {/* A rib runs down it to the point, and two bolts let it be changed. */}
+                <Plate
+                  position={[s * 1.43, 0, 0]}
+                  width={0.17}
+                  bevel={0.02}
+                  color={gun}
+                  outline={[
+                    [0.34, -0.47],
+                    [0.55, -0.42],
+                    [0.66, -0.5],
+                    [0.7, -0.555],
+                    [0.56, -0.55],
+                    [0.38, -0.54],
+                  ]}
+                />
+                <Bolts
+                  way={s > 0 ? 'x' : '-x'}
+                  r={0.024}
+                  at={[
+                    [s * 1.517, -0.495, 0.42],
+                    [s * 1.517, -0.475, 0.55],
+                  ]}
+                />
                 <Line
                   points={[
                     [s * 1.46, 0.42, 0.06],

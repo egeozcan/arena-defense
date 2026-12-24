@@ -208,8 +208,8 @@ export const DEVELOP = /* glsl */ `
       float air = (smoothstep(0.4, 1.6, away) * 0.4 + smoothstep(5.0, 11.0, away) * 0.25 + smoothstep(16.0, 40.0, away) * 0.35)
         * uAir * (1.0 - smoothstep(60.0, 95.0, away));
       float tone = dot(c, vec3(0.3, 0.59, 0.11));
-      c = mix(c, mix(vec3(tone), c, 0.72), air);
-      c = mix(c, c * 0.62 + uHaze.rgb * 0.38, air);
+      c = mix(c, mix(vec3(tone), c, 0.8), air);
+      c = mix(c, c * 0.72 + uHaze.rgb * 0.27, air);
     } else if (uHaze.a < 0.5 && uAir > 0.0 && uSharp.x > 0.0) {
       // The arena is the stage. Around it everything is a little paler, cooler and flatter.
       vec3 w = (uWorld * vec4(viewAt(at), 1.0)).xyz;

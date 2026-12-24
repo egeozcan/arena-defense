@@ -153,12 +153,11 @@ const fragmentShader = /* glsl */ `
   }`;
 
 const OIL = /* glsl */ `
-    // From the ground one sees that it lies in dirt: clods stand out of its rim, and all round it
-    // the soil has soaked it up.
+    // From the ground one sees that it lies in dirt, which has soaked it up all round. It is too
+    // thick to run into every crack: its rim is a smooth swelling line.
     float soaked = shore;
     if (!isOrthographic) {
-      float clods = puff(p * 3.1 + 40.0) * 0.5 + puff(p * 8.3) * 0.34 + puff(p * 21.0) * 0.16;
-      shore -= 0.05 + 0.2 * smoothstep(0.3, 0.85, clods);
+      shore -= 0.03 + 0.14 * puff(p * 1.9 + 40.0);
     }
     // Colours of a film no thicker than light is long, drawn out into swirls.
     vec2 q = p * vec2(0.42, 0.75);
@@ -181,17 +180,17 @@ const OIL = /* glsl */ `
       float hue = shore * 0.62 + film * 0.5;
       vec3 band = 0.5 + 0.5 * cos(6.2832 * (hue + vec3(0.0, 0.33, 0.67)));
       float veil = smoothstep(0.03, 0.12, shore) * (0.3 + 0.7 * smoothstep(0.3, 0.62, puff(p * 0.6 + 17.0)));
-      c = mix(vec3(0.085, 0.05, 0.07), vec3(0.1, 0.06, 0.13), puff(q)) + band * veil * 0.17;
+      c = mix(vec3(0.085, 0.05, 0.07), vec3(0.1, 0.06, 0.13), puff(q)) + band * veil * 0.12;
       // Dirty as it is, it keeps most of the sky's blue to itself; the colour is all in the film.
       sky = mix(vec3(dot(sky, vec3(0.3, 0.5, 0.2))), sky, 0.45) * vec3(0.92, 0.84, 0.86);
       sky = mix(sky, sky * (0.4 + 1.1 * band), 0.5 * veil);
     }
     c = mix(c, sky, isOrthographic ? clamp(0.13 + 0.95 * fresnel + bend * 0.16, 0.0, 0.82)
-      : clamp(0.07 + 0.95 * fresnel, 0.0, 0.62) * smoothstep(0.02, 0.26, shore));
+      : clamp(0.13 + 1.0 * fresnel, 0.0, 0.74) * smoothstep(0.02, 0.26, shore));
     // The swollen edge gleams on the side of the sun.
     if (!isOrthographic)
-      c += vec3(1.0, 0.92, 0.76) * smoothstep(0.075, 0.045, shore) * smoothstep(0.015, 0.04, shore)
-        * (0.08 + 0.4 * max(0.0, dot(normalize(vShore.yz + 1e-4), normalize(uSun.xz))));
+      c += vec3(1.0, 0.92, 0.76) * smoothstep(0.11, 0.05, shore) * smoothstep(0.01, 0.045, shore)
+        * (0.14 + 0.46 * max(0.0, dot(normalize(vShore.yz + 1e-4), normalize(uSun.xz))));
     c += vec3(1.0, 0.93, 0.78) * (pow(sun, 260.0) * 1.6 + pow(sun, 24.0) * 0.26) * (isOrthographic ? 1.0 - bend : 1.0);
     if (isOrthographic) {
       // A pale piece of sky drifts across the middle, so that no slick looks like a hole.
@@ -205,7 +204,7 @@ const OIL = /* glsl */ `
     // Thin at the very edge, where the ground looks through.
     float a = isOrthographic ? mix(0.62, 0.985, smoothstep(0.0, 0.1, shore)) : smoothstep(0.0, 0.025, shore) * 0.97;
     if (!isOrthographic) {
-      float wet = 0.62 * smoothstep(0.0, 0.16, soaked + 0.08 * (puff(p * 13.0) - 0.5));
+      float wet = 0.62 * smoothstep(0.0, 0.16, soaked + 0.05 * (puff(p * 5.0) - 0.5));
       c = mix(vec3(0.13, 0.075, 0.045), c, a);
       a = max(a, wet);
     }`;
@@ -216,9 +215,13 @@ const RAIN = /* glsl */ `
     if (isOrthographic) {
       // From overhead a pool is a faint piece of the sky, and shallow mud all round it.
       float cloud = puff(p * 0.9 + uWind * 0.05) * 0.7 + puff(p * 2.4 - uWind * 0.04) * 0.3;
-      sky = mix(vec3(0.38, 0.5, 0.58), vec3(0.55, 0.67, 0.72), smoothstep(0.0, 1.0, puff(p * 0.5)));
-      sky = mix(sky, vec3(0.95, 0.93, 0.87), smoothstep(0.42, 0.68, cloud) * 0.7);
-      mirror = 0.9 * smoothstep(0.03, 0.09, shore);
+      sky = mix(vec3(0.17, 0.29, 0.4), vec3(0.34, 0.54, 0.68), smoothstep(0.1, 0.9, puff(p * 0.6) + shore * 0.5));
+      sky = mix(sky, vec3(0.8, 0.87, 0.9), smoothstep(0.5, 0.72, cloud) * 0.5);
+      c = mix(vec3(0.2, 0.165, 0.15), vec3(0.17, 0.2, 0.24), deep);
+      mirror = 0.88 * smoothstep(0.03, 0.34, shore);
+      // On the side of the sun the skin of the water draws one thin bright line.
+      c += vec3(0.9, 0.86, 0.74) * smoothstep(0.13, 0.08, shore) * smoothstep(0.03, 0.07, shore)
+        * max(0.0, dot(normalize(vShore.yz + 1e-4), -normalize(uSun.xz))) * 0.7;
     }
     c = mix(c, sky, mirror) + vec3(1.0, 0.95, 0.84) * (pow(sun, 420.0) * 1.8 + pow(sun, 30.0) * 0.2);
     // A bright line where the water clings to the ground.

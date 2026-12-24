@@ -1,10 +1,19 @@
 import type { Material, WebGLProgramParametersWithUniforms } from 'three';
 import { detailTexture } from './surface-paint';
 
-const FINISHES = ['enamel', 'moulded', 'tank', 'satin', 'metal', 'chrome', 'trim'] as const;
+const FINISHES = [
+  'enamel',
+  'shell',
+  'moulded',
+  'tank',
+  'satin',
+  'metal',
+  'chrome',
+  'trim',
+] as const;
 /**
- * Glossy enamel, moulded guards coloured right through, the milky wall of a tank, dull plastic and
- * cast parts, bare metal, plated metal, or rubber and cloth.
+ * Glossy enamel, the pale shell of a roof, moulded guards coloured right through, the milky wall
+ * of a tank, dull plastic and cast parts, bare metal, plated metal, or rubber and cloth.
  */
 export type Finish = (typeof FINISHES)[number];
 
@@ -46,14 +55,13 @@ const wear: Record<Finish, string> = {
     float rubbed = rim * smoothstep(0.42, 0.62, wide4.b * 0.7 + wide4.a * 0.3);
     base = mix(base, min(base * 1.35 + 0.02, vec3(1.0)), rim * 0.26 + rubbed * 0.2);
     // Only down where stones fly has it been knocked off to the metal.
-    float chip = smoothstep(0.66, 0.74, rubbed * 0.52 + near4.b * 0.34 + wide4.a * 0.24) * smoothstep(1.7, 0.7, vHeight);
+    float chip = smoothstep(0.62, 0.68, rubbed * 0.52 + near4.b * 0.36 + wide4.a * 0.24) * smoothstep(1.9, 0.8, vHeight);
     // On pale trim a dark chip looks like a piece cut out of it.
     chip *= 1.0 - 0.85 * smoothstep(0.35, 0.7, min(base.r, min(base.g, base.b)) * 1.3);
     base = mix(base, mix(vec3(0.075, 0.07, 0.07), vec3(0.42, 0.43, 0.43), smoothstep(0.35, 0.7, near4.a)), chip * 0.85);
     // The day's dust: it covers the lower third, thins out upwards in one broad slope, and rests on
     // whatever is flat. It takes the shine with it.
-    float dusty = smoothstep(1.5, 0.25, vHeight + (wide4.b - 0.5) * 1.1) * (0.72 + 0.28 * near4.b);
-    dusty = max(dusty, up * smoothstep(0.52, 0.76, wide4.b) * 0.2);
+    float dusty = smoothstep(1.5, 0.2, vHeight + (near4.b - 0.5) * 0.24) * (0.72 + 0.28 * near4.b);
     base = mix(base, mix(base * 0.7, vec3(0.3, 0.205, 0.12), 0.62), dusty * 0.62);
     rough += (near4.a - 0.5) * 0.1 + chip * 0.1 + dusty * 0.55;
     metal = mix(metal, 0.75, chip * 0.8);
@@ -65,9 +73,20 @@ const wear: Record<Finish, string> = {
     base *= mix(0.9, 1.08, smoothstep(0.3, 0.7, grain.b));
     float scuff = smoothstep(0.64, 0.78, brushed(vBody, w, 7.0, 0.5, 0.2).b) * smoothstep(0.42, 0.66, wide4.b);
     base = mix(base, base * 1.35, scuff * 0.16 + rim * 0.4);
-    float dusty = smoothstep(1.4, 0.3, vHeight + (wide4.b - 0.5) * 1.1);
-    base = mix(base, mix(base * 0.7, vec3(0.3, 0.205, 0.12), 0.6), dusty * 0.55);
+    // In clouds the dust would look like a stained cloth: it thickens in one slope to the ground.
+    float dusty = smoothstep(1.4, 0.25, vHeight + (near4.b - 0.5) * 0.16);
+    base = mix(base, mix(base * 0.7, vec3(0.3, 0.205, 0.12), 0.55), dusty * 0.5);
     rough += (grain.b - 0.5) * 0.24 + scuff * 0.08;`,
+  shell: /* glsl */ `
+    // Glass fibre under a dull coat: it glows rather than shines, greys where rain runs down and
+    // lies under a breath of dust.
+    vec4 grain = around(vBody * 5.2 + 0.7, w);
+    base *= mix(0.965, 1.02, grain.b) * mix(vec3(0.84, 0.83, 0.86), vec3(1.0), smoothstep(-0.3, 0.7, side.y));
+    float runs = smoothstep(0.55, 0.75, brushed(vBody, w, 5.0, 0.35, 0.6).b) * (1.0 - up) * 0.5;
+    base = mix(base, base * vec3(0.7, 0.66, 0.6), runs * 0.5);
+    base = mix(base, vec3(0.62, 0.5, 0.34), up * smoothstep(0.5, 0.8, wide4.b) * 0.16);
+    base = mix(base, min(base * 1.1 + 0.03, vec3(1.0)), rim * 0.5);
+    rough += (grain.b - 0.5) * 0.1;`,
   tank: /* glsl */ `
     // Milky plastic: what is in it shows through, and stands a little higher at the walls.
     // Merged with the rest of a machine it is measured from the ground, else from its own middle.
@@ -170,9 +189,11 @@ const sheen = /* glsl */ `
     // An upright panel sees no window but the floor: dark where that meets the wall, and paler
     // towards its own foot. This is what gives a flat side its slope from top to bottom.
     float floorward = smoothstep(-0.16 - soft, -0.16 + soft, -abs(seen.y + 0.36));
-    vec3 light = vec3(0.62, 0.76, 1.0) * sky * 0.08 + vec3(1.0, 0.95, 0.84) * strip * 0.3
-      + vec3(0.9, 0.95, 1.0) * horizon * 0.07
-      + vec3(0.95, 0.9, 0.92) * floorward * smoothstep(-0.18, -0.54, seen.y) * 0.13;
+    // Whatever is broad and faint comes back in the colour of the paint, or red would turn pink.
+    vec3 hue = diffuseColor.rgb / max(0.04, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
+    vec3 broad = vec3(0.62, 0.76, 1.0) * sky * 0.08 + vec3(0.9, 0.95, 1.0) * horizon * 0.07
+      + vec3(0.95, 0.9, 0.92) * floorward * smoothstep(-0.18, -0.54, seen.y) * 0.16;
+    vec3 light = broad * mix(hue, vec3(1.0), 0.14) + vec3(1.0, 0.95, 0.84) * strip * 0.34;
     // At a flat angle it would lie over the whole panel like chalk, so it grows only a little.
     reflectedLight.indirectSpecular += light * (0.5 + 0.75 * graze) * (1.0 - dull);
     float skirting = smoothstep(0.02, -0.06, seen.y) * smoothstep(-0.4, -0.16, seen.y);
@@ -235,7 +256,31 @@ for (const finish of FINISHES) {
         'vec3 totalSpecular =',
         `// Paint in full light would only turn pale. It keeps its colour, and the shine lies on top.
         float glare = max(totalDiffuse.r, max(totalDiffuse.g, totalDiffuse.b));
-        if (glare > 0.5) totalDiffuse *= (0.5 + 0.36 * (1.0 - exp((0.5 - glare) / 0.36))) / glare;
+        ${
+          finish === 'enamel' || finish === 'moulded'
+            ? `if (glare > 0.56) totalDiffuse *= (0.56 + 0.4 * (1.0 - exp((0.56 - glare) / 0.4))) / glare;
+        // Yellow and orange in the shade lean to red, or they would look like mud.
+        float warm = clamp((totalDiffuse.r - totalDiffuse.b) / max(glare, 0.001), 0.0, 1.0);
+        float shaded = 1.0 - smoothstep(0.06, 0.52, glare);
+        totalDiffuse *= mix(vec3(1.0), vec3(1.34, 1.04, 0.9), warm * shaded);`
+            : `if (glare > 0.5) totalDiffuse *= (0.5 + 0.36 * (1.0 - exp((0.5 - glare) / 0.36))) / glare;`
+        }
+        ${
+          finish === 'enamel' || finish === 'moulded'
+            ? `// The more light falls on it, the richer it looks, up to a point.
+        float grey = dot(totalDiffuse, vec3(0.3, 0.59, 0.11));
+        totalDiffuse = max(vec3(0.0), mix(vec3(grey), totalDiffuse, 1.0 + 0.2 * smoothstep(0.08, 0.4, glare)));`
+            : ''
+        }
+        ${
+          finish === 'enamel'
+            ? `// The room lies in the coat, but not like milk: its soft parts take on the paint.
+        #ifdef USE_CLEARCOAT
+          vec3 coat = diffuseColor.rgb / max(0.04, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
+          clearcoatSpecularIndirect *= mix(coat, vec3(1.0), 0.3 + 0.5 * smoothstep(0.5, 1.4, clearcoatSpecularIndirect.r));
+        #endif`
+            : ''
+        }
         ${finish === 'metal' ? unglazed : ''}
         vec3 totalSpecular =`,
       );

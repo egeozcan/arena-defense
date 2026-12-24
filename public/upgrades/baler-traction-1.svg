@@ -10,9 +10,9 @@
       <stop offset="100%" stop-color="#142c1e"/>
     </linearGradient>
     <linearGradient id="vehGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#d59eec"/>
-      <stop offset="50%" stop-color="#bb73dc"/>
-      <stop offset="100%" stop-color="#3b1c47"/>
+      <stop offset="0%" stop-color="#bfa0f2"/>
+      <stop offset="50%" stop-color="#8a55dc"/>
+      <stop offset="100%" stop-color="#2a1a4a"/>
     </linearGradient>
     <linearGradient id="metalGrad" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#cfdade"/>

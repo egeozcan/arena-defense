@@ -227,8 +227,9 @@ export function Hills({ arena: { width, depth, kind } }: { arena: Arena }) {
       }
       // Hedges part the fields, with a gap here and there to drive through.
       for (const [i, k] of hedges)
-        if (rng.next() < 0.7)
-          grow(lump, i, k, (layer ? 1.05 : 0.7) + rng.next() ** 3 * 0.9, 0.9, 0);
+        if (noise(i * 0.31 + layer * 5, k * 0.7) > 0.3)
+          for (const stray of [0.6, 3])
+            grow(lump, i, k, (layer ? 0.8 : 0.55) + rng.next() ** 4 * 1.1, stray, 0.08);
     });
     const g = new BufferGeometry();
     g.setAttribute('position', new Float32BufferAttribute(at, 3));

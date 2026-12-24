@@ -63,6 +63,8 @@ export function finishOf(color: string): Finish {
   const [top, foot] = [Math.max(r, g, b), Math.min(r, g, b)];
   if (top < 0.36) finish = r > b && top < 0.25 ? 'trim' : 'satin';
   else if (top - foot < 0.16 && !(r > b && top > 0.85)) finish = foot > 0.78 ? 'chrome' : 'metal';
+  // Cream and white that are nobody's livery: roofs, hoods and boxes of glass fibre.
+  else if (top > 0.92 && foot > 0.7) finish = 'shell';
   else finish = 'enamel';
   finishes.set(color, finish);
   return finish;
@@ -92,6 +94,7 @@ export function Coat({
       />
     );
   const [roughness, metalness] = {
+    shell: [0.55, 0],
     moulded: [0.62, 0],
     tank: [0.3, 0],
     satin: [0.58, 0.1],

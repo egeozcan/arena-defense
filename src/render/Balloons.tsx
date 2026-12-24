@@ -80,7 +80,7 @@ function marks(
     spread,
     spread,
     SHADE,
-    0.28 + 0.36 * Math.exp(-bottom * 0.42),
+    0.38 + 0.4 * Math.exp(-bottom * 0.42),
   );
   if (unreachable > 0.02) {
     const ring = Math.max(width, height) * 1.68 * (1.35 - 0.35 * unreachable);

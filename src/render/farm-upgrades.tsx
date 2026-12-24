@@ -549,6 +549,37 @@ export function harvesterTools(u: VehicleUpgrades, paint: string, turning: boole
                   accent={unique}
                   wheel={!turning}
                 />
+                {/* A collar clamps the duct, and a casting carries it down to a foot that is bolted
+                    to the header. */}
+                <Band
+                  at={[s * THRESHER[0], THRESHER[1], THRESHER[2] - 0.02]}
+                  way="z"
+                  r={THRESHER_R * 1.05}
+                  wide={0.15}
+                  color={gun}
+                />
+                <Hull
+                  color={gun}
+                  position={[s * THRESHER[0], 0.36, THRESHER[2] - 0.01]}
+                  rotation={[-Math.PI / 2, 0, 0]}
+                  cuts={[
+                    { z: -0.2, w: 0.62, h: 0.3, r: 0.05 },
+                    { z: -0.13, w: 0.6, h: 0.28, r: 0.05 },
+                    { z: -0.06, w: 0.34, h: 0.18, r: 0.06 },
+                    { z: 0.08, w: 0.3, h: 0.16, r: 0.06 },
+                    { z: 0.2, w: 0.46, h: 0.19, r: 0.06 },
+                  ]}
+                />
+                <Bolts
+                  r={0.026}
+                  at={[-1, 1].flatMap((e) =>
+                    [-0.1, 0.08].map((z): Vec => [
+                      s * THRESHER[0] + e * 0.25,
+                      0.232,
+                      THRESHER[2] + z,
+                    ]),
+                  )}
+                />
                 {/* Each hangs in a forged yoke, pinned at both sides of its ring. */}
                 {[-1, 1].map((e) => (
                   <group
@@ -840,22 +871,53 @@ export function sprayerTank(u: VehicleUpgrades, paint: string) {
                 [0.17, -0.6],
                 [0.19, -0.42],
                 [0.24, -0.26],
-                [0.34, -0.15],
-                [0.36, -0.09],
-                [0.36, 0.09],
-                [0.34, 0.14],
-                [0.24, 0.24],
-                [0.1, 0.29],
-                [0, 0.3],
+                [0.35, -0.17],
+                [0.37, -0.15],
+                [0.37, -0.12],
+                [0.3, -0.12],
               ]}
             />
-            <Band at={[0, -0.115, 0]} r={0.35} wide={0.035} color={gun} />
+            {/* Between foot and lid the pressure chamber, cast and ribbed, with the barrels in it. */}
+            <Spun
+              color={gun}
+              sides={32}
+              outline={[
+                [0.3, -0.13],
+                [0.335, -0.11],
+                [0.335, 0.1],
+                [0.3, 0.12],
+              ]}
+            />
+            <Spun
+              color={paint}
+              sides={32}
+              outline={[
+                [0.3, 0.1],
+                [0.385, 0.1],
+                [0.4, 0.12],
+                [0.39, 0.15],
+                [0.31, 0.2],
+                [0.17, 0.225],
+                [0, 0.23],
+              ]}
+            />
+            {Array.from({ length: 4 }, (_, i) => (i * Math.PI) / 2 + 0.39).map((a) => (
+              <group key={a} rotation={[0, a, 0]}>
+                <Paint
+                  position={[0, 0.2, 0.2]}
+                  rotation={[0.24, 0, 0]}
+                  size={[0.05, 0.03, 0.26]}
+                  color={gun}
+                />
+              </group>
+            ))}
+            <Bolts at={around(8, 0.36).map(({ at }) => [at[0], 0.15, at[1]] as Vec)} r={0.018} />
             <Band at={[0, -0.57, 0]} r={0.19} wide={0.09} color={gun} />
             <Band at={[0, -0.4, 0]} r={0.2} wide={0.035} color={unique} />
-            <Band at={[0, 0.115, 0]} r={0.35} wide={0.035} color={unique} />
+            <Band at={[0, -0.135, 0]} r={0.36} wide={0.035} color={unique} />
             <Spun
-              at={[0, 0.28, 0]}
-              color={gun}
+              at={[0, 0.215, 0]}
+              color={iron}
               outline={[
                 [0.1, 0],
                 [0.1, 0.05],
@@ -868,21 +930,22 @@ export function sprayerTank(u: VehicleUpgrades, paint: string) {
                 <Band at={[0, 0, 0.36]} way="z" r={0.085} wide={0.06} color={gun} />
                 <Spun
                   way="z"
-                  at={[0, 0, 0.36]}
-                  color="#f0b429"
+                  at={[0, 0, 0.34]}
+                  color={bright}
                   sides={24}
                   outline={[
-                    [0.066, 0],
-                    [0.07, 0.07],
-                    [0.092, 0.16],
-                    [0.14, 0.23],
-                    [0.158, 0.25],
-                    [0.142, 0.262],
-                    [0.086, 0.18],
-                    [0.05, 0.1],
-                    [0, 0.09],
+                    [0.07, 0],
+                    [0.07, 0.13],
+                    [0.095, 0.15],
+                    [0.102, 0.2],
+                    [0.102, 0.25],
+                    [0.086, 0.262],
+                    [0.07, 0.25],
+                    [0.058, 0.17],
+                    [0, 0.165],
                   ]}
                 />
+                <Band at={[0, 0, 0.56]} way="z" r={0.1} wide={0.035} color={unique} />
               </group>
             ))}
           </group>
@@ -1523,13 +1586,13 @@ export function blowerTools(u: VehicleUpgrades, paint: string) {
               [0.9, 0.7],
             ]}
           />
-          {around(15, 0.94).map(({ i, a }) => (
+          {around(20, 0.94).map(({ i, a }) => (
             <group key={i} rotation={[0, 0, -a]}>
               <Paint
                 position={[0, 0.875, 0.8]}
                 rotation={[-0.34, 0.42, 0]}
-                size={[0.045, 0.19, 0.22]}
-                color="#f3e2bd"
+                size={[0.032, 0.2, 0.24]}
+                color={iron}
               />
             </group>
           ))}

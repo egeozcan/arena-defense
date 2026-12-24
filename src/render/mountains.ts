@@ -242,7 +242,10 @@ const fragmentShader = /* glsl */ `
     vec2 wall = vec2(atan(vAt.z, vAt.x) * 200.0, vAt.y);
     float ragged = noise(wall / vec2(5.0, 9.0)) * 0.6 + noise(wall / vec2(1.9, 3.4) + 7.0) * 0.4;
     // Lit from the side, or they would have no form: three clean tones, cut with a palette knife.
-    float light = dot(n, normalize(vec3(-0.8, 0.42, -0.24))) + (ragged - 0.5) * 0.16;
+    // Gullies run down every wall and give it ribs, each with a side in the sun.
+    float rib = noise(vec2(wall.x / 8.0 + wall.y * 0.09, wall.y / 34.0 + 2.0)) * 0.65
+      + noise(vec2(wall.x / 3.4 - wall.y * 0.06, wall.y / 17.0 + 8.0)) * 0.35 - 0.5;
+    float light = dot(n, normalize(vec3(-0.8, 0.42, -0.24))) + (ragged - 0.5) * 0.14 + rib * 0.62;
     float day = stroke(0.2, light);
     vec3 half0 = mix(shade, lit, 0.42);
     vec3 color = mix(mix(shade, half0, stroke(0.02, light)), lit, day);
@@ -256,7 +259,7 @@ const fragmentShader = /* glsl */ `
     // Snow keeps to the shelves and the shade, and runs down the hollows in tongues.
     float line = front ? uSnow.y : uSnow.x;
     float tongue = noise(vec2(wall.x / 7.5 + 3.0, wall.y / 26.0)) - 0.5;
-    float lies = stroke(line, high + tongue * 0.34 + (ragged - 0.5) * 0.1 + (n.y - 0.45) * 0.12);
+    float lies = stroke(line, high + tongue * 0.3 - rib * 0.34 + (ragged - 0.5) * 0.1 + (n.y - 0.45) * 0.12);
     vec3 snow = mix(vec3(0.33, 0.51, 0.86), vec3(0.6, 0.74, 0.97), stroke(0.0, light));
     snow = mix(snow, vec3(1.0, 0.95, 0.86), stroke(0.16, light));
     color = mix(color, snow, lies);

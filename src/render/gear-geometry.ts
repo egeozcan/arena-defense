@@ -211,7 +211,7 @@ function chainRun(r: number, twist = 0) {
       // Every other link stands on its edge, as they do in any chain, and those that lie flat
       // are the ones that bite.
       return tint(
-        new TorusGeometry(0.041, 0.0195, 6, 12)
+        new TorusGeometry(0.034, 0.0165, 6, 12)
           .scale(1, (long + 0.05) / 0.105, 1)
           .rotateY(i % 2 ? Math.PI / 2 : 0.35)
           .rotateZ(Math.atan2(y - y0, x - x0) - Math.PI / 2)
@@ -269,7 +269,10 @@ export function wheelGeometry(radius: number, chains: boolean, style: RimStyle =
     // Runs of chain cross the tread like the rungs of a ladder, each shackled to a hoop on
     // either side.
     for (let i = 0; i < 8; i++) parts.push(chainRun(r).rotateY((i * Math.PI) / 4));
-    const shackle = tint(new CylinderGeometry(0.044, 0.05, 0.036, 14).scale(1, 1, 1.25), '#7b868b');
+    const shackle = tint(
+      new CylinderGeometry(0.042, 0.05, 0.036, 14).scale(1, 1, 1.35),
+      UPGRADE_COLORS.traction,
+    );
     const bolt = tint(new CylinderGeometry(0.021, 0.024, 0.03, 6), '#e4e9ea');
     for (const matrix of straps)
       for (const side of [-1, 1])
@@ -286,11 +289,11 @@ export function wheelGeometry(radius: number, chains: boolean, style: RimStyle =
     for (const side of [-1, 1])
       parts.push(
         tint(
-          // The hoop lies on the shoulder of the tyre, and is all that has the colour of the kit.
-          new TorusGeometry(r * 0.845, 0.026, 8, 48)
+          // A steel cable lies on the shoulder of the tyre and holds the ladder together.
+          new TorusGeometry(r * 0.845, 0.0155, 8, 48)
             .rotateX(Math.PI / 2)
-            .translate(0, side * 0.216, 0),
-          UPGRADE_COLORS.traction,
+            .translate(0, side * 0.214, 0),
+          '#68747a',
         ),
       );
   }
@@ -376,12 +379,24 @@ export function trackShoeGeometry(wide: boolean, clawed = false) {
       ),
     ),
   ];
+  const spike = ([foot, middle]: number[], high: number, hue: string, side: number) =>
+    tint(
+      new CylinderGeometry(middle * (high > 0.1 ? 0.3 : 0.92), foot, high, 8)
+        .translate(0, high / 2, 0)
+        .rotateZ(side * -0.34)
+        .translate(side * 0.34, 0.03, 0),
+      hue,
+    );
   if (!wide)
     return mergeGeometries([
-      cast(0.56, 0.07, [0.196, 0.176], -0.035, '#2b2f32'),
-      cast(0.54, 0.036, [0.066, 0.036], 0.033, '#454a4c'),
-      // Only the crest that meets the ground is rubbed bright.
-      tint(new BoxGeometry(0.5, 0.008, 0.024).translate(0, 0.07, 0), '#9da19d'),
+      cast(0.56, 0.06, [0.18, 0.15], -0.035, '#33383c'),
+      // One cleat along the leading edge, and behind it the four bolts that hold the shoe. Only the
+      // crest that meets the ground is rubbed bright.
+      cast(0.54, 0.062, [0.058, 0.026], 0.022, '#565c5f').translate(0, 0, 0.046),
+      tint(new BoxGeometry(0.5, 0.008, 0.022).translate(0, 0.085, 0.046), '#b4b8b3'),
+      ...[-0.2, -0.13, 0.13, 0.2].map((x) =>
+        tint(new CylinderGeometry(0.014, 0.017, 0.016, 6).translate(x, 0.031, -0.036), '#a4aaa8'),
+      ),
       ...joint(0.278),
     ]);
   // Cast shoes twice as thick, each with one tall cleat across it and a claw at both ends.
@@ -392,17 +407,13 @@ export function trackShoeGeometry(wide: boolean, clawed = false) {
     ...joint(0.318),
     ...[-1, 1].flatMap((side) => [
       tint(new BoxGeometry(0.07, 0.066, 0.13).translate(side * 0.262, 0.068, 0), '#4e5253'),
-      // The last word in grip: a painted horn bolted to either end, leaning out over the edge.
+      // The last word in grip: a forged spike in a socket at either end, leaning out over the edge.
+      // Only the collar that locks it has the colour of the kit.
       ...(clawed
         ? [
-            tint(
-              new CylinderGeometry(0.03, 0.082, 0.17, 4)
-                .rotateY(Math.PI / 4)
-                .rotateZ(side * -0.34)
-                .translate(side * 0.35, 0.07, 0),
-              UPGRADE_COLORS.traction,
-            ),
-            tint(new BoxGeometry(0.1, 0.07, 0.12).translate(side * 0.33, 0.0, 0), '#8f9896'),
+            tint(new BoxGeometry(0.12, 0.09, 0.15).translate(side * 0.335, 0.012, 0), '#5b6466'),
+            spike([0.074, 0.07], 0.062, UPGRADE_COLORS.traction, side),
+            spike([0.054, 0.04], 0.17, '#a9b2b1', side),
           ]
         : []),
     ]),
@@ -475,6 +486,15 @@ export function carrierGeometry(paint: string, style: TrackStyle = 'wheels') {
     // two small rollers on posts that carry the upper run of the belt.
     const parts = [
       tint(new BoxGeometry(0.3, 0.55, 1.8).translate(-0.05, 0.39, 0), '#2c3942'),
+      // A web of plate fills the frame up to the belt, with pressed windows and ribs between them.
+      tint(new BoxGeometry(0.05, 0.2, 1.02).translate(0.125, 0.51, 0), '#4d5c65'),
+      tint(new BoxGeometry(0.075, 0.03, 1.06).translate(0.135, 0.612, 0), '#75838a'),
+      ...[-0.33, 0.33].map((z) =>
+        tint(new BoxGeometry(0.02, 0.1, 0.26).translate(0.148, 0.52, z), '#26323b'),
+      ),
+      ...[-0.5, -0.17, 0.17, 0.5].map((z) =>
+        tint(new BoxGeometry(0.05, 0.17, 0.035).translate(0.15, 0.51, z), '#75838a'),
+      ),
       tint(new BoxGeometry(0.14, 0.2, 1.06).translate(0.212, 0.31, 0), paint),
       tint(new BoxGeometry(0.17, 0.03, 1.1).translate(0.212, 0.42, 0), paint),
       tint(new BoxGeometry(0.02, 0.05, 1.0).translate(0.284, 0.236, 0), '#26323b'),

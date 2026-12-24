@@ -269,7 +269,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
     };
     /** What flashes above the floor lights it up: `t` runs from 0 to 1 as it dies away. */
     const lightFloor = (x: number, z: number, r: number, hue: string, t: number, much = 1) => {
-      sprite(floor, SHAPE.glow, LAY.floor, x, 0.11, z, r, r, hue, 0.46 * (1 - t) * much, 0, 0.6);
+      sprite(floor, SHAPE.glow, LAY.floor, x, 0.11, z, r, r, hue, 0.66 * (1 - t) * much, 0, 0.6);
       r *= 0.55;
       sprite(
         floor,
@@ -652,7 +652,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
           e.x - sim.arena.width / 2,
           e.y,
           e.z - sim.arena.depth / 2,
-          0.95 * far * (0.5 + 0.5 * share),
+          1.5 * far * (0.5 + 0.5 * share),
         );
         uFlashHue.value[lamps++]
           .setRGB(...rgb(e.color))
@@ -684,8 +684,24 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         const t = age / 0.36,
           open = 1 - (1 - t) ** 3;
         const ring = size * (0.45 + open * 0.85);
-        // Without the cloud, or far from it, a ring has to tell that something popped here.
-        if (calm || !lead)
+        // The front of the blast runs ahead of the cloud. Without the cloud, or far from it, this
+        // ring has to tell that something popped here.
+        if (lead && !calm)
+          sprite(
+            air,
+            SHAPE.wave,
+            LAY.face,
+            e.x,
+            e.y,
+            e.z,
+            ring * 1.2,
+            ring * 1.2,
+            powder(e.color),
+            0.62 * Math.min(1, (1 - t) * 1.4) * Math.sqrt(share),
+            t,
+            0.12,
+          );
+        else
           sprite(
             air,
             SHAPE.wave,
