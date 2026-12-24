@@ -654,7 +654,7 @@ export function buildStage(
         [-14.9, -8.3, 1.2],
         [-10.0, -8.6, 0.9],
       ]) {
-        k.mound(x, -0.01, z, wide * 0.55, 0.11, { color: '#dcb865', made: 'straw' });
+        k.mound(x, -0.01, z, wide * 0.42, 0.09, { color: '#dcb865', made: 'straw' });
         k.stalks(x, 0.05, z, wide * 1.7, 0.08, 0.9, 60, 0.24, { color: '#ecd08a', vary: 0.3 });
       }
       for (const [x, z, turn] of [

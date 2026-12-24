@@ -301,7 +301,7 @@ export function countyDuck(k: PropKit, s: number) {
       color: '#ffc52a',
       flat: 0.34,
       // Raised on the outside, or it would look cross.
-      rz: x * -0.2,
+      rz: x * -0.06,
     });
   }
   // A kerchief hides where the head sits on the body.

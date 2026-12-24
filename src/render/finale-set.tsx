@@ -287,6 +287,51 @@ const verge: Ground = {
   },
 };
 
+/** Where bales stand: x and z of the middle, and how far they reach either way. */
+const STACKS: Record<ArenaKind, [number, number, number, number][]> = {
+  barn: [
+    [-13.4, -8.1, 3.6, 1.7],
+    [11, -9, 3.6, 1.7],
+  ],
+  yard: [[11, -9, 3.6, 1.7]],
+};
+let dusk: CanvasTexture | undefined;
+/** Light finds no way under what lies heavy on the ground: dark at its foot, soft further out. */
+function duskTexture() {
+  if (dusk) return dusk;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  const image = ctx.createImageData(128, 64);
+  for (let y = 0; y < 64; y++)
+    for (let x = 0; x < 128; x++) {
+      const far = Math.hypot(
+        Math.max(0, Math.abs((x - 63.5) / 63.5) - 0.62) / 0.38,
+        Math.max(0, Math.abs((y - 31.5) / 31.5) - 0.42) / 0.58,
+      );
+      image.data[(y * 128 + x) * 4 + 3] = 255 * Math.max(0, 1 - far) ** 1.7;
+    }
+  ctx.putImageData(image, 0, 0);
+  return (dusk = new CanvasTexture(canvas));
+}
+function Footing({ kind }: { kind: ArenaKind }) {
+  return STACKS[kind].map(([x, z, w, d]) => (
+    <mesh key={x} position={[x - 0.35, 0.014, z + 0.5]} rotation={[-Math.PI / 2, 0, 0]}>
+      <planeGeometry args={[w * 2, d * 2]} />
+      <meshBasicMaterial
+        map={duskTexture()}
+        color="#5a2c1c"
+        transparent
+        opacity={0.72}
+        depthWrite={false}
+        polygonOffset
+        polygonOffsetFactor={-2}
+      />
+    </mesh>
+  ));
+}
+
 /** Floor, buildings, fields, hills and trees of the title and victory pictures. */
 export function StageSet({ kind, finale }: { kind: ArenaKind; finale: boolean }) {
   const rich = useQuality() === 'high';
@@ -336,6 +381,7 @@ export function StageSet({ kind, finale }: { kind: ArenaKind; finale: boolean })
         close
       />
       <Litter kind={kind} />
+      {!finale && <Footing kind={kind} />}
     </>
   );
 }
