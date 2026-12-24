@@ -1,4 +1,4 @@
-import { Color, Euler, Group, MathUtils, Quaternion, Vector3 } from 'three';
+import { Euler, Group, MathUtils, Quaternion, Vector3 } from 'three';
 import type { VehicleKind } from '../sim/data';
 import {
   CHROME,
@@ -28,15 +28,11 @@ const DOWN = '#f2a200',
   /** Feathers are neither lacquer nor padding, and the roof keeps the sun off them. */
   PLUMAGE: Finish = [0.77, 0, 0.09],
   CLOTH: Finish = [0.92, 0, 0.03],
-  GLOVE = '#b98a5a',
-  STRAP = '#74502f',
-  SEAM = '#6e4524',
+  GLOVE = '#ead2a4',
+  SEAM = '#8d6238',
+  CLEFT = '#7a5532',
   /** Gloves are held in the light, and shine through a little as skin does. */
-  WORN: Finish = [0.7, 0, 0.06];
-
-/** The colour of a machine, dyed into cloth and washed often: far deeper and duller than paint. */
-const canvas = (paint: string) =>
-  `#${new Color(paint).multiplyScalar(0.42).lerp(new Color('#1c2836'), 0.42).getHexString()}`;
+  WORN: Finish = [0.57, 0, 0.05];
 
 /** What the driver wears: the cloth, its turned up cuff and a band sewn round it. */
 type Sleeve = [cloth: string, cuff: string, band: string];
@@ -69,7 +65,7 @@ interface Hand {
   /** The side the thumb is on, along the grip. */
   thumb: number;
   sleeve: Sleeve;
-  /** Colour of the canvas on its back. */
+  /** Colour of the trim round its cuff. */
   guard: string;
 }
 
@@ -88,106 +84,94 @@ function gloved(kit: CockpitKit, { elbow, grip, thumb, sleeve, guard }: Hand) {
       .addScaledVector(across, side)
       .addScaledVector(facing, out)
       .toArray() as Vec;
-  glove(kit, spot, grip, thumb, guard);
+  glove(kit, spot, grip, thumb);
   const upright = new Euler().setFromQuaternion(
     new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), along),
   );
-  cuffs(kit, wrist, along, arm.length(), upright, sleeve);
+  cuffs(kit, wrist, along, arm.length(), upright, sleeve, guard);
 }
 
 type Spot = (down: number, side: number, out: number) => Vec;
 
 /** How far apart two fingers lie on the grip. */
-const FINGER = 0.031;
+const FINGER = 0.0335;
 
-/** A rigger's glove: canvas on the back in the colour of the machine, everything else leather. */
-function glove(kit: CockpitKit, spot: Spot, grip: number, thumb: number, guard: string) {
-  // The back of the hand: broad at the knuckles, narrow at the wrist, thickest under the thumb.
+/**
+ * The glove of a duck in a cartoon: a round, stuffed hand with three fat fingers and a thumb, all
+ * of one smooth pale leather, and three darts sewn down its back.
+ */
+function glove(kit: CockpitKit, spot: Spot, grip: number, thumb: number) {
+  // The back of the hand: a cushion, broad at the knuckles and narrow at the wrist.
   const shape = [
-    [-0.04, 0.034, 0.009],
-    [-0.034, 0.045, 0.0185],
-    [-0.02, 0.049, 0.0235],
-    [-0.004, 0.0485, 0.0255],
-    [0.012, 0.0465, 0.026],
-    [0.028, 0.0425, 0.0255],
-    [0.042, 0.038, 0.0262],
-    [0.056, 0.0355, 0.0275],
+    [-0.05, 0.03, 0.004],
+    [-0.046, 0.043, 0.0155],
+    [-0.036, 0.051, 0.0245],
+    [-0.02, 0.0555, 0.0305],
+    [-0.002, 0.056, 0.0335],
+    [0.016, 0.053, 0.0335],
+    [0.032, 0.0475, 0.031],
+    [0.046, 0.041, 0.029],
+    [0.058, 0.037, 0.0285],
   ];
-  /** The skin of the hand between two angles, `lift` above the leather. */
-  const shell = (from: number, to: number, lift: number, start: number, end: number) => {
-    const steps = 46;
-    return shape.slice(start, end).map(([down, wide, thick], row, all) =>
+  const round = (v: number) => Math.sign(v) * Math.abs(v) ** 0.88;
+  const steps = 40;
+  kit.skin(
+    shape.map(([down, wide, thick]) =>
       Array.from({ length: steps + 1 }, (_, i) => {
-        const a = from + (i / steps) * (to - from),
-          round = (v: number) => Math.sign(v) * Math.abs(v) ** 0.78;
-        const side = round(Math.cos(a)) * wide;
-        // Tendons run from the wrist to the fingers, and stand out most at the knuckles.
-        const fan = MathUtils.smoothstep(-down, -0.05, 0.03),
-          tendon = Math.cos((side / (FINGER * (0.72 + 0.28 * fan))) * Math.PI * 2),
-          swell = Math.sin(a) > 0 ? tendon * 0.0021 * fan : 0;
-        // What is sewn on is tucked in all round.
-        const hem =
-          lift && (row === 0 || row === all.length - 1 || !i || i === steps) ? -0.0012 : lift;
-        const out = round(Math.sin(a)) * (thick + hem) + swell;
-        return spot(down, side * (1 + hem / wide), out);
+        const a = (i / steps) * Math.PI * 2;
+        return spot(down, round(Math.cos(a)) * wide, round(Math.sin(a)) * thick);
       }),
-    );
-  };
-  kit.skin(shell(0, Math.PI * 2, 0, 0, 8), GLOVE, WORN, true);
-  kit.skin(shell(0.42, Math.PI - 0.42, 0.0032, 2, 8), guard, CLOTH, true);
-  // Piping runs round the canvas, where it is sewn to the leather.
-  for (const a of [0.42, Math.PI - 0.42]) {
-    const round = (v: number) => Math.sign(v) * Math.abs(v) ** 0.78;
+    ),
+    GLOVE,
+    WORN,
+    true,
+  );
+  for (const i of [-1, 0, 1])
     kit.pipe(
-      shape
-        .slice(3)
-        .map(([down, wide, thick]) =>
-          spot(down, round(Math.cos(a)) * (wide + 0.0024), round(Math.sin(a)) * thick + 0.0018),
-        ),
-      0.0024,
+      [
+        [-0.03, 0.0285],
+        [-0.012, 0.0328],
+        [0.008, 0.0342],
+        [0.022, 0.0332],
+      ].map(([down, out]) =>
+        spot(down, i * 0.0205 * (1 - down * 4), out - Math.abs(i) * 0.0022 + 0.0002),
+      ),
+      0.0019,
       SEAM,
       WORN,
     );
-  }
-  // A broad strap guards the knuckles.
-  kit.skin(shell(0.1, Math.PI - 0.1, 0.0058, 1, 4), STRAP, WORN, true);
   // Around the grip, by angle: from behind it over the top and down on the far side.
   const curl = (x: number, degrees: number, off: number): Vec => {
     const a = (degrees * Math.PI) / 180,
       r = grip + off;
     return [x, Math.sin(a) * r, -Math.cos(a) * r];
   };
-  const fold = (t: number, at: number) => Math.exp(-(((t - at) / 0.03) ** 2));
   for (const i of [-1, 0, 1])
-    // Leather gathers in a fold at each joint, and swells between them.
+    // Each finger is a sausage, a little fuller at its tip.
     kit.limb(
-      [-8, 30, 76, 120, 160 + (i ? 0 : 8)].map((a) => curl(i * FINGER, a, 0.0135)),
-      (t) =>
-        0.0168 -
-        0.0036 * t * t +
-        0.0012 * Math.sin(t * Math.PI * 3) ** 2 -
-        0.003 * (fold(t, 0.34) + fold(t, 0.66)),
+      [-14, 26, 72, 118, 160 + (i ? 0 : 8)].map((a) => curl(i * FINGER, a, 0.0145)),
+      (t) => 0.0186 - 0.0014 * Math.sin(t * Math.PI * 0.9) + 0.0008 * t,
       GLOVE,
       WORN,
     );
   // It is dark where two fingers meet.
   for (const x of [-FINGER / 2, FINGER / 2])
     kit.pipe(
-      [8, 50, 96, 140].map((a) => curl(x, a, 0.0158)),
+      [4, 50, 96, 146].map((a) => curl(x, a, 0.0158)),
       0.0032,
-      '#4a2c16',
+      CLEFT,
       WORN,
     );
   // The thumb comes round the near side of the grip and hooks over it.
   kit.limb(
     [
-      [thumb * 0.028, -0.032, -grip - 0.006],
-      [thumb * 0.05, -0.02, -grip - 0.0155],
-      [thumb * 0.0635, 0.001, -grip - 0.0165],
-      [thumb * 0.067, 0.019, -grip * 0.72 - 0.0135],
-      [thumb * 0.066, grip + 0.0115, -grip * 0.15 - 0.006],
+      [thumb * 0.026, -0.036, -grip - 0.006],
+      [thumb * 0.05, -0.022, -grip - 0.017],
+      [thumb * 0.066, 0.001, -grip - 0.0185],
+      [thumb * 0.07, 0.02, -grip * 0.72 - 0.015],
+      [thumb * 0.069, grip + 0.0125, -grip * 0.15 - 0.006],
     ],
-    (t) => 0.0186 - 0.0036 * t - 0.0028 * fold(t, 0.58),
+    (t) => 0.0208 - 0.002 * t,
     GLOVE,
     WORN,
   );
@@ -200,21 +184,19 @@ function cuffs(
   length: number,
   upright: Euler,
   [cloth, cuff, band]: Sleeve,
+  trim: string,
 ) {
   const at = (down: number) => wrist.clone().addScaledVector(along, down).toArray() as Vec,
     rot: Vec = [upright.x, upright.y, upright.z];
-  // The glove opens into a stiff cuff with a rolled hem.
+  // The glove opens into a stiff cuff with a fat hem in the colour of the machine.
   kit.turned(
     [
       [0.03, 0.036],
-      [0.036, 0.04],
-      [0.0365, 0.046],
-      [0.041, 0.058],
-      [0.0485, 0.084],
-      [0.0515, 0.086],
-      [0.0525, 0.09],
-      [0.0505, 0.094],
-      [0.045, 0.092],
+      [0.037, 0.04],
+      [0.0385, 0.047],
+      [0.044, 0.06],
+      [0.052, 0.078],
+      [0.05, 0.082],
       [0.034, 0.07],
     ],
     at(0),
@@ -223,14 +205,17 @@ function cuffs(
   );
   kit.turned(
     [
-      [0.0385, 0.0445],
-      [0.0405, 0.046],
-      [0.0425, 0.054],
-      [0.04, 0.056],
+      [0.044, 0.07],
+      [0.0545, 0.0715],
+      [0.0585, 0.076],
+      [0.0595, 0.082],
+      [0.058, 0.088],
+      [0.0535, 0.0915],
+      [0.044, 0.091],
     ],
     at(0),
-    SEAM,
-    { rot, finish: WORN },
+    trim,
+    { rot, finish: SATIN },
   );
   // Feathers stick out between the glove and the sleeve, one ring over the other.
   kit.bar(at(0.05), at(length), 0.032, DOWN, PLUMAGE, 0.05, 20);
@@ -351,7 +336,7 @@ function steeringWheel(kind: VehicleKind, paint: string): Controls {
       grip: 0.0182,
       thumb: s,
       sleeve: SLEEVES[kind],
-      guard: canvas(paint),
+      guard: paint,
     });
   const wheel = new Group(),
     turn = new Group();
@@ -422,7 +407,7 @@ function trackLevers(kind: VehicleKind, paint: string): Controls {
       grip: 0.022,
       thumb: s,
       sleeve: SLEEVES[kind],
-      guard: canvas(paint),
+      guard: paint,
     });
     lever.position.set(...seen(0.5 - s * 0.128, 1.06, 0.6));
     lever.rotation.order = 'YXZ';

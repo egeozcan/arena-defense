@@ -549,6 +549,34 @@ export function harvesterTools(u: VehicleUpgrades, paint: string, turning: boole
                   accent={unique}
                   wheel={!turning}
                 />
+                {/* Each hangs in a forged yoke, pinned at both sides of its ring. */}
+                {[-1, 1].map((e) => (
+                  <group key={e} position={[s * THRESHER[0] + e * (THRESHER_R + 0.045), 0, -0.2]}>
+                    <Plate
+                      width={0.05}
+                      color={gun}
+                      outline={[
+                        [-0.17, 0.1],
+                        [-0.07, 0.7],
+                        [-0.06, 0.81],
+                        [0.06, 0.81],
+                        [0.07, 0.7],
+                        [0.17, 0.1],
+                      ]}
+                    />
+                    <Spun
+                      way={e > 0 ? 'x' : '-x'}
+                      at={[e * 0.02, THRESHER[1], 0]}
+                      color={iron}
+                      outline={[
+                        [0.062, 0],
+                        [0.062, 0.03],
+                        [0.036, 0.046],
+                        [0, 0.046],
+                      ]}
+                    />
+                  </group>
+                ))}
                 <Spun
                   way="-z"
                   at={[s * THRESHER[0], THRESHER[1], THRESHER[2] - 0.12]}
@@ -651,7 +679,7 @@ export function sprayerTank(u: VehicleUpgrades, paint: string) {
                   way="z"
                   r={0.2}
                   h={0.98}
-                  color="#f0b429"
+                  color="#f4e6bf"
                   accent={unique}
                 />
                 {[0.2, 0.8].map((z) => (

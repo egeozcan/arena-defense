@@ -266,17 +266,10 @@ export function wheelGeometry(radius: number, chains: boolean, style: RimStyle =
   ]);
   const parts = [disk, back, axle, ...rimFace(style, r)];
   if (chains) {
-    // Runs of chain cross the tread, each shackled to a cable on either side.
-    // Between two that go straight lies one that slants, so the wheel never leaves the chain.
-    for (let i = 0; i < 8; i++)
-      parts.push(
-        chainRun(r).rotateY((i * Math.PI) / 4),
-        chainRun(r, i % 2 ? 0.5 : -0.5).rotateY(((i + 0.5) * Math.PI) / 4),
-      );
-    const shackle = tint(
-      new CylinderGeometry(0.05, 0.056, 0.036, 14).scale(1, 1, 1.25),
-      UPGRADE_COLORS.traction,
-    );
+    // Runs of chain cross the tread like the rungs of a ladder, each shackled to a hoop on
+    // either side.
+    for (let i = 0; i < 8; i++) parts.push(chainRun(r).rotateY((i * Math.PI) / 4));
+    const shackle = tint(new CylinderGeometry(0.044, 0.05, 0.036, 14).scale(1, 1, 1.25), '#7b868b');
     const bolt = tint(new CylinderGeometry(0.021, 0.024, 0.03, 6), '#e4e9ea');
     for (const matrix of straps)
       for (const side of [-1, 1])
@@ -293,11 +286,11 @@ export function wheelGeometry(radius: number, chains: boolean, style: RimStyle =
     for (const side of [-1, 1])
       parts.push(
         tint(
-          // The ring lies on the shoulder of the tyre, not beside it.
-          new TorusGeometry(r * 0.845, 0.015, 6, 48)
+          // The hoop lies on the shoulder of the tyre, and is all that has the colour of the kit.
+          new TorusGeometry(r * 0.845, 0.026, 8, 48)
             .rotateX(Math.PI / 2)
             .translate(0, side * 0.216, 0),
-          '#6d7880',
+          UPGRADE_COLORS.traction,
         ),
       );
   }
@@ -351,45 +344,41 @@ export function hubGeometry(style: RimStyle = 'spoke') {
 }
 
 export function trackShoeGeometry(wide: boolean) {
-  const plate = tint(new BoxGeometry(0.54, 0.062, 0.152), '#2c373f');
-  const band = tint(
-    new BoxGeometry(wide ? 0.62 : 0.56, wide ? 0.055 : 0.035, 0.052).translate(0, 0.043, 0),
-    wide ? '#737f84' : '#55616a',
-  );
-  // Only the crest that meets the ground is rubbed bright.
-  const crest = tint(
-    new BoxGeometry(wide ? 0.6 : 0.53, 0.012, 0.02).translate(0, wide ? 0.073 : 0.064, 0),
-    '#aeb8ba',
-  );
   const pin = tint(
     new CylinderGeometry(0.029, 0.031, 0.022, 6).rotateZ(-Math.PI / 2).translate(0.277, 0, 0),
     '#bec3b3',
   );
-  if (!wide) return mergeGeometries([plate, band, crest, pin]);
-  // A bar with a slanting crown grips across the shoe. Steel does the work, and the colour of
-  // the upgrade runs along both edges of the belt as a neat line of pads.
-  const spur = tint(
-    new CylinderGeometry(0.052, 0.052, 0.6, 4)
-      .rotateZ(Math.PI / 2)
-      .scale(1, 1.55, 0.86)
-      .translate(0, 0.082, 0),
-    '#c3cbca',
-  );
-  const caps = [-1, 1].flatMap((side) => [
-    tint(new BoxGeometry(0.05, 0.075, 0.152).translate(side * 0.29, 0.006, 0), '#2f3c44'),
-    tint(
-      new BoxGeometry(0.02, 0.03, 0.15).translate(side * 0.32, 0.018, 0),
-      UPGRADE_COLORS.traction,
-    ),
-    tint(
-      new CylinderGeometry(0.018, 0.02, 0.014, 6)
-        .rotateZ((-side * Math.PI) / 2)
-        .translate(side * 0.322, -0.014, 0),
-      '#d6dcd8',
-    ),
-    tint(new BoxGeometry(0.085, 0.024, 0.112).translate(side * 0.268, 0.052, 0), '#4a5a62'),
+  if (!wide)
+    return mergeGeometries([
+      tint(new BoxGeometry(0.54, 0.062, 0.152), '#35383a'),
+      tint(new BoxGeometry(0.56, 0.035, 0.052).translate(0, 0.043, 0), '#5d6163'),
+      // Only the crest that meets the ground is rubbed bright.
+      tint(new BoxGeometry(0.53, 0.012, 0.02).translate(0, 0.064, 0), '#b3b6b2'),
+      pin,
+    ]);
+  // Cast shoes twice as thick, each with one tall cleat across it and a claw at both ends.
+  const cleat = (width: number, high: number, foot: number, top: number, hue: string) => {
+    const part = new BoxGeometry(width, high, foot),
+      at = part.getAttribute('position');
+    for (let i = 0; i < at.count; i++)
+      if (at.getY(i) > 0) at.setXYZ(i, at.getX(i) * 0.95, at.getY(i), (at.getZ(i) * top) / foot);
+    part.computeVertexNormals();
+    return tint(part.translate(0, 0.045 + high / 2, 0), hue);
+  };
+  return mergeGeometries([
+    tint(new BoxGeometry(0.64, 0.096, 0.158).translate(0, 0.004, 0), '#3b3c3d'),
+    cleat(0.66, 0.1, 0.078, 0.034, '#6f7272'),
+    tint(new BoxGeometry(0.62, 0.014, 0.036).translate(0, 0.148, 0), '#d3d4cc'),
+    ...[-1, 1].flatMap((side) => [
+      tint(new BoxGeometry(0.07, 0.066, 0.13).translate(side * 0.262, 0.068, 0), '#4e5253'),
+      tint(
+        new CylinderGeometry(0.026, 0.028, 0.016, 6)
+          .rotateZ((-side * Math.PI) / 2)
+          .translate(side * 0.327, 0, 0),
+        '#cfd3cb',
+      ),
+    ]),
   ]);
-  return mergeGeometries([plate, band, crest, pin, spur, ...caps]);
 }
 
 /** How a crawler stands on its belt: on road wheels, on a deep girder, or on a plated beam. */

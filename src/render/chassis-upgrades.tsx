@@ -470,13 +470,9 @@ export function gripKit(kind: VehicleKind, tier: number, paint: string) {
               tracked ? (
                 <>
                   {/* A tread plate over the track, on brackets, with a rubber skirt outside. */}
-                  <Paint position={[s * 0.86, 0.87, 0]} size={[0.62, 0.05, 2.1]} color={paint} />
+                  <Paint position={[s * 0.86, 0.87, 0]} size={[0.62, 0.06, 2.1]} color={gun} />
                   <Box position={[s * 1.175, 0.8, 0]} size={[0.03, 0.18, 1.9]} color={rubber} />
-                  <Paint
-                    position={[s * 1.185, 0.88, 0]}
-                    size={[0.035, 0.05, 2.1]}
-                    color={traction}
-                  />
+                  <Paint position={[s * 1.185, 0.88, 0]} size={[0.035, 0.075, 2.1]} color={paint} />
                   {[-0.8, -0.27, 0.27, 0.8].map((z) => (
                     <group key={z} position={[s * 1.198, 0.79, z]}>
                       <Paint size={[0.03, 0.12, 0.09]} color={iron} />
@@ -489,12 +485,7 @@ export function gripKit(kind: VehicleKind, tier: number, paint: string) {
                       position={[s * 0.86, 0.8, end * 1.14]}
                       rotation={[end * 0.75, 0, 0]}
                     >
-                      <Paint size={[0.6, 0.045, 0.3]} color={paint} />
-                      <Paint
-                        position={[0, 0, end * 0.15]}
-                        size={[0.62, 0.05, 0.04]}
-                        color={traction}
-                      />
+                      <Paint size={[0.6, 0.055, 0.3]} color={gun} />
                     </group>
                   ))}
                 </>
@@ -661,14 +652,6 @@ export function gripKit(kind: VehicleKind, tier: number, paint: string) {
                     r={0.036}
                     color={gun}
                   />
-                  {[-0.3, 0.3].map((z) => (
-                    <Paint
-                      key={z}
-                      position={[s * 1.24, 1.02, z]}
-                      size={[0.09, 0.09, 0.14]}
-                      color={traction}
-                    />
-                  ))}
                   {[-0.5, 0, 0.5].map((z) => (
                     <Rod
                       key={z}

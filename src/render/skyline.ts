@@ -123,8 +123,9 @@ const TOWERS = [stepped, warehouse, wedge, round, twins, warehouse, stepped];
 export function greatWheel(k: PropKit, r: number) {
   const steel = { color: '#fff3dc', ...flat },
     // Whatever stands against bright clouds has to be darker than they are.
-    spoke = { color: '#2c6fa3', ...flat },
-    red = { color: '#e5432f', ...flat },
+    spoke = { color: '#1d4d80', ...flat },
+    red = { color: '#cf2f1f', ...flat },
+    gold = { color: '#f2a513', ...flat },
     hub = r + 4.6;
   for (const s of [-1, 1]) {
     for (const e of [-1, 1]) {
@@ -139,7 +140,11 @@ export function greatWheel(k: PropKit, r: number) {
         const a = (n / turns) * Math.PI * 2;
         return [Math.cos(a) * out, hub + Math.sin(a) * out, s * 1.35];
       };
-      k.beam(at(i, r), at(i + 1.04, r), 1.15, i % 4 < 2 ? red : { color: '#ffc53d', ...flat });
+      k.beam(at(i, r), at(i + 1.04, r), 1.15, i % 4 < 2 ? red : gold);
+      // Lamps all along it, and a dark inner edge that gives the rim its thickness.
+      const [x, y, z] = at(i + 0.5, r);
+      k.ball(x, y, z + s * 0.75, 0.42, { color: '#fff6da', detail: 1, ...flat });
+      k.beam(at(i, r - 0.82), at(i + 1.04, r - 0.82), 0.5, { color: '#7c2030', ...flat });
       if (i % 2) continue;
       k.beam(at(i, r * 0.6), at(i + 2.05, r * 0.6), 0.62, spoke);
     }
@@ -185,7 +190,7 @@ export function daylight(
     hue.lerpColors(shade, lit, Math.min(1, sun * 1.5 + up * 0.35));
     // Air lies thickest over the ground.
     const far = Math.hypot(p.getX(i) - middle[0], p.getZ(i) - middle[1]);
-    const veil = 0.02 + 0.2 * Math.min(1, Math.max(0, (far - from) / (to - from)));
+    const veil = 0.01 + 0.17 * Math.min(1, Math.max(0, (far - from) / (to - from)));
     hue.lerp(air, Math.min(0.88, veil + 0.2 * Math.exp(-Math.max(0, p.getY(i)) / 9)));
     color.setXYZ(i, hue.r, hue.g, hue.b);
   }
