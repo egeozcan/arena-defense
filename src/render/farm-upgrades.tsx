@@ -837,6 +837,46 @@ export function sprayerTank(u: VehicleUpgrades, paint: string) {
             />
           ))}
           <Band at={[0, 2.16, 0]} r={0.235} wide={0.07} color={gun} />
+          {/* A cage of tube ties it all together: from the collar of the mast forward over both edges
+              of the cab, down its front posts and into the cradles of the reservoirs. */}
+          <Both>
+            {(s) => (
+              <>
+                <Bar
+                  points={[
+                    [s * 0.2, 2.17, 0],
+                    [s * 0.5, 2.2, 0.14],
+                    [s * 0.72, 2.16, 0.42],
+                    [s * 0.77, 2.12, 0.9],
+                    [s * 0.78, 1.98, 1.28],
+                    [s * 0.8, 1.72, 1.62],
+                  ]}
+                  r={0.042}
+                />
+                {[
+                  [0.745, 2.14, 0.62],
+                  [0.78, 2.02, 1.2],
+                ].map(([x, y, z]) => (
+                  <group key={z}>
+                    <Paint
+                      position={[s * (x - 0.05), y - 0.05, z]}
+                      size={[0.13, 0.05, 0.09]}
+                      color={gun}
+                    />
+                    <Band at={[s * x, y, z]} way="z" r={0.056} wide={0.06} color={iron} />
+                  </group>
+                ))}
+                <Paint position={[s * 0.8, 1.7, 1.66]} size={[0.16, 0.06, 0.2]} color={paint} />
+                <Bolts
+                  at={[
+                    [s * 0.75, 1.732, 1.72],
+                    [s * 0.85, 1.732, 1.72],
+                  ]}
+                  r={0.018}
+                />
+              </>
+            )}
+          </Both>
           <Both>
             {(s) => (
               <>
@@ -1645,12 +1685,43 @@ export function blowerTools(u: VehicleUpgrades, paint: string) {
       )}
       {u.unique >= 3 && (
         <group name="specialist-blower-stage-3">
+          {/* One yoke over the drum carries both fans, so they are a crown on it and not two ears. */}
+          <Arch
+            position={[0, 0, -0.02]}
+            r={1.03}
+            thick={0.1}
+            wide={0.24}
+            from={Math.PI / 2 - 0.74}
+            to={Math.PI / 2 + 0.74}
+            color={paint}
+          />
+          <Arch
+            position={[0, 0, -0.02]}
+            r={1.09}
+            thick={0.05}
+            wide={0.1}
+            from={Math.PI / 2 - 0.7}
+            to={Math.PI / 2 + 0.7}
+            color={gun}
+          />
+          {[-0.42, -0.14, 0.14, 0.42].map((a) => (
+            <group key={a} rotation={[0, 0, a]}>
+              <Bolts
+                r={0.02}
+                at={[
+                  [0, 1.082, 0.065],
+                  [0, 1.082, -0.105],
+                ]}
+              />
+            </group>
+          ))}
           <Both>
             {(s) => (
               <>
                 {/* Two small fans in cream shells, each in a fork on a pylon from the drum. */}
                 <group position={[s * SIDE_FAN[0], SIDE_FAN[1], 0]}>
-                  <Turbine at={[0, 0, 0]} r={0.27} color="#f3e2bd" accent={gold} />
+                  <Turbine at={[0, 0, 0]} r={0.27} color={paint} accent={gold} />
+                  <Hoop at={[0, 0, 0.13]} way="z" r={0.285} wide={0.05} color="#f3e2bd" />
                   <group rotation={[0, 0, -s * 0.72]}>
                     <group rotation={[0, Math.PI / 2, 0]}>
                       <Arch

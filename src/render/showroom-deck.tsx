@@ -174,7 +174,7 @@ export function deckMaterial(map: Texture, deck: Deck) {
     map,
     // Oiled steel under warm lamps: cool enough that they do not turn it brown, and just pale
     // enough that dark tyres and their shade stand out against it.
-    color: new Color(0.74, 0.96, 1.26),
+    color: new Color(1.06, 1.2, 1.42),
     // The lamps behind the stand would glare on anything smoother; the mirror does the shining.
     roughness: 0.95,
     metalness: 0,

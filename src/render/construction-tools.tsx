@@ -1015,7 +1015,8 @@ function Mixer({ kind, c, tool, reel, upper, tiers }: VehicleToolProps) {
         </group>
       ))}
       <Paint position={[0, 1.333, -0.56]} size={[1.653, 0.188, 2.079]} color={steel} />
-      <group position={[0, 2.209, -0.53]} rotation={[0.115, 0, 0]}>
+      {/* The drum is what this machine is about: it leans back and bulges over the bed. */}
+      <group position={[0, 2.35, -0.6]} rotation={[0.25, 0, 0]} scale={1.15}>
         <group ref={reel} userData={{ dynamic: true }}>
           <mesh rotation={[Math.PI / 2, 0, 0]} castShadow receiveShadow>
             <latheGeometry args={[drumProfile, 36]} />
@@ -1074,16 +1075,16 @@ function Mixer({ kind, c, tool, reel, upper, tiers }: VehicleToolProps) {
         <group key={side}>
           <Hose
             points={[
-              [side * 0.727, 1.34, 0.265],
-              [side * 0.825, 2.216, 0.143],
-              [side * 0.634, 2.856, 0.107],
-              [side * 0.278, 3.027, 0],
+              [side * 0.76, 1.34, 0.265],
+              [side * 0.93, 2.16, 0.2],
+              [side * 0.74, 2.86, 0.14],
+              [side * 0.28, 3.04, 0],
             ]}
             radius={0.083}
             color={c}
           />
-          <Paint position={[side * 0.727, 1.487, 0.258]} size={[0.24, 0.246, 0.252]} color={ink} />
-          <Pin position={[side * 0.727, 1.516, 0.262]} width={0.264} radius={0.077} />
+          <Paint position={[side * 0.76, 1.487, 0.258]} size={[0.24, 0.246, 0.252]} color={ink} />
+          <Pin position={[side * 0.76, 1.516, 0.262]} width={0.264} radius={0.077} />
           <Rod
             from={[side * 0.696, 1.436, -1.285]}
             to={[side * 0.696, 1.44, 0.345]}
@@ -1092,16 +1093,16 @@ function Mixer({ kind, c, tool, reel, upper, tiers }: VehicleToolProps) {
           />
           <Rod
             from={[side * 0.697, 1.358, -1.169]}
-            to={[side * 0.483, 2.439, -1.456]}
+            to={[side * 0.5, 2.66, -1.62]}
             radius={0.076}
             color={ink}
           />
         </group>
       ))}
-      <Pin position={[0, 2.326, -1.451]} width={1.036} radius={0.136} />
+      <Pin position={[0, 2.52, -1.6]} width={1.07} radius={0.136} />
       <Seam at={[0, 1.13, 1.7]} long={1.02} />
       {/* The way up to wash out the drum. */}
-      <Ladder at={[0.5, 2.5, -1.6]} turn={[0.12, Math.PI, 0]} w={0.3} h={1.2} rungs={5} />
+      <Ladder at={[0.5, 2.6, -1.72]} turn={[0.12, Math.PI, 0]} w={0.3} h={1.2} rungs={5} />
       <group ref={upper} userData={{ dynamic: true }} position={[0, SPOUT.height, 0]}>
         <Rod from={[0, -0.42, 0]} to={[0, -0.164, 0]} radius={0.32} color={steel} segments={24} />
         <Rod from={[0, -0.381, 0]} to={[0, -0.302, 0]} radius={0.371} color={gold} segments={24} />

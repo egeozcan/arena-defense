@@ -201,6 +201,9 @@ const fragmentShader = /* glsl */ `
       float head = param * 2.0 - 1.0;
       float t = clamp((angle / 1.25 - head + 1.1) / 1.1, 0.0, 1.0) * step(angle / 1.25, head);
       a = smoothstep(1.0, 0.95, r) * smoothstep(1.0 - 0.34 * t - 0.02, 1.0 - 0.1 * t, r) * t;
+      // Drawn with a dry brush: it breaks up into lines that end one after the other.
+      float line = cloudy(vec2(r * 34.0, 3.0));
+      a *= 0.25 + 0.75 * smoothstep(0.75 - 0.75 * t, 1.0 - 0.75 * t, line);
     } else if (shape == 10) {
       // A thin rim, a turning track of segments inside it and light that gathers at both.
       float turn = (atan(vP.y, vP.x) + param) * 0.1591549;

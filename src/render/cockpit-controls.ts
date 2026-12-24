@@ -28,11 +28,11 @@ const /** Feathers are neither lacquer nor padding, and the roof keeps the sun o
   DOWNY: Finish = [0.77, 0, 0.09],
   CLOTH: Finish = [0.92, 0, 0.03],
   /** The pale buckskin of a glove, and the thread that holds it together. */
-  BUCKSKIN = '#f0d9ae',
+  BUCKSKIN = '#dba662',
   SEAM = '#fff4d6',
   /** The second layer round its finger tips, and the welt between leather and canvas. */
-  TIP = '#c08a50',
-  PIPING = '#8d5a30',
+  TIP = '#8a5530',
+  PIPING = '#6e4222',
   HIDE: Finish = [0.8, 0, 0.05];
 
 /** The canvas on the back of the gloves: always a colour that stands out from the machine. */
@@ -93,7 +93,8 @@ interface Hand {
 /** A sleeve, a ruff of feathers that sticks out of it, and a glove that holds on to something. */
 function winged(kit: CockpitKit, hand: Hand) {
   const { elbow, grip, sleeve, feathers, guard } = hand,
-    wrist = new Vector3(0, -0.026, -grip - 0.024),
+    // The knuckles stand level with the grip: one sees them, and the fingers bend away behind it.
+    wrist = new Vector3(0, -0.008, -grip - 0.029),
     arm = new Vector3(...elbow).sub(wrist),
     along = arm.clone().normalize(),
     facing = new Vector3(0, 0, -1).addScaledVector(along, along.z).normalize(),
@@ -117,7 +118,7 @@ type Spot = (down: number, side: number, out: number) => Vec;
 
 /** How far apart two fingers lie on the grip, and how thick they are. */
 const FINGER = 0.0385,
-  THICK = 0.0198;
+  THICK = 0.0208;
 /** So far down from the knuckles reaches the leather. */
 const YOKE = 0.031;
 /** The back of the glove from the knuckles to the wrist: how far down, how wide and how thick. */
@@ -224,6 +225,52 @@ function glove(
       HIDE,
       across,
     );
+  }
+  // Over every knuckle a padded cap, and one on the next joint of the finger, both quilted in the
+  // canvas of the back. Between them the leather is creased from closing around things.
+  for (const i of [-1, 0, 1]) {
+    const x = i * FINGER,
+      up = i ? 0 : 0.0035;
+    const cap = (path: Vec[]) => {
+      kit.limb(
+        path,
+        (t) => THICK * 0.86 * Math.sqrt(Math.max(0.02, 1 - (2 * t - 1) ** 2)),
+        canvas,
+        CLOTH,
+        across,
+      );
+    };
+    cap([
+      spot(0.024, i * 0.031, 0.017),
+      spot(0.014, i * 0.032, 0.0225),
+      spot(0.003, i * 0.033, 0.0245 + up),
+      curl(x, 30, THICK + 0.0215 + up),
+      curl(x, 40, THICK + 0.0185 + up),
+    ]);
+    cap([68, 78, 88, 98, 108].map((a) => curl(x, a, THICK + 0.0115 + up * 0.6)));
+    for (const [angle, off] of [
+      [55, 0.0118],
+      [63, 0.0108],
+      [118, 0.0035],
+    ]) {
+      const [, y, z] = curl(x, angle, THICK + off + up * 0.8),
+        [, y0, z0] = curl(x, angle, 0),
+        far = Math.hypot(y - y0, z - z0),
+        [ny, nz] = [(y - y0) / far, (z - z0) / far];
+      kit.pipe(
+        [-68, -34, 0, 34, 68].map((d): Vec => {
+          const a = (d * Math.PI) / 180;
+          return [
+            x + Math.sin(a) * (THICK + 0.0004),
+            y + ny * Math.cos(a) * (THICK + 0.0004),
+            z + nz * Math.cos(a) * (THICK + 0.0004),
+          ];
+        }),
+        0.0013,
+        '#7a4a25',
+        HIDE,
+      );
+    }
   }
   // Hardly any light falls between two fingers.
   for (const e of [-0.5, 0.5]) {

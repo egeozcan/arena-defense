@@ -44,10 +44,6 @@ export function facing(kit: CockpitKit, p: Vec, build: () => void) {
   );
 }
 
-// They stand clear of the padding, so that nothing cuts into their rims.
-export const LEFT_DIAL = seen(0.226, 0.884, 0.58),
-  RIGHT_DIAL = seen(0.774, 0.884, 0.58);
-export const DIAL_RADIUS = 0.049;
 /** Printed faces are lit a little from behind, and have no grain. */
 const PRINT: Finish = [0.6, 0, 0.14];
 /** Every crew chose its own leather. */
@@ -73,6 +69,67 @@ const MAKERS: Record<VehicleKind, Maker> = {
   sprayer: 'coachworks',
   blower: 'coachworks',
   mixer: 'coachworks',
+};
+
+interface Dial {
+  at: Vec;
+  r: number;
+}
+interface Layout {
+  speed: Dial;
+  tool: Dial;
+  /** The instrument that no other crew has. */
+  own: Dial;
+  vent: Vec;
+  caution: Vec;
+  label: Vec;
+}
+/**
+ * Each maker has an idea of his own of where things belong. All of it stands clear of the padding,
+ * so that nothing cuts into a rim.
+ */
+const LAYOUTS: Record<Maker, Layout> = {
+  // Evenly to both sides, like the handles of a sideboard.
+  saddler: {
+    speed: { at: seen(0.226, 0.884, 0.58), r: 0.049 },
+    tool: { at: seen(0.774, 0.884, 0.58), r: 0.049 },
+    own: { at: seen(0.648, 0.885, 0.69), r: 1 },
+    vent: seen(0.354, 0.885, 0.7),
+    caution: seen(0.075, 0.905, 0.56),
+    label: seen(0.925, 0.905, 0.56),
+  },
+  // Two boxes bolted side by side, as in a switch room, and a large device facing them.
+  foundry: {
+    speed: { at: seen(0.258, 0.888, 0.58), r: 0.0425 },
+    tool: { at: seen(0.112, 0.893, 0.57), r: 0.0425 },
+    own: { at: seen(0.748, 0.89, 0.6), r: 1.5 },
+    vent: seen(0.656, 0.885, 0.72),
+    caution: seen(0.905, 0.862, 0.57),
+    label: seen(0.905, 0.955, 0.555),
+  },
+  // One huge gauge that shouts, and a small one that keeps it company.
+  boilermaker: {
+    speed: { at: seen(0.222, 0.872, 0.58), r: 0.062 },
+    tool: { at: seen(0.806, 0.898, 0.575), r: 0.038 },
+    own: { at: seen(0.7, 0.888, 0.62), r: 1.25 },
+    vent: seen(0.354, 0.9, 0.74),
+    caution: seen(0.06, 0.93, 0.56),
+    label: seen(0.93, 0.905, 0.56),
+  },
+  // The large dial for the road, the small one for the rest.
+  coachworks: {
+    speed: { at: seen(0.232, 0.88, 0.58), r: 0.054 },
+    tool: { at: seen(0.782, 0.89, 0.58), r: 0.043 },
+    own: { at: seen(0.66, 0.885, 0.66), r: 1.15 },
+    vent: seen(0.354, 0.885, 0.7),
+    caution: seen(0.07, 0.905, 0.56),
+    label: seen(0.925, 0.905, 0.56),
+  },
+};
+/** The two dials with a needle: speed, and how hard the tool works. */
+export const dials = (kind: VehicleKind) => {
+  const { speed, tool } = LAYOUTS[MAKERS[kind]];
+  return [speed, tool];
 };
 
 type Housing = (kit: CockpitKit, r: number, paint: string, kind: VehicleKind, side: number) => void;
@@ -245,9 +302,14 @@ const HOUSINGS: Record<Maker, Housing> = {
   },
 };
 
-function pod(kit: CockpitKit, p: Vec, face: 'dial' | 'gauge', paint: string, kind: VehicleKind) {
-  facing(kit, p, () => {
-    const r = DIAL_RADIUS;
+function pod(
+  kit: CockpitKit,
+  { at, r }: Dial,
+  face: 'dial' | 'gauge',
+  paint: string,
+  kind: VehicleKind,
+) {
+  facing(kit, at, () => {
     HOUSINGS[MAKERS[kind]](kit, r, paint, kind, face === 'dial' ? -1 : 1);
     kit.ring(r * 1.12, 0.0072, [0, 0, -0.03], SILVER, { finish: CHROME });
     kit.disc(face, r * 1.055, [0, 0, 0.001], { finish: PRINT });
@@ -319,7 +381,7 @@ function riveted(kit: CockpitKit, print: Decal, wide: number, high: number, lean
   });
 }
 /** A round nozzle for cool air, its slats turned to the driver. */
-function vent(kit: CockpitKit, p: Vec) {
+function nozzle(kit: CockpitKit, p: Vec) {
   facing(kit, p, () => {
     const r = 0.036;
     kit.turned(
@@ -459,16 +521,18 @@ const SECTIONS: Record<Maker, [number, number][]> = {
 
 /** Tells the light what stands on the dash. */
 function standing(kind: VehicleKind) {
-  const wide = MAKERS[kind] === 'foundry' ? 1.45 : 1.62;
+  const wide = MAKERS[kind] === 'foundry' ? 1.45 : 1.62,
+    { speed, tool, own, vent, caution, label } = LAYOUTS[MAKERS[kind]],
+    beside = ([x, y, z]: Vec, by: number): Vec => [x + by, y, z];
   const stands: [Vec, number][] = [
-    [LEFT_DIAL, DIAL_RADIUS * wide],
-    [RIGHT_DIAL, DIAL_RADIUS * wide],
-    [seen(0.354, 0.885, 0.7), 0.05],
-    [seen(0.648, 0.885, 0.69), 0.04],
-    [seen(0.055, 0.905, 0.565), 0.036],
-    [seen(0.1, 0.905, 0.565), 0.036],
-    [seen(0.9, 0.905, 0.565), 0.028],
-    [seen(0.955, 0.905, 0.565), 0.028],
+    [speed.at, speed.r * wide],
+    [tool.at, tool.r * wide],
+    [vent, 0.05],
+    [own.at, 0.04 * own.r],
+    [beside(caution, 0.024), 0.036],
+    [beside(caution, -0.024), 0.036],
+    [beside(label, 0.03), 0.028],
+    [beside(label, -0.03), 0.028],
   ];
   stands.forEach(([p, r], i) => cabinSun.uStands.value[i].set(p[0], p[1], p[2] + r * 0.35, r));
 }
@@ -478,7 +542,8 @@ export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrad
   const kit = new CockpitKit(kind);
   // The padded top: one long roll, bowed away from the driver in the middle.
   const maker = MAKERS[kind],
-    section = SECTIONS[maker];
+    section = SECTIONS[maker],
+    { speed, tool, own, vent, caution, label } = LAYOUTS[maker];
   const roll: Roll = (points, _hue, grow = 0) => {
     const rows: Vec[][] = [];
     for (let i = 0; i <= 32; i++) {
@@ -522,13 +587,13 @@ export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrad
     maker === 'saddler' ? CREAM : SILVER,
     maker === 'saddler' ? SATIN : CHROME,
   );
-  pod(kit, LEFT_DIAL, 'dial', paint, kind);
-  pod(kit, RIGHT_DIAL, 'gauge', paint, kind);
-  // A lamp per upgrade path under the right gauge, in its colour: dark glass until the first tier.
-  facing(kit, RIGHT_DIAL, () => {
+  pod(kit, speed, 'dial', paint, kind);
+  pod(kit, tool, 'gauge', paint, kind);
+  // A lamp per upgrade path under the gauge of the tool, in its colour: dark glass until the first tier.
+  facing(kit, tool.at, () => {
     (['attack', 'speed', 'traction', 'unique'] as const).forEach((path, i) => {
       const a = -Math.PI / 2 + (i - 1.5) * 0.33,
-        r = DIAL_RADIUS * (maker === 'foundry' ? 1.55 : 1.9);
+        r = Math.max(tool.r * (maker === 'foundry' ? 1.55 : 1.9), 0.066);
       const [x, y] = [Math.cos(a) * r, Math.sin(a) * r];
       kit.turned(
         [
@@ -559,11 +624,13 @@ export function buildDash(kind: VehicleKind, paint: string, tiers: VehicleUpgrad
   if (maker === 'saddler') stitches(kit, roll);
   else trims(kit, roll, maker);
   console(kit, paint);
-  vent(kit, seen(0.354, 0.885, 0.7));
-  facing(kit, seen(0.648, 0.885, 0.69), () => buildSignature(kit, kind, paint));
+  nozzle(kit, vent);
+  facing(kit, own.at, () =>
+    kit.at([0, 0, 0], [0, 0, 0], () => buildSignature(kit, kind, paint), [own.r, own.r, own.r]),
+  );
   // Plates riveted beside the dials.
-  facing(kit, seen(0.075, 0.905, 0.56), () => riveted(kit, 'caution', 0.108, 0.052, 0.03));
-  facing(kit, seen(0.925, 0.905, 0.56), () => riveted(kit, 'label', 0.13, 0.032, -0.02));
+  facing(kit, caution, () => riveted(kit, 'caution', 0.108, 0.052, 0.03));
+  facing(kit, label, () => riveted(kit, 'label', 0.13, 0.032, -0.02));
   // Shoulders of the bodywork left and right, each with a lamp that points down the road.
   kit.shade = [-1.1, -0.45, 0.35];
   for (const s of [-1, 1]) {
@@ -750,8 +817,8 @@ const pane = {
     }`,
 };
 /** Domed glass over a dial: the light of the window in it, and hardly anything else. */
-export function buildGlass(p: Vec) {
-  const r = DIAL_RADIUS * 1.1,
+export function buildGlass({ at: p, r: size }: Dial) {
+  const r = size * 1.1,
     // A flat cap of a sphere, stretched to the size of the dial.
     dome = new SphereGeometry(1, 32, 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(-Math.PI / 2),
     glass = new Mesh(
@@ -815,9 +882,8 @@ export function buildDuck(kind: VehicleKind, paint: string) {
 }
 
 /** Needle of a gauge, pointing up at rest. */
-export function buildNeedle(kind: VehicleKind) {
+export function buildNeedle(kind: VehicleKind, r: number) {
   const kit = new CockpitKit(kind);
-  const r = DIAL_RADIUS;
   kit.plate(
     [
       [-0.0062, -r * 0.18],

@@ -1141,8 +1141,8 @@ export function plateTexture(gl: WebGLRenderer) {
 function paintPlate(ctx: Draw) {
   const rng = new Random(31);
   const TAU = Math.PI * 2;
-  // Dark and rubbed dull: the stand is there to show something else.
-  ctx.fillStyle = '#5b5c66';
+  // Pale enough that whatever stands on it throws a shadow one can see.
+  ctx.fillStyle = '#93949e';
   ctx.fillRect(0, 0, 1024, 1024);
   ctx.lineCap = 'round';
   const ring = (radius: number, width: number, color: string) => {

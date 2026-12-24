@@ -225,15 +225,18 @@ const OIL = /* glsl */ `
       float sheet = smoothstep(0.5, 0.72, puff(p * vec2(0.5, 0.9) + 17.0) + 0.16 * (puff(q * 3.0) - 0.5));
       float veil = max(sheet * 0.8, smoothstep(0.03, 0.1, shore) * smoothstep(0.5, 0.16, shore));
       c = mix(vec3(0.034, 0.024, 0.028), vec3(0.055, 0.036, 0.05), puff(q)) + band * veil * 0.13;
-      sky = mix(vec3(dot(sky, vec3(0.3, 0.5, 0.2))), sky, 0.8) * vec3(0.94, 0.87, 0.85);
-      sky = mix(sky, sky * (0.45 + 1.0 * band), 0.6 * veil);
+      // White clouds hang in it, and between them it is as deep as the sky.
+      vec2 drift = vec2(p.x * 0.55, p.y * 1.25) + 9.0;
+      float cloud = puff(drift) * 0.62 + puff(drift * 2.3 + 4.0) * 0.26 + puff(drift * 5.0) * 0.12;
+      sky = mix(sky * vec3(0.62, 0.66, 0.76), vec3(0.98, 0.95, 0.92), smoothstep(0.46, 0.6, cloud) * 0.72);
+      sky = mix(sky, sky * (0.5 + 0.95 * band), 0.5 * veil);
     }
     c = mix(c, sky, isOrthographic ? clamp(0.13 + 0.95 * fresnel + bend * 0.16, 0.0, 0.82)
-      : clamp(0.1 + 1.25 * fresnel, 0.0, 0.78) * smoothstep(0.0, 0.12, shore));
+      : clamp(0.1 + 1.25 * fresnel, 0.0, 0.78) * smoothstep(-0.02, 0.07, shore));
     // The swollen edge gleams on the side of the sun.
     if (!isOrthographic)
-      c += vec3(1.0, 0.92, 0.76) * smoothstep(0.11, 0.05, shore) * smoothstep(0.01, 0.045, shore)
-        * smoothstep(0.35, 0.7, puff(p * 2.3 + 31.0)) * (0.1 + 0.6 * max(0.0, dot(normalize(vShore.yz + 1e-4), normalize(uSun.xz))));
+      c += vec3(1.0, 0.92, 0.76) * smoothstep(0.13, 0.06, shore) * smoothstep(0.01, 0.045, shore)
+        * smoothstep(0.2, 0.6, puff(p * 2.3 + 31.0)) * (0.22 + 0.6 * max(0.0, dot(normalize(vShore.yz + 1e-4), normalize(uSun.xz))));
     c += vec3(1.0, 0.93, 0.78) * (pow(sun, 260.0) * 1.6 + pow(sun, 24.0) * 0.26) * (isOrthographic ? 1.0 - bend : 1.0);
     if (isOrthographic) {
       // A pale piece of sky drifts across the middle, so that no slick looks like a hole.
@@ -249,7 +252,7 @@ const OIL = /* glsl */ `
     float a = isOrthographic ? mix(0.62, 0.985, smoothstep(0.0, 0.1, shore)) : smoothstep(0.0, 0.025, shore) * 0.97;
     if (!isOrthographic) {
       float wet = 0.42 * smoothstep(0.0, 0.24, soaked + 0.12 * (puff(p * 5.0) - 0.5));
-      c = mix(vec3(0.13, 0.075, 0.045), c, a);
+      c = mix(vec3(0.24, 0.14, 0.08), c, a);
       a = max(a, wet);
     }`;
 const RAIN = /* glsl */ `
@@ -284,7 +287,7 @@ function liquid(kind: 'oil' | 'rain') {
     vertexShader,
     fragmentShader: fragmentShader.replace('BODY', oil ? OIL : RAIN),
     defines: oil
-      ? { RIM: '0.24', STEEP: '1.15', RIPPLE: '0.05', SOFT: '0.35' }
+      ? { RIM: '0.24', STEEP: '1.15', RIPPLE: '0.05', SOFT: '3.2' }
       : { RIM: '0.1', STEEP: '0.4', RIPPLE: '0.055', SOFT: '1.0' },
     transparent: true,
     depthWrite: false,

@@ -173,57 +173,90 @@ export function crookedMill(k: PropKit, s: number) {
   });
 }
 
-/** It starts high between the eyes, slopes down and broadens like a spoon, and it smiles. */
+/**
+ * It starts between the eyes, slopes down and broadens like a spoon, and its corners are drawn up
+ * into a smile. The lower half drops a little, so that one sees it is a bill and no pair of lips.
+ */
 function duckBill(k: PropKit, s: number) {
-  const half = (
-    /** From the face to the tip: how far ahead, half its width, its height, and how thick it is. */
-    line: [ahead: number, wide: number, y: number, over: number, under: number][],
-    color: string,
-  ) =>
+  /** From the face to the tip: how far ahead, half its width, its height, and how thick it is. */
+  type Cut = [ahead: number, wide: number, y: number, over: number, under: number];
+  const half = (line: Cut[], color: string, smile: number) => {
+    const last = line[line.length - 1][0],
+      first = line[0][0];
     k.drawn(
-      line.map(([ahead, wide, y, over, under], i) =>
+      line.map(([ahead, wide, y, over, under]) =>
         Array.from({ length: 40 }, (_, j) => {
           const a = (j / 40) * Math.PI * 2,
             [side, up] = [Math.cos(a), Math.sin(a)];
-          const grin = 0.3 * side * side * (1 - i / (line.length - 1));
-          return [
-            side * wide * s,
-            (y + grin + up * (up > 0 ? over : under)) * s,
-            // Rounded in plan: the middle runs ahead of the corners.
-            (ahead - 0.42 * side * side) * s,
-          ];
+          const grin = smile * side * side * Math.min(1, ((last - ahead) / (last - first)) * 1.6);
+          return [side * wide * s, (y + grin + up * (up > 0 ? over : under)) * s, ahead * s];
         }),
       ),
       { color, made: 'plain' },
     );
+  };
   half(
     [
-      [1.7, 0.3, 6.04, 0.16, 0.4],
-      [1.98, 0.42, 5.86, 0.24, 0.42],
-      [2.28, 0.62, 5.5, 0.32, 0.34],
-      [2.6, 0.86, 5.12, 0.34, 0.24],
-      [2.92, 1.02, 4.84, 0.28, 0.16],
-      [3.2, 0.98, 4.72, 0.2, 0.11],
-      [3.38, 0.66, 4.72, 0.13, 0.08],
-      [3.46, 0.02, 4.74, 0.01, 0.01],
+      [1.7, 0.34, 5.86, 0.2, 0.5],
+      [1.98, 0.5, 5.66, 0.26, 0.42],
+      [2.28, 0.76, 5.36, 0.32, 0.22],
+      [2.58, 0.98, 5.13, 0.33, 0.12],
+      [2.86, 1.08, 4.99, 0.3, 0.09],
+      [3.1, 1.06, 4.92, 0.26, 0.08],
+      [3.3, 0.94, 4.89, 0.21, 0.07],
+      [3.44, 0.7, 4.88, 0.15, 0.06],
+      [3.52, 0.38, 4.88, 0.09, 0.04],
+      [3.55, 0.02, 4.88, 0.01, 0.01],
     ],
-    '#ff8a1f',
+    '#ff8f22',
+    0.2,
   );
   half(
     [
-      [1.6, 0.62, 4.98, 0.12, 0.26],
-      [2.0, 0.74, 4.8, 0.1, 0.26],
-      [2.4, 0.78, 4.62, 0.09, 0.22],
-      [2.72, 0.66, 4.53, 0.08, 0.17],
-      [2.94, 0.4, 4.52, 0.06, 0.11],
-      [3.04, 0.02, 4.54, 0.01, 0.01],
+      [1.6, 0.6, 4.86, 0.06, 0.26],
+      [2.1, 0.78, 4.62, 0.05, 0.2],
+      [2.5, 0.82, 4.5, 0.05, 0.16],
+      [2.8, 0.74, 4.44, 0.05, 0.13],
+      [3.0, 0.52, 4.43, 0.04, 0.1],
+      [3.1, 0.26, 4.44, 0.03, 0.06],
+      [3.14, 0.02, 4.45, 0.01, 0.01],
     ],
-    '#e56f12',
+    '#e8740f',
+    0.24,
   );
   const soft = { detail: 3, smooth: true, made: 'plain' as const };
-  k.ball(0, 4.96 * s, 1.92 * s, 0.66 * s, { ...soft, color: '#8d2a22', flat: 0.4 });
+  // Dark inside, with a tongue.
+  k.ball(0, 4.86 * s, 1.95 * s, 0.76 * s, { ...soft, color: '#6e1d1d', flat: 0.42 });
+  k.ball(0, 4.62 * s, 2.36 * s, 0.44 * s, { ...soft, color: '#e2584a', flat: 0.3, rx: 0.2 });
   for (const x of [-1, 1])
-    k.ball(x * 0.2 * s, 5.78 * s, 2.36 * s, 0.075 * s, { ...soft, color: '#a8460c', flat: 0.6 });
+    k.ball(x * 0.24 * s, 5.68 * s, 2.36 * s, 0.09 * s, {
+      ...soft,
+      color: '#9c3f08',
+      flat: 0.55,
+      rx: 0.5,
+      rz: x * -0.4,
+    });
+}
+
+/** Feathers cut into the breast, row over row like tiles, each a little paler than its neighbour. */
+function breastFeathers(k: PropKit, s: number) {
+  for (let row = 0; row < 4; row++) {
+    const down = 0.42 - row * 0.3;
+    for (let i = 0; i < 7 - (row % 2); i++) {
+      const turn = (i - (6 - (row % 2)) / 2) * 0.27,
+        [reach, y] = [Math.cos(down) * 1.62, Math.sin(down) * 1.5];
+      k.group(0, 2.82 * s, 0.56 * s, turn, () =>
+        k.ball(0, y * s, reach * s, 0.3 * s, {
+          color: (i + row) % 2 ? '#ffe07a' : '#ffd658',
+          detail: 3,
+          smooth: true,
+          made: 'plain',
+          flat: 0.26,
+          rx: Math.PI / 2 - down - 0.34,
+        }),
+      );
+    }
+  }
 }
 
 /** A bath duck the size of a house, on a trailer: the pride of the county. It faces +z. */
@@ -265,17 +298,9 @@ export function countyDuck(k: PropKit, s: number) {
       rx: -0.3,
     });
   k.ball(0, 5.4 * s, 0.7 * s, 1.62 * s, down);
-  // A paler breast, one tuft that the wind has ruffled, long feathers along the wings.
-  k.ball(0, 2.82 * s, 0.56 * s, 1.6 * s, { ...down, color: '#ffdb62', flat: 0.92 });
-  for (const i of [-1, 0, 1])
-    k.ball(i * 0.27 * s, (2.62 + Math.abs(i) * 0.09) * s, 2.08 * s, 0.24 * s, {
-      ...down,
-      detail: 3,
-      color: '#ffcf48',
-      flat: 1.25,
-      rx: -0.32,
-      rz: i * 0.5,
-    });
+  // A paler breast in feathers, and long ones along the wings.
+  k.ball(0, 2.82 * s, 0.56 * s, 1.6 * s, { ...down, color: '#ffd44e', flat: 0.92 });
+  breastFeathers(k, s);
   for (const x of [-1, 1])
     for (let i = 0; i < 4; i++)
       k.ball(x * (2.42 - i * 0.05) * s, (2.4 + i * 0.36) * s, (-1.5 - i * 0.12) * s, 0.5 * s, {
@@ -290,7 +315,8 @@ export function countyDuck(k: PropKit, s: number) {
   for (const x of [-1, 1]) {
     // Tall eyes set into the head, under raised lids.
     k.ball(x * 0.76 * s, 5.94 * s, 1.68 * s, 0.52 * s, { ...down, color: '#fffdf6', flat: 1.28 });
-    k.ball(x * 0.68 * s, 5.92 * s, 1.98 * s, 0.35 * s, { ...down, color: '#1f2738', flat: 1.28 });
+    k.ball(x * 0.69 * s, 5.93 * s, 1.93 * s, 0.375 * s, { ...down, color: '#3f7fb5', flat: 1.28 });
+    k.ball(x * 0.68 * s, 5.92 * s, 2.03 * s, 0.3 * s, { ...down, color: '#1a2132', flat: 1.28 });
     k.ball(x * 0.68 * s + 0.12 * s, 6.14 * s, 2.27 * s, 0.11 * s, { ...down, color: '#ffffff' });
     k.ball(x * 0.68 * s - 0.1 * s, 5.76 * s, 2.29 * s, 0.05 * s, { ...down, color: '#ffffff' });
     // Pink with pride.

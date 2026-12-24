@@ -44,7 +44,7 @@ const LAMPS: Lamp[] = [
   { at: [6, 7, 11], color: tint([1, 0.86, 0.7], 0.6), reach: 16, size: 1.4 },
 ];
 // Kept low: the room is a backdrop, and the lamps pick out what is worth a look.
-const SKY = [0.27, 0.33, 0.45] as const;
+const SKY = [0.22, 0.275, 0.39] as const;
 const GROUND = [0.29, 0.265, 0.27] as const;
 const BACK_WALL = -6.2;
 

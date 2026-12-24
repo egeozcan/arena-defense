@@ -198,14 +198,29 @@ const sheen = /* glsl */ `
     vec3 hue = diffuseColor.rgb / max(0.04, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
     vec3 broad = vec3(0.62, 0.76, 1.0) * sky * 0.08 + vec3(0.9, 0.95, 1.0) * horizon * 0.07
       + vec3(0.95, 0.9, 0.92) * floorward * smoothstep(-0.18, -0.54, seen.y) * 0.16;
-    vec3 light = broad * mix(hue, vec3(1.0), 0.14) + vec3(1.0, 0.95, 0.84) * strip * 0.34;
+    // A second, narrow lamp hangs above the first. Two parallel edges are what tells lacquer from
+    // plastic.
+    float thin = smoothstep(soft, 0.0, abs(seen.y - 0.76) - 0.022);
+    vec3 light = broad * mix(hue, vec3(1.0), 0.14) + vec3(1.0, 0.95, 0.84) * (strip * 0.5 + thin * 0.34);
     // At a flat angle it would lie over the whole panel like chalk, so it grows only a little.
     reflectedLight.indirectSpecular += light * (0.5 + 0.75 * graze) * (1.0 - dull);
     float skirting = smoothstep(0.02, -0.06, seen.y) * smoothstep(-0.4, -0.16, seen.y);
     reflectedLight.indirectDiffuse *= 1.0 - 0.32 * ground - 0.25 * skirting;
     reflectedLight.directDiffuse *= 1.0 - 0.16 * skirting;
   }`;
+/** Moulded roofs have no lacquer: the same lamp lies on them as one broad soft light. */
+const silk = /* glsl */ `
+  #include <lights_fragment_maps>
+  {
+    vec3 seen = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
+    seen = normalize(seen * 3.2 + vAbout);
+    float strip = smoothstep(0.12, 0.4, seen.y) * smoothstep(0.78, 0.5, seen.y);
+    float ground = smoothstep(0.05, -0.45, seen.y);
+    reflectedLight.indirectSpecular += vec3(1.0, 0.96, 0.88) * strip * 0.2;
+    reflectedLight.indirectDiffuse *= 1.0 - 0.36 * ground;
+  }`;
 const mirrors: Partial<Record<Finish, string>> = {
+  shell: silk,
   enamel: sheen,
   metal: mirror('0.72'),
   chrome: mirror('0.9'),

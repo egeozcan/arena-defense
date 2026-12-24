@@ -638,7 +638,8 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
           wave,
           wave,
           '#f3cf8e',
-          fade * 0.85,
+          // From the ground its arcs lie so flat that they would look like slivers of glass.
+          fade * (overview ? 0.85 : 0.2),
           1 - fade,
           0.25,
         );
@@ -749,7 +750,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             ring * 1.15,
             ring * 1.15,
             '#fff0cf',
-            0.5 * (1 - t) * share,
+            (overview ? 0.5 : 0.16) * (1 - t) * share,
             t,
           );
       }

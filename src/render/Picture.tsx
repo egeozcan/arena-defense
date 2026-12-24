@@ -48,6 +48,8 @@ export interface Look {
   sharp?: [number, number];
   /** How far the air takes the colours of everything beyond that piece. */
   air?: number;
+  /** How far the ground and the land are brushed flat, so that small detail is the vehicles' own. */
+  calm?: number;
   /** The colour of that air by day, seen from the ground. Without it the land around lies in shade. */
   haze?: string;
   /** Lifts what lies between dark and bright: 1 leaves it, less makes it lighter. */
@@ -63,20 +65,21 @@ export interface Look {
 export const OVERVIEW: Look = {
   reach: 1.9,
   deep: 1.3,
-  shade: '#4a4276',
-  clouds: 0.45,
+  shade: '#5a4a72',
+  clouds: 0.4,
   bloom: 0.5,
   from: 0.86,
   blur: 0.0015,
   focus: [-2, -1, 3, 30],
-  middle: 0.92,
-  contrast: 0.46,
-  vibrance: 0.26,
+  middle: 0.9,
+  contrast: 0.34,
+  vibrance: 0.24,
   // The same warm sun and violet shade as from the driver's seat.
-  low: [-0.012, -0.012, 0.012],
+  low: [0.004, -0.004, 0.01],
   high: [0.034, 0.016, -0.022],
   rim: 0,
   air: 0.7,
+  calm: 0.85,
 };
 export const DRIVING: Look = {
   ...OVERVIEW,
@@ -92,6 +95,7 @@ export const DRIVING: Look = {
   high: [0.022, 0.008, -0.022],
   rim: 0.34,
   air: 0.8,
+  calm: 0,
   haze: '#c6dcea',
 };
 export const GARAGE: Look = {
@@ -111,6 +115,7 @@ export const GARAGE: Look = {
 };
 export const STAGE: Look = {
   ...OVERVIEW,
+  calm: 0,
   reach: 0.75,
   deep: 0.95,
   shade: '#3d3355',
@@ -205,6 +210,8 @@ class Darkroom {
     uHigh: new Vector3(),
     uRim: 0,
     uAir: 0,
+    uCalm: 0,
+    uStroke: 0,
     uHaze: new Vector4(),
   });
   /** Lies in the scene and is drawn between its solid and its transparent things. */
@@ -258,6 +265,8 @@ class Darkroom {
     u.uHigh.value.set(...look.high);
     u.uRim.value = look.rim;
     u.uAir.value = look.air ?? 0;
+    u.uCalm.value = look.calm ?? 0;
+    u.uStroke.value = this.picture.height * 0.0042;
     const haze = new Color(look.haze ?? '#000').convertLinearToSRGB();
     u.uHaze.value.set(haze.r, haze.g, haze.b, look.haze ? 1 : 0);
     this.bright.uniforms.uFrom.value = look.from;

@@ -152,7 +152,10 @@ function VehicleStand({
   );
 }
 
-/** One shadow-casting key, a cool rim from the door and a warm kick opposite. */
+/**
+ * One shadow-casting key from high on the left, so that every form turns from light into shade, a
+ * cool rim from the door and a warm kick opposite.
+ */
 function Lights({ stage }: { stage: RefObject<Stage> }) {
   const lights = useRef<Group>(null);
   const lit = useRef<Float32Array>(null);
@@ -168,7 +171,7 @@ function Lights({ stage }: { stage: RefObject<Stage> }) {
       top = Math.max(top, hull[i + 1]);
       side = Math.max(side, Math.hypot(hull[i], hull[i + 2]));
     }
-    const radius = Math.hypot(side, top / 2) * 1.22;
+    const radius = Math.hypot(side, top / 2) * 1.42;
     for (const light of lights.current.children as SpotLight[]) {
       light.target.position.set(0, top / 2, 0);
       light.target.updateMatrixWorld();
@@ -177,13 +180,13 @@ function Lights({ stage }: { stage: RefObject<Stage> }) {
   }, -1);
   return (
     <>
-      <hemisphereLight args={['#c9dcff', '#e0a070', 1.0]} />
+      <hemisphereLight args={['#bccfff', '#c98a62', 0.62]} />
       <group ref={lights}>
         <spotLight
-          position={[13.5, 17.5, 13.5]}
+          position={[-13, 17, 12.5]}
           penumbra={1}
           decay={0}
-          intensity={8.4}
+          intensity={10.4}
           color="#ffe9c6"
           castShadow
           shadow-mapSize={[2048, 2048]}

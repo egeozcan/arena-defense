@@ -106,12 +106,12 @@ export const SHADE = /* glsl */ `
           float away = length(max(abs(w.xz) - uStage, 0.0));
           float round = smoothstep(0.6, 9.0, away) * 0.72 + smoothstep(9.0, 30.0, away) * 0.28;
           drawn *= mix(0.3, 0.9, round);
-          shade *= mix(vec3(1.0), vec3(0.8, 0.86, 0.95), round);
+          shade *= mix(vec3(1.0), vec3(0.88, 0.89, 0.94), round);
           // Its edge is soft, so the corners of the floor are a little cooler than its middle.
           vec2 across = w.xz / uStage;
           shade *= mix(vec3(1.0), vec3(0.9, 0.93, 0.98), smoothstep(0.7, 1.5, length(across)) * (1.0 - round));
         }
-        shade *= mix(vec3(1.0), vec3(0.6, 0.7, 0.88), min(1.0, drawn));
+        shade *= mix(vec3(1.0), uStage.x > 0.0 ? vec3(0.7, 0.72, 0.84) : vec3(0.6, 0.7, 0.88), min(1.0, drawn));
       }
     }
     gl_FragColor = vec4(shade, 1.0);
@@ -169,6 +169,9 @@ export const DEVELOP = /* glsl */ `
   uniform vec3 uHigh;
   uniform float uRim;
   uniform float uAir;
+  /** How far the ground is brushed flat, and how broad the brush is in pixels. */
+  uniform float uCalm;
+  uniform float uStroke;
   /** The colour of the air by day, and whether it is that at all. */
   uniform vec4 uHaze;
   ${VIEW_AT}
@@ -182,8 +185,31 @@ export const DEVELOP = /* glsl */ `
     return max(smoothstep(uFocus.z, uFocus.w, far), 1.0 - smoothstep(uFocus.x, uFocus.y, far));
   }
   float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  /**
+   * Seen from above, the ground and the land round it are brushed flat the way a matte painter would
+   * do it: what differs little from its neighbours joins them, and every real edge stays. Whatever
+   * stands up on the floor is left alone, so that it is the one thing with small detail on it.
+   */
+  vec3 brushed(vec3 c) {
+    vec3 w = (uWorld * vec4(viewAt(at), 1.0)).xyz;
+    float away = length(max(abs(w.xz) - uSharp, 0.0));
+    float much = max(smoothstep(0.3, 1.2, away), 1.0 - smoothstep(0.12, 0.3, w.y)) * uCalm;
+    if (much < 0.02) return c;
+    vec3 sum = c;
+    float weight = 1.0;
+    for (int i = 1; i < 22; i++) {
+      float a = float(i) * 2.39996;
+      vec3 other = texture2D(uMap, at + vec2(cos(a), sin(a)) * sqrt(float(i) / 21.0) * uStroke * uTexel).rgb;
+      vec3 d = other - c;
+      float k = exp(-dot(d, d) * 26.0);
+      sum += other * k;
+      weight += k;
+    }
+    return mix(c, sum / weight, much);
+  }
   void main() {
     vec3 c = texture2D(uMap, at).rgb;
+    if (uCalm > 0.0 && uSharp.x > 0.0 && texture2D(uDepth, at).r < 0.99999) c = brushed(c);
     if (uBlur > 0.0) {
       float here = soft(at);
       if (here > 0.02) {

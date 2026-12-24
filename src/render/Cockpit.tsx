@@ -4,15 +4,7 @@ import { Color, Group, Mesh, MeshBasicMaterial, Vector3, type BufferGeometry } f
 import type { SimVehicle } from '../sim/engine';
 import { driverEye, type DriverInput } from '../sim/vehicle-pilot';
 import type { SimView } from '../ui/sim-client';
-import {
-  buildDash,
-  buildDuck,
-  buildGlass,
-  buildMirrors,
-  buildNeedle,
-  LEFT_DIAL,
-  RIGHT_DIAL,
-} from './cockpit-dash';
+import { buildDash, buildDuck, buildGlass, buildMirrors, buildNeedle, dials } from './cockpit-dash';
 import { buildControls } from './cockpit-controls';
 import { cabinSun, CockpitKit, REST_PITCH, seen } from './cockpit-kit';
 import { DRIVEN } from './Lighting';
@@ -44,8 +36,8 @@ function build(vehicle: SimVehicle) {
   seat.rotation.order = tool.root.rotation.order = 'YXZ';
   const dash = buildDash(kind, paint, upgrades);
   seat.add(dash, ...buildMirrors(kind, paint));
-  const needles = [LEFT_DIAL, RIGHT_DIAL].map((p) => {
-    const needle = buildNeedle(kind),
+  const needles = dials(kind).map(({ at: p, r }) => {
+    const needle = buildNeedle(kind, r),
       frame = new Group(),
       far = Math.hypot(...p);
     frame.position.set(...p);
@@ -56,7 +48,7 @@ function build(vehicle: SimVehicle) {
     return needle;
   });
   const controls = buildControls(kind, paint);
-  seat.add(controls.root, ...[LEFT_DIAL, RIGHT_DIAL].map(buildGlass));
+  seat.add(controls.root, ...dials(kind).map(buildGlass));
   const duck = buildDuck(kind, paint);
   duck.position.set(...seen(0.336, 0.846, 0.8));
   duck.rotation.set(0.1, Math.PI + 0.35, 0);

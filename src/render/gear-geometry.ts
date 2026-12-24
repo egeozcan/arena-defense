@@ -269,33 +269,39 @@ export function wheelGeometry(radius: number, chains: boolean, style: RimStyle =
     // Runs of chain cross the tread like the rungs of a ladder, each shackled to a hoop on
     // either side.
     for (let i = 0; i < 8; i++) parts.push(chainRun(r).rotateY((i * Math.PI) / 4));
-    const shackle = tint(
-      new CylinderGeometry(0.042, 0.05, 0.036, 14).scale(1, 1, 1.35),
+    const plate = tint(new CylinderGeometry(0.034, 0.038, 0.03, 12).scale(1, 1, 1.3), '#7d8a91');
+    // Every other one is a tensioner, with an eccentric that is turned until the ladder sits tight.
+    const cam = tint(
+      new CylinderGeometry(0.032, 0.036, 0.026, 12).scale(1, 1, 1.5),
       UPGRADE_COLORS.traction,
     );
-    const bolt = tint(new CylinderGeometry(0.021, 0.024, 0.03, 6), '#e4e9ea');
-    for (const matrix of straps)
+    const bolt = tint(new CylinderGeometry(0.018, 0.02, 0.03, 6), '#e4e9ea');
+    for (const [i, matrix] of straps.entries())
       for (const side of [-1, 1])
         parts.push(
-          shackle
+          (i % 2 ? cam : plate)
             .clone()
             .translate(-r * 0.15, side * 0.226, 0)
             .applyMatrix4(matrix),
           bolt
             .clone()
-            .translate(-r * 0.15, side * 0.254, 0)
+            .translate(-r * 0.15, side * 0.244, 0)
             .applyMatrix4(matrix),
         );
     for (const side of [-1, 1])
-      parts.push(
-        tint(
-          // A steel cable lies on the shoulder of the tyre and holds the ladder together.
-          new TorusGeometry(r * 0.845, 0.0155, 8, 48)
-            .rotateX(Math.PI / 2)
-            .translate(0, side * 0.214, 0),
-          '#68747a',
-        ),
-      );
+      // A chain of its own lies on the shoulder of the tyre and holds the ladder together.
+      for (let i = 0, links = Math.round((r * 0.845 * Math.PI * 2) / 0.078); i < links; i++)
+        parts.push(
+          tint(
+            new TorusGeometry(0.026, 0.0125, 5, 10)
+              .scale(1, 1.85, 1)
+              .rotateY(i % 2 ? Math.PI / 2 : 0)
+              .rotateX(Math.PI / 2)
+              .translate(r * 0.845, side * 0.216, 0)
+              .rotateY((i / links) * Math.PI * 2),
+            i % 2 ? '#aab5ba' : '#7f8c95',
+          ),
+        );
   }
   return mergeGeometries(parts);
 }
@@ -379,6 +385,19 @@ export function trackShoeGeometry(wide: boolean, clawed = false) {
       ),
     ),
   ];
+  /** The chain that the shoes are bolted to: a link plate at either end, with a boss round each pin. */
+  const chain = (half: number) =>
+    [-1, 1].flatMap((side) => [
+      tint(new BoxGeometry(0.04, 0.058, 0.2).translate(side * half, -0.05, 0), '#4b5459'),
+      ...[-0.106, 0.106].map((z) =>
+        tint(
+          new CylinderGeometry(0.044, 0.044, z < 0 ? 0.034 : 0.05, 12)
+            .rotateZ(Math.PI / 2)
+            .translate(side * half, -0.034, z),
+          '#6d777b',
+        ),
+      ),
+    ]);
   const spike = ([foot, middle]: number[], high: number, hue: string, side: number) =>
     tint(
       new CylinderGeometry(middle * (high > 0.1 ? 0.3 : 0.92), foot, high, 8)
@@ -398,6 +417,7 @@ export function trackShoeGeometry(wide: boolean, clawed = false) {
         tint(new CylinderGeometry(0.014, 0.017, 0.016, 6).translate(x, 0.031, -0.036), '#a4aaa8'),
       ),
       ...joint(0.278),
+      ...chain(0.25),
     ]);
   // Cast shoes twice as thick, each with one tall cleat across it and a claw at both ends.
   return mergeGeometries([
@@ -405,6 +425,7 @@ export function trackShoeGeometry(wide: boolean, clawed = false) {
     cast(0.66, 0.1, [0.09, 0.038], 0.045, '#565b5c'),
     tint(new BoxGeometry(0.62, 0.014, 0.036).translate(0, 0.148, 0), '#d3d4cc'),
     ...joint(0.318),
+    ...chain(0.3),
     ...[-1, 1].flatMap((side) => [
       tint(new BoxGeometry(0.07, 0.066, 0.13).translate(side * 0.262, 0.068, 0), '#4e5253'),
       // The last word in grip: a forged spike in a socket at either end, leaning out over the edge.
@@ -412,8 +433,9 @@ export function trackShoeGeometry(wide: boolean, clawed = false) {
       ...(clawed
         ? [
             tint(new BoxGeometry(0.12, 0.09, 0.15).translate(side * 0.335, 0.012, 0), '#5b6466'),
-            spike([0.074, 0.07], 0.062, UPGRADE_COLORS.traction, side),
-            spike([0.054, 0.04], 0.17, '#a9b2b1', side),
+            spike([0.07, 0.066], 0.05, '#80898b', side),
+            spike([0.06, 0.058], 0.072, UPGRADE_COLORS.traction, side),
+            spike([0.05, 0.036], 0.18, '#c3cbca', side),
           ]
         : []),
     ]),
