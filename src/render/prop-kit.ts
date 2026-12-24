@@ -344,6 +344,23 @@ export class PropKit {
     if (flat !== geometry) flat.dispose();
   }
 
+  /** A smooth body drawn through closed rings of points, all with the same number of them. */
+  drawn(rings: [number, number, number][][], part: Part) {
+    this.enter(0, 0, 0, part);
+    const round = rings[0].length,
+      index: number[] = [];
+    for (let i = 0; i + 1 < rings.length; i++)
+      for (let j = 0; j < round; j++) {
+        const [a, b] = [i * round + j, i * round + ((j + 1) % round)];
+        index.push(a, b, a + round, b, b + round, a + round);
+      }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array(rings.flat(2)), 3));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    this.solid(geometry, part);
+  }
+
   /**
    * Loose stuff tipped on a heap: steep near the top, running out at the foot, with the gullies
    * that slides leave. The point is the middle of its foot.

@@ -507,6 +507,11 @@ export function cockpitMaterial(kind: VehicleKind) {
         reflectedLight.directDiffuse *= sunny * (1.0 - 0.3 * soft) * (1.0 + 0.3 * within);
         reflectedLight.directSpecular *= sunny * (1.0 - 0.72 * soft);
         reflectedLight.indirectDiffuse *= 1.0 + 0.3 * soft - 0.3 * within;
+        // What faces the driver faces away from a sun ahead. Padding and plumage let it creep over
+        // the edge all the same, so that the patch of light and the shadow of the post show.
+        float tilt = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.82, 0.56) * within * sunny
+          * (1.0 - vSurf.y) * 1.1 * smoothstep(-0.5, 1.0, tilt);
         // The bright ground outside shines up under the windscreen.
         reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.1, 0.075, 0.05)
           * within * smoothstep(0.35, 0.95, vCab.z);`,

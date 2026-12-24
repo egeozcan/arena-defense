@@ -3,15 +3,15 @@
  * it as the player sees it: (0, 0) in the middle, length 1 at the edge.
  */
 export const SKIN = /* glsl */ `
-  /** The world in a balloon: clouds over a dark row of roofs and trees, and the warm ground. */
+  /** The world in a balloon: clouds over soft dark hills, and the warm ground. */
   vec3 mirrored(vec3 r, float turn) {
     float a = atan(r.x, r.z) + turn;
     vec3 sky = mix(vec3(0.92, 0.95, 0.93), vec3(0.34, 0.64, 0.95), smoothstep(0.04, 0.75, r.y));
     float cloud = sin(a * 3.0 + 1.0) * 0.5 + sin(a * 7.0 - r.y * 5.0) * 0.32 + 0.3 - abs(r.y - 0.4) * 2.6;
     sky = mix(sky, vec3(1.0), smoothstep(0.05, 0.45, cloud) * 0.9);
-    float roofs = 0.07 + 0.05 * sin(a * 4.0) + 0.04 * smoothstep(-0.2, 0.2, sin(a * 11.0 + 2.0));
+    float roofs = 0.06 + 0.05 * sin(a * 2.0 + 0.6) + 0.02 * sin(a * 5.0);
     vec3 land = mix(vec3(0.16, 0.2, 0.17), vec3(0.78, 0.62, 0.42), smoothstep(-0.02, -0.55, r.y));
-    return mix(land, sky, smoothstep(-0.015, 0.025, r.y - roofs));
+    return mix(land, sky, smoothstep(-0.13, 0.13, r.y - roofs));
   }
   /** Direction in the world that is mirrored where the skin has this normal, both in view space. */
   vec3 bounced(vec3 v, vec3 eye) { return (vec4(reflect(-eye, v), 0.0) * viewMatrix).xyz; }

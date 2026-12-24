@@ -1,4 +1,4 @@
-import { Euler, Group, Matrix4, Quaternion, Vector3 } from 'three';
+import { Euler, Group, Quaternion, Vector3 } from 'three';
 import type { VehicleKind } from '../sim/data';
 import {
   CHROME,
@@ -23,12 +23,13 @@ import type { Vec } from './vehicle-parts';
 // is a duck that does it. Built in the view frame: x to the left, y up, z ahead.
 
 const DOWN = '#f2a200',
-  FEATHER = '#ffb400',
-  TIP = '#ff9300',
   SHINGLES = ['#ffd034', '#ffb90a', '#ffa200'],
   /** Feathers are neither lacquer nor padding, and the roof keeps the sun off them. */
   PLUMAGE: Finish = [0.7, 0, 0.09],
-  CLOTH: Finish = [0.92, 0, 0.03];
+  CLOTH: Finish = [0.92, 0, 0.03],
+  GLOVE = '#f0e2c2',
+  SEAM = '#a98a5f',
+  LEATHER: Finish = [0.74, 0, 0.12];
 
 /** What the driver wears: the cloth, its turned up cuff and a band sewn round it. */
 type Sleeve = [cloth: string, cuff: string, band: string];
@@ -53,74 +54,178 @@ export interface Controls {
   move: (hold: Hold) => void;
 }
 
-/**
- * A wing around a grip at the origin: the grip runs along x, the arm comes from `elbow` and the
- * feathers close over the far side. The thumb, if it has one, lies along the grip on that side.
- */
-function wing(kit: CockpitKit, elbow: Vec, [cloth, cuff, band]: Sleeve, thumb = 0) {
-  const wrist = new Vector3(0, -0.014, -0.034),
+/** A hand in the frame of the grip it holds: the grip runs along x, the arm comes from `elbow`. */
+interface Hand {
+  elbow: Vec;
+  /** Radius of what it holds. */
+  grip: number;
+  /** The side the thumb lies on along the grip, or 0 if it has gone round behind it. */
+  thumb: number;
+  sleeve: Sleeve;
+  /** Colour of the guards on the knuckles. */
+  guard: string;
+}
+
+/** A sleeve that ends in a ruff of feathers, and a padded work glove that holds on to something. */
+function gloved(kit: CockpitKit, { elbow, grip, thumb, sleeve, guard }: Hand) {
+  const wrist = new Vector3(0, -0.016, -0.036),
     arm = new Vector3(...elbow).sub(wrist),
-    along = arm.clone().normalize();
-  kit.bar(wrist.toArray(), elbow, 0.03, DOWN, PLUMAGE, 0.05, 20);
-  kit.ball(0.037, [0, 0.0, -0.026], DOWN, { finish: PLUMAGE }, [1.14, 0.86, 0.72]);
-  // Coverts lie over the arm like shingles, the lower ones tucked under the upper.
-  const facing = new Vector3(0, 0, -1).addScaledVector(along, along.z).normalize(),
+    along = arm.clone().normalize(),
+    facing = new Vector3(0, 0, -1).addScaledVector(along, along.z).normalize(),
     across = new Vector3().crossVectors(along, facing);
-  for (let row = 0; row < 3; row++)
-    for (let i = -2; i <= 2; i++) {
-      const t = 0.04 + (row + (i % 2 ? 0.5 : 0)) * 0.085,
-        thick = 0.031 + 0.022 * t,
-        a = i * 0.62;
-      const out = facing.clone().multiplyScalar(Math.cos(a)).addScaledVector(across, Math.sin(a));
-      const at = wrist
-        .clone()
-        .addScaledVector(arm, t)
-        .addScaledVector(out, thick * 0.93);
-      const turn = new Euler().setFromRotationMatrix(
-        new Matrix4().makeBasis(
-          new Vector3().crossVectors(along, out),
-          along.clone().addScaledVector(out, 0.42).normalize(),
-          out,
-        ),
-      );
-      kit.ball(
-        0.027,
-        at.toArray(),
-        SHINGLES[(row * 2 + Math.abs(i)) % 3],
-        { rot: [turn.x, turn.y, turn.z], finish: PLUMAGE },
-        [0.72, 1.3, 0.24],
-      );
-    }
-  if (thumb) {
-    // It comes round the near side of the grip and shuts the hand.
-    kit.ball(
-      0.0175,
-      [thumb * 0.043, -0.006, -0.024],
-      FEATHER,
-      { rot: [0, thumb * 0.34, thumb * 0.42], finish: PLUMAGE },
-      [1.75, 0.86, 0.86],
+  /** A point down the arm, to the side and out of its back. */
+  const spot = (down: number, side: number, out: number) =>
+    wrist
+      .clone()
+      .addScaledVector(along, down)
+      .addScaledVector(across, side)
+      .addScaledVector(facing, out)
+      .toArray() as Vec;
+  glove(kit, spot, grip, thumb, guard);
+  const upright = new Euler().setFromQuaternion(
+    new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), along),
+  );
+  cuffs(kit, wrist, along, arm.length(), upright, sleeve);
+}
+
+type Spot = (down: number, side: number, out: number) => Vec;
+
+function glove(kit: CockpitKit, spot: Spot, grip: number, thumb: number, guard: string) {
+  // The back of the hand: broad at the knuckles, narrow at the wrist, thickest under the thumb.
+  const rows = [
+    [-0.036, 0.03, 0.01],
+    [-0.031, 0.043, 0.0185],
+    [-0.015, 0.0475, 0.0235],
+    [0.008, 0.0465, 0.0255],
+    [0.03, 0.041, 0.0255],
+    [0.052, 0.035, 0.0265],
+  ].map(([down, wide, thick]) =>
+    Array.from({ length: 21 }, (_, i) => {
+      const a = (i / 20) * Math.PI * 2,
+        round = (v: number) => Math.sign(v) * Math.abs(v) ** 0.78;
+      return spot(down, round(Math.cos(a)) * wide, round(Math.sin(a)) * thick);
+    }),
+  );
+  kit.skin(rows, GLOVE, LEATHER, true);
+  // Around the grip, by angle: from behind it over the top and down on the far side.
+  const curl = (x: number, degrees: number, off: number): Vec => {
+    const a = (degrees * Math.PI) / 180,
+      r = grip + off;
+    return [x, Math.sin(a) * r, -Math.cos(a) * r];
+  };
+  for (const i of [-1, 0, 1]) {
+    const x = i * 0.0305,
+      stretch = i ? 0 : 6;
+    kit.pipe(
+      [-4, 40, 84, 126, 168 + stretch].map((a) => curl(x, a, 0.0125)),
+      0.0146,
+      GLOVE,
+      LEATHER,
     );
+    // Each knuckle wears a guard, stitched down on both sides.
+    const [, y, z] = curl(x, 26, 0.0245);
     kit.ball(
-      0.0145,
-      [thumb * 0.066, 0.007, -0.021],
-      TIP,
-      { rot: [0, thumb * -0.3, thumb * 0.5], finish: PLUMAGE },
-      [1.35, 0.84, 0.84],
+      0.0135,
+      [x, y, z],
+      guard,
+      { rot: [Math.PI * 0.145, 0, 0], finish: SATIN },
+      [0.96, 1.4, 0.5],
+    );
+    kit.pipe(
+      [-0.012, 0.008, 0.026].map((down) => spot(down, i * 0.02, 0.0262)),
+      0.0016,
+      SEAM,
+      LEATHER,
     );
   }
-  // The sleeve is rolled up to the elbow and falls into folds behind the cuff.
-  const long = arm.length(),
-    upright = new Euler().setFromQuaternion(
-      new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), along),
+  // It is dark where two fingers meet.
+  for (const x of [-0.0153, 0.0153])
+    kit.pipe(
+      [4, 50, 96, 140].map((a) => curl(x, a, 0.0165)),
+      0.0034,
+      SEAM,
+      LEATHER,
     );
-  const worn = { rot: [upright.x, upright.y, upright.z] as Vec, finish: CLOTH };
-  const start = wrist.clone().addScaledVector(arm, 0.16).toArray();
-  const folds: [number, number][] = [[0.036, 0.004]];
+  if (!thumb) return;
+  kit.pipe(
+    [
+      [thumb * 0.03, -0.022, -grip - 0.012],
+      [thumb * 0.052, -0.008, -grip - 0.0145],
+      [thumb * 0.072, 0.004, -grip - 0.0115],
+      [thumb * 0.088, 0.01, -grip - 0.006],
+    ],
+    0.0138,
+    GLOVE,
+    LEATHER,
+  );
+}
+
+function cuffs(
+  kit: CockpitKit,
+  wrist: Vector3,
+  along: Vector3,
+  length: number,
+  upright: Euler,
+  [cloth, cuff, band]: Sleeve,
+) {
+  const at = (down: number) => wrist.clone().addScaledVector(along, down).toArray() as Vec,
+    rot: Vec = [upright.x, upright.y, upright.z];
+  // The glove opens into a stiff cuff with a rolled hem.
+  kit.turned(
+    [
+      [0.03, 0.036],
+      [0.036, 0.04],
+      [0.0365, 0.046],
+      [0.041, 0.058],
+      [0.0485, 0.084],
+      [0.0515, 0.086],
+      [0.0525, 0.09],
+      [0.0505, 0.094],
+      [0.045, 0.092],
+      [0.034, 0.07],
+    ],
+    at(0),
+    GLOVE,
+    { rot, finish: LEATHER },
+  );
+  kit.turned(
+    [
+      [0.0385, 0.0445],
+      [0.0405, 0.046],
+      [0.0425, 0.054],
+      [0.04, 0.056],
+    ],
+    at(0),
+    SEAM,
+    { rot, finish: LEATHER },
+  );
+  // Feathers stick out between the glove and the sleeve, one ring over the other.
+  kit.bar(at(0.05), at(length), 0.032, DOWN, PLUMAGE, 0.05, 20);
+  kit.at(at(0), rot, () => {
+    for (let ring = 0; ring < 3; ring++)
+      for (let i = 0; i < 13; i++) {
+        const a = ((i + ring * 0.5) / 13) * Math.PI * 2,
+          r = 0.047 + (ring % 2) * 0.004;
+        kit.ball(
+          0.013,
+          [Math.cos(a) * r, 0.099 + ring * 0.012, Math.sin(a) * r],
+          SHINGLES[(ring + i) % 3],
+          { rot: [Math.sin(a) * -0.5, 0, Math.cos(a) * 0.5], finish: PLUMAGE },
+          [0.78, 1.5, 0.78],
+        );
+      }
+  });
+  const start = 0.122,
+    long = length - start;
+  if (long < 0.03) return;
+  // The sleeve is rolled up to the elbow and falls into folds behind its cuff.
+  const worn = { rot, finish: CLOTH };
+  const folds: [number, number][] = [[0.044, 0.004]];
   for (let i = 0; i <= 14; i++) {
     const t = i / 14;
-    folds.push([0.05 + 0.022 * t + 0.0026 * Math.sin(i * 1.9), 0.004 + t * long * 0.84]);
+    folds.push([0.058 + 0.02 * t + 0.0026 * Math.sin(i * 1.9), 0.004 + t * long * 0.9]);
   }
-  kit.turned(folds, start, cloth, worn);
+  kit.turned(folds, at(start), cloth, worn);
   const turned = (y: number, r: number, wide: number, hue: string) =>
     kit.turned(
       [
@@ -131,41 +236,21 @@ function wing(kit: CockpitKit, elbow: Vec, [cloth, cuff, band]: Sleeve, thumb = 
         [r - 0.002, y + wide - 0.001],
         [r - 0.012, y + wide],
       ],
-      start,
+      at(start),
       hue,
       worn,
     );
-  turned(-0.004, 0.0585, 0.034, cuff);
-  turned(0.054, 0.0575, 0.017, band);
-  for (const [i, long] of [
-    [-1, 0.9],
-    [0, 1.1],
-    [1, 1],
-  ] as const) {
-    const x = i * 0.027;
-    // Two joints: along the back of the grip, then down behind it.
-    kit.ball(
-      0.0165,
-      [x, 0.021, -0.012],
-      i ? FEATHER : TIP,
-      { rot: [0.75, i * 0.12, 0], finish: PLUMAGE },
-      [0.88, 0.74, 1.8 * long],
-    );
-    kit.ball(
-      0.0145,
-      [x * 1.06, 0.023, 0.017],
-      i ? FEATHER : TIP,
-      { rot: [-0.62, i * 0.12, 0], finish: PLUMAGE },
-      [0.86, 0.72, 1.5 * long],
-    );
-  }
+  turned(-0.004, 0.0655, 0.034, cuff);
+  turned(0.054, 0.0645, 0.017, band);
 }
-/** The wing at a grip that is turned by `lean` around z; its elbow is given in the outer frame. */
-function hold(kit: CockpitKit, at: Vec, lean: number, elbow: Vec, sleeve: Sleeve, thumb = 0) {
-  const local = new Vector3(...elbow)
+
+/** The hand at a grip that is turned by `lean` around z; its elbow is given in the outer frame. */
+function hold(kit: CockpitKit, at: Vec, lean: number, hand: Hand) {
+  const elbow = new Vector3(...hand.elbow)
     .sub(new Vector3(...at))
-    .applyAxisAngle(new Vector3(0, 0, 1), -lean);
-  kit.at(at, [0, 0, lean], () => wing(kit, local.toArray(), sleeve, thumb));
+    .applyAxisAngle(new Vector3(0, 0, 1), -lean)
+    .toArray();
+  kit.at(at, [0, 0, lean], () => gloved(kit, { ...hand, elbow }));
 }
 
 const HUB = seen(0.5, 1.085, 0.57),
@@ -228,14 +313,13 @@ function steeringWheel(kind: VehicleKind, paint: string): Controls {
   kit.ring(0.046, 0.004, [0, 0, -0.027], SILVER, { finish: CHROME });
   kit.bar([0, 0, 0.02], [0, -0.02, 0.3], 0.03, INK, SATIN);
   for (const s of [-1, 1])
-    hold(
-      kit,
-      [-s * Math.sin(0.86) * RIM, Math.cos(0.86) * RIM, 0],
-      s * 0.86,
-      [-s * 0.34, -0.16, -0.2],
-      SLEEVES[kind],
-      s,
-    );
+    hold(kit, [-s * Math.sin(0.86) * RIM, Math.cos(0.86) * RIM, 0], s * 0.86, {
+      elbow: [-s * 0.34, -0.16, -0.2],
+      grip: 0.0182,
+      thumb: s,
+      sleeve: SLEEVES[kind],
+      guard: paint,
+    });
   const wheel = new Group(),
     turn = new Group();
   wheel.position.set(...HUB);
@@ -296,8 +380,14 @@ function trackLevers(kind: VehicleKind, paint: string): Controls {
       s < 0 ? RED : '#57dba0',
       { finish: LAMP },
     );
-    // The grip stands up, so the wing lies on its side around it.
-    hold(kit, [0, 0.168, -0.002], s * 1.2, [s * 0.13, -0.13, -0.17], SLEEVES[kind]);
+    // The grip stands up, so the hand lies on its side around it.
+    hold(kit, [0, 0.168, -0.002], s * 1.2, {
+      elbow: [s * 0.13, -0.13, -0.17],
+      grip: 0.022,
+      thumb: 0,
+      sleeve: SLEEVES[kind],
+      guard: paint,
+    });
     lever.position.set(...seen(0.5 - s * 0.128, 1.06, 0.6));
     lever.rotation.order = 'YXZ';
     lever.add(kit.build());

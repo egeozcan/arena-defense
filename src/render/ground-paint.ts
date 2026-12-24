@@ -126,6 +126,48 @@ function swells(p: Painter, barn: boolean) {
     }
 }
 
+/**
+ * Goes over what is painted so far with tufts of grass. Every tuft takes the tone it finds under it,
+ * dark at the foot and bright at the tips, so that soft stains become swathes with ragged edges.
+ */
+function brushGrass(p: Painter, count: number, w: number, d: number) {
+  const { ctx, canvas, scale } = p,
+    { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const tufts = Array.from({ length: count }, () => ({
+    x: p.left + p.rng.next() * p.width,
+    z: p.top + p.rng.next() * p.depth,
+  })).filter(({ x, z }) => x < 0.5 || x > w - 0.5 || z < 0.5 || z > d - 0.5);
+  // The nearer ones stand before those behind them.
+  tufts.sort((a, b) => a.x + a.z - b.x - b.z);
+  for (const { x, z } of tufts) {
+    const at =
+      (Math.floor((z - p.top) * scale) * canvas.width + Math.floor((x - p.left) * scale)) * 4;
+    const [r, g, b] = [data[at], data[at + 1], data[at + 2]];
+    const tone = (much: number, warm: number) =>
+      `rgb(${[r * much + warm, g * much + warm * 0.9, b * much - warm * 0.3].map((v) => Math.round(Math.min(255, Math.max(0, v)))).join(',')})`;
+    const long = p.between(0.34, 0.72),
+      blades = 4 + Math.floor(p.rng.next() * 3);
+    for (let i = 0; i < blades; i++) {
+      const t = i / (blades - 1) - 0.5,
+        // Up on the picture is away from the camera, towards -x and -z.
+        turn = -Math.PI * 0.75 + t * 1.5 + p.between(-0.12, 0.12),
+        reach = long * (1 - Math.abs(t) * 0.7) * p.between(0.8, 1.15);
+      const [fx, fz] = [x + t * 0.2, z - t * 0.2],
+        [dx, dz] = [Math.cos(turn), Math.sin(turn)];
+      const blade = ctx.createLinearGradient(fx, fz, fx + dx * reach, fz + dz * reach);
+      blade.addColorStop(0, tone(0.74, -4));
+      blade.addColorStop(0.45, tone(0.98, 0));
+      blade.addColorStop(1, tone(i % 2 ? 1.13 : 1.22, 9));
+      ctx.fillStyle = blade;
+      ctx.beginPath();
+      ctx.moveTo(fx - dz * 0.05, fz + dx * 0.05);
+      ctx.lineTo(fx + dx * reach, fz + dz * reach);
+      ctx.lineTo(fx + dz * 0.05, fz - dx * 0.05);
+      ctx.fill();
+    }
+  }
+}
+
 /** The land right beside the arena: roads, trodden edges and the arena's own shade. */
 function nearGround(kind: ArenaKind, w: number, d: number, scale: number) {
   const p = new Painter(w + APRON * 2, d + APRON * 2, scale, 331, -APRON, -APRON);
@@ -157,6 +199,7 @@ function nearGround(kind: ArenaKind, w: number, d: number, scale: number) {
       p.stain(cx, cz, r, r * 0.8, barn ? '150,196,84' : '168,186,92', 0.42);
     }
   }
+  brushGrass(p, 15000, w, d);
   // Bare earth where the grass gives up.
   const bare = barn ? '178,142,96' : '204,158,98';
   for (let i = 0; i < 190; i++) {

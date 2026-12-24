@@ -59,7 +59,7 @@ function Land({ kind, width, depth }: { kind: ArenaKind; width: number; depth: n
           vec2 rim = min(near, 1.0 - near) * vec2(${w.toFixed(1)}, ${d.toFixed(1)});
           float detail = smoothstep(0.5, 9.0, min(rim.x, rim.y));
           vec3 drawn = texture2D(uNear, near).rgb;
-          if (isOrthographic) drawn = mix(drawn, texture2D(uNear, near, 3.6).rgb, 0.45);
+          if (isOrthographic) drawn = mix(drawn, texture2D(uNear, near, 3.6).rgb, 0.18);
           diffuseColor.rgb = mix(diffuseColor.rgb, drawn, detail);`,
       },
     });

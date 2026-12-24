@@ -173,7 +173,8 @@ function StageLight({
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-reach}
-        shadow-camera-right={reach}
+        // The bales and the duck stand further out on this side.
+        shadow-camera-right={reach + 6}
         shadow-camera-top={reach}
         shadow-camera-bottom={-reach}
         shadow-camera-near={1}
@@ -421,7 +422,8 @@ function TitleAir({ lens, sun }: { lens: Lens; sun: Vec }) {
   );
   return (
     <>
-      <Balloons floaters={floaters} sun={sun} />
+      {/* Their shades would lie about on the ground far from anything that could cast them. */}
+      <Balloons floaters={floaters} sun={sun} shadows={false} />
       <Motes volume={dust} count={46} hue="#ffd98c" />
     </>
   );

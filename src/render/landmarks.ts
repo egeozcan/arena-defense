@@ -173,6 +173,59 @@ export function crookedMill(k: PropKit, s: number) {
   });
 }
 
+/** Broad and turned up at the end like a spoon, with a grin that runs up into the cheeks. */
+function duckBill(k: PropKit, s: number) {
+  const half = (
+    /** From the face to the tip: how far ahead, half its width, its height, and how thick it is. */
+    line: [ahead: number, wide: number, y: number, over: number, under: number][],
+    color: string,
+  ) =>
+    k.drawn(
+      line.map(([ahead, wide, y, over, under], i) =>
+        Array.from({ length: 24 }, (_, j) => {
+          const a = (j / 24) * Math.PI * 2,
+            [side, up] = [Math.cos(a), Math.sin(a)];
+          const grin = 0.3 * side * side * (1 - i / (line.length - 1));
+          return [
+            side * wide * s,
+            (y + grin + up * (up > 0 ? over : under)) * s,
+            // Rounded in plan: the middle runs ahead of the corners.
+            (ahead - 0.42 * side * side) * s,
+          ];
+        }),
+      ),
+      { color, made: 'plain' },
+    );
+  half(
+    [
+      [1.6, 0.6, 5.5, 0.26, 0.2],
+      [2.0, 0.72, 5.36, 0.3, 0.16],
+      [2.4, 0.92, 5.12, 0.26, 0.12],
+      [2.75, 1.04, 4.94, 0.2, 0.1],
+      [3.05, 0.94, 4.87, 0.16, 0.09],
+      [3.24, 0.62, 4.88, 0.12, 0.07],
+      [3.32, 0.02, 4.9, 0.01, 0.01],
+    ],
+    '#ff8a1f',
+  );
+  half(
+    [
+      [1.6, 0.6, 4.94, 0.12, 0.22],
+      [2.0, 0.68, 4.72, 0.1, 0.2],
+      [2.36, 0.74, 4.5, 0.09, 0.18],
+      [2.66, 0.62, 4.4, 0.08, 0.14],
+      [2.84, 0.36, 4.38, 0.06, 0.1],
+      [2.92, 0.02, 4.38, 0.01, 0.01],
+    ],
+    '#f07a18',
+  );
+  const soft = { detail: 3, smooth: true, made: 'plain' as const };
+  k.ball(0, 4.86 * s, 1.92 * s, 0.6 * s, { ...soft, color: '#8d2a22', flat: 0.56 });
+  k.ball(0, 4.62 * s, 2.24 * s, 0.44 * s, { ...soft, color: '#ef6f63', flat: 0.26, rx: 0.4 });
+  for (const x of [-1, 1])
+    k.ball(x * 0.24 * s, 5.56 * s, 2.2 * s, 0.08 * s, { ...soft, color: '#a8460c' });
+}
+
 /** A bath duck the size of a house, on a trailer: the pride of the county. It faces +z. */
 export function countyDuck(k: PropKit, s: number) {
   const down = { color: '#ffcb2e', detail: 4, smooth: true, made: 'plain' as const };
@@ -212,25 +265,19 @@ export function countyDuck(k: PropKit, s: number) {
       rx: -0.3,
     });
   k.ball(0, 5.4 * s, 0.7 * s, 1.62 * s, down);
-  // The beak is open, for it has a lot to say: a ridge, two nostrils, and corners that smile.
-  const bill = '#ff8a1f';
-  k.ball(0, 5.2 * s, 2.24 * s, 0.84 * s, { ...down, color: bill, flat: 0.34, rx: -0.2 });
-  k.ball(0, 5.3 * s, 1.98 * s, 0.56 * s, { ...down, color: bill, flat: 0.62, rx: -0.3 });
-  k.ball(0, 4.99 * s, 2.02 * s, 0.6 * s, { ...down, color: '#a93324', flat: 0.24 });
-  k.ball(0, 4.83 * s, 2.02 * s, 0.64 * s, { ...down, color: '#ef7412', flat: 0.28, rx: 0.16 });
+  // The bill is open, for it has a lot to say.
+  duckBill(k, s);
   for (const x of [-1, 1]) {
-    k.ball(x * 0.7 * s, 5.13 * s, 1.92 * s, 0.17 * s, { ...down, color: bill });
-    k.ball(x * 0.2 * s, 5.5 * s, 2.5 * s, 0.065 * s, { ...down, color: '#a8460c' });
-    k.ball(x * 1.1 * s, 5.02 * s, 1.66 * s, 0.32 * s, { ...down, color: '#ffa04e', flat: 0.7 });
-    // Tall eyes set into the head, under heavy lids that catch the shade of the hat.
-    k.ball(x * 0.6 * s, 5.92 * s, 1.76 * s, 0.43 * s, { ...down, color: '#fffdf6', flat: 1.24 });
-    k.ball(x * 0.54 * s, 5.88 * s, 2.0 * s, 0.27 * s, { ...down, color: '#1f2738', flat: 1.3 });
-    k.ball(x * 0.54 * s + 0.09 * s, 6.05 * s, 2.23 * s, 0.075 * s, { ...down, color: '#ffffff' });
-    k.ball(x * 0.61 * s, 6.24 * s, 1.72 * s, 0.5 * s, {
+    k.ball(x * 1.12 * s, 5.02 * s, 1.62 * s, 0.32 * s, { ...down, color: '#ffa04e', flat: 0.7 });
+    // Tall eyes set into the head, under raised lids.
+    k.ball(x * 0.6 * s, 5.98 * s, 1.74 * s, 0.45 * s, { ...down, color: '#fffdf6', flat: 1.26 });
+    k.ball(x * 0.52 * s, 5.94 * s, 2.02 * s, 0.28 * s, { ...down, color: '#1f2738', flat: 1.3 });
+    k.ball(x * 0.52 * s + 0.09 * s, 6.12 * s, 2.26 * s, 0.085 * s, { ...down, color: '#ffffff' });
+    k.ball(x * 0.61 * s, 6.52 * s, 1.68 * s, 0.5 * s, {
       ...down,
       color: '#ffbf24',
-      flat: 0.54,
-      rz: x * -0.16,
+      flat: 0.44,
+      rz: x * -0.05,
     });
   }
   // A kerchief hides where the head sits on the body.
