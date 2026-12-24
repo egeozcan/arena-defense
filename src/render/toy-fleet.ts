@@ -39,7 +39,9 @@ const INK = '#27304c',
   AMBER = '#ff9a1f',
   GLASS = '#2b6386',
   SHINE = '#a5e0f3',
-  STRAW = '#f3c65a';
+  STRAW = '#f3c65a',
+  LAMP = '#fff3bd',
+  RED_LAMP = '#e8362f';
 const SIDES = [-1, 1];
 const { attack: RED, speed: YELLOW, traction: GREEN, unique: CYAN } = UPGRADE_COLORS;
 
@@ -64,6 +66,27 @@ function cab(toy: Toy, x: number, y: number, z: number, width: number, hue: stri
     round: 0.005,
   });
   toy.box([x, y + tall, z], [width + 0.24, 0.2, 1.26], CREAM, { round: 0.09 });
+  // The roof overhead: a dark gasket below it, a hatch, ribs and a bar of lamps in front.
+  toy.box([x, y + tall - 0.11, z], [width + 0.12, 0.08, 1.14], INK, { round: 0.03 });
+  toy.box([x, y + tall + 0.1, z + 0.17], [width * 0.52, 0.06, 0.44], '#e2cfa8', { round: 0.025 });
+  toy.box([x, y + tall + 0.12, z + 0.17], [width * 0.36, 0.06, 0.28], CREAM, { round: 0.025 });
+  toy.box([x, y + tall + 0.02, z + 0.64], [width * 0.92, 0.17, 0.1], INK, { round: 0.03 });
+  for (const u of [-0.32, 0.32])
+    toy.box([x + u * width, y + tall + 0.02, z + 0.68], [width * 0.22, 0.12, 0.09], LAMP, {
+      round: 0.02,
+    });
+  for (const side of SIDES) {
+    const out = x + side * (half + 0.24);
+    toy.rod(
+      [x + side * half, y + 0.72 * tall, z + 0.46],
+      [out, y + 0.74 * tall, z + 0.56],
+      0.035,
+      INK,
+      0.035,
+      6,
+    );
+    toy.box([out, y + 0.6 * tall, z + 0.56], [0.13, 0.32, 0.07], INK, { round: 0.03 });
+  }
   toy.rod([x, y + tall + 0.08, z - 0.26], [x, y + tall + 0.32, z - 0.26], 0.17, AMBER, 0.13);
 }
 
@@ -78,6 +101,7 @@ function wheels(toy: Toy, hue: string, u: VehicleUpgrades, rearSteers: boolean) 
   for (const side of SIDES) toy.wheel([side * x, r, z], r, width, RUBBER, hub);
   const radius = rearSteers ? back : front;
   const wheel = new Toy().wheel([0, 0, 0], radius, width, RUBBER, hub).build();
+  for (const side of SIDES) steps(toy, side * 0.86, 0.02);
   return { wheel, axle: { x, y: radius, z: rearSteers ? -0.76 : 0.78 } };
 }
 
@@ -85,7 +109,53 @@ function fenders(toy: Toy, hue: string, front = 1.27, back = 1.08) {
   for (const side of SIDES) {
     toy.box([side * 0.92, front, 0.78], [0.56, 0.18, 1.02], hue);
     toy.box([side * 0.92, back, -0.78], [0.54, 0.16, 0.92], hue);
+    // A rubber lip, a cream stripe, lamps fore and aft and a tread plate to climb on.
+    toy.box([side * 1.17, front - 0.03, 0.78], [0.09, 0.14, 1.06], INK, { round: 0.03 });
+    toy.box([side * 1.16, back - 0.03, -0.78], [0.09, 0.13, 0.96], INK, { round: 0.03 });
+    toy.box([side * 0.8, front + 0.09, 0.78], [0.1, 0.03, 0.9], CREAM, { round: 0.01 });
+    toy.box([side * 0.98, front + 0.09, 0.62], [0.2, 0.05, 0.4], STEEL, { round: 0.02 });
+    toy.box([side * 0.98, front, 1.3], [0.27, 0.17, 0.09], LAMP, { round: 0.03 });
+    toy.box([side * 0.98, back, -1.26], [0.24, 0.13, 0.08], RED_LAMP, { round: 0.03 });
   }
+}
+/** Dark slats set into a panel that faces up or forward. */
+function louvres(
+  toy: Toy,
+  at: Vec,
+  [w, h]: [number, number],
+  { count = 4, rx = 0, hue = STEEL } = {},
+) {
+  // The slats run across; `rx` tips the panel back from upright.
+  const [s, c] = [Math.sin(rx), Math.cos(rx)];
+  toy.box(at, [w, h, 0.05], INK, { rx, round: 0.02 });
+  for (let i = 0; i < count; i++) {
+    const v = ((i + 0.5) / count - 0.5) * h * 0.9;
+    toy.box(
+      [at[0], at[1] + c * v - s * 0.03, at[2] + s * v + c * 0.03],
+      [w * 0.86, (h / count) * 0.42, 0.06],
+      hue,
+      { rx, round: 0.015 },
+    );
+  }
+}
+/** Yellow and black, for whatever may crush a toe. */
+function hazard(toy: Toy, from: Vec, to: Vec, count: number, size: Vec) {
+  for (let i = 0; i < count; i++) {
+    const t = (i + 0.5) / count;
+    toy.box(from.map((v, k) => v + (to[k] - v) * t) as Vec, size, i % 2 ? GOLD : INK, {
+      round: 0.01,
+    });
+  }
+}
+/** Ladder rungs below the door. */
+function steps(toy: Toy, x: number, z: number) {
+  for (const y of [0.42, 0.68]) toy.box([x, y, z], [0.26, 0.07, 0.36], STEEL, { round: 0.02 });
+}
+/** An exhaust, for as long as the engine has no better one. */
+function stack(toy: Toy, u: VehicleUpgrades, x: number, y: number, z: number) {
+  if (stage(u.speed)) return;
+  toy.rod([x, y, z], [x, y + 0.62, z], 0.1, INK);
+  toy.rod([x, y + 0.6, z], [x, y + 0.86, z], 0.07, PALE);
 }
 
 function tracks(toy: Toy, u: VehicleUpgrades) {
@@ -96,8 +166,25 @@ function tracks(toy: Toy, u: VehicleUpgrades) {
     toy.box([face, 0.39, 0], [0.08, 0.26, 1.72], stage(u.traction) ? GREEN : STEEL, {
       round: 0.03,
     });
-    for (const z of [-0.85, 0.85])
-      toy.rod([face - side * 0.05, 0.39, z], [face + side * 0.05, 0.39, z], 0.23, PALE);
+    for (const z of [-0.85, 0.85]) {
+      toy.rod([face - side * 0.05, 0.39, z], [face + side * 0.05, 0.39, z], 0.25, PALE);
+      toy.rod(
+        [face, 0.39, z],
+        [face + side * 0.09, 0.39, z],
+        0.11,
+        stage(u.traction) ? GREEN : GOLD,
+      );
+    }
+    for (const z of [-0.42, 0, 0.42])
+      toy.rod([face, 0.29, z], [face + side * 0.07, 0.29, z], 0.13, INK);
+    // From the third tier spuds bite, from the fifth a guard runs over the links.
+    if (u.traction >= 3)
+      for (let i = 0; i < 6; i++)
+        toy.box([side * 0.84, 0.8, -0.85 + i * 0.34], [width + 0.1, 0.1, 0.1], GREEN, {
+          round: 0.02,
+        });
+    if (u.traction >= 5)
+      toy.box([side * (0.86 + width / 2), 0.78, 0], [0.14, 0.12, 2.1], GREEN, { round: 0.03 });
   }
   toy.box([0, 0.56, 0], [1.2, 0.36, 1.9], INK);
 }
@@ -106,9 +193,21 @@ function tracks(toy: Toy, u: VehicleUpgrades) {
 function engine(toy: Toy, u: VehicleUpgrades, y: number, z: number, x = 0.62) {
   const power = stage(u.speed);
   if (!power) return;
-  for (const side of SIDES)
-    toy.rod([side * x, y, z], [side * x, y + 0.5 + power * 0.14, z], 0.1 + power * 0.015, YELLOW);
-  if (power === 3) toy.box([0, y + 0.95, z - 0.12], [1.9, 0.13, 0.42], YELLOW, { rx: -0.25 });
+  for (const side of SIDES) {
+    const top = y + 0.5 + power * 0.14,
+      wide = 0.1 + power * 0.015;
+    toy.rod([side * x, y, z], [side * x, top, z], wide, PALE);
+    toy.rod([side * x, y + 0.12, z], [side * x, y + 0.34, z], wide + 0.05, YELLOW);
+    toy.rod([side * x, top - 0.02, z], [side * x, top + 0.1, z], wide + 0.02, INK, wide + 0.06);
+  }
+  if (power >= 2) toy.box([0, y + 0.16, z], [x * 1.3, 0.3, 0.34], INK);
+  if (power >= 2) toy.box([0, y + 0.33, z], [x * 1.1, 0.08, 0.26], YELLOW, { round: 0.02 });
+  if (power === 3) {
+    toy.box([0, y + 0.95, z - 0.12], [1.9, 0.11, 0.42], YELLOW, { rx: -0.25 });
+    toy.box([0, y + 1.03, z - 0.3], [1.9, 0.09, 0.1], INK, { rx: -0.25, round: 0.02 });
+    for (const side of SIDES)
+      toy.box([side * 0.96, y + 0.94, z - 0.14], [0.07, 0.34, 0.56], INK, { round: 0.03 });
+  }
 }
 
 function harvester(hue: string, u: VehicleUpgrades): ToyParts {
@@ -119,12 +218,16 @@ function harvester(hue: string, u: VehicleUpgrades): ToyParts {
   fenders(base, hue);
   base.box([0, 1.06, -0.32], [1.42, 0.7, 1.66], hue);
   base.box([0, 1.12, 0.72], [1.12, 0.42, 1.2], hue, { rx: 0.4 });
-  base.box([0, 1.33, 0.74], [0.74, 0.06, 0.72], INK, { rx: 0.4, round: 0.02 });
+  louvres(base, [0, 1.33, 0.76], [0.74, 0.72], { rx: 0.4 - Math.PI / 2, count: 5 });
+  for (const side of SIDES)
+    base.box([side * 0.46, 1.34, 0.74], [0.08, 0.05, 1.0], CREAM, { rx: 0.4, round: 0.015 });
   cab(base, -0.05, 1.33, -0.4, 1.18, hue);
+  stack(base, u, -0.62, 1.3, -1.05);
   // The unloading auger, folded along the side.
   base.rod([0.86, 1.45, -1.0], [0.86, 1.86, -1.0], 0.17, INK);
   base.rod([0.86, 1.86, -1.15], [1.0, 1.98, 0.62], 0.17, hue);
   base.rod([0.985, 1.965, 0.42], [1.0, 1.99, 0.74], 0.21, INK);
+  base.box([0.94, 1.93, -0.3], [0.38, 0.4, 0.1], CREAM, { round: 0.03 });
   engine(base, u, 1.3, -1.15, 0.45);
   const w = 1.62;
   tool.box([0, 0.12, -0.08], [w * 2, 0.5, 0.26], hue);
@@ -145,7 +248,42 @@ function harvester(hue: string, u: VehicleUpgrades): ToyParts {
       ],
       u.unique >= 3 ? CYAN : hue,
     );
-  if (u.unique >= 4) tool.box([0, 0.86, 0.02], [w * 2 + 0.2, 0.2, 0.22], CYAN);
+  for (let i = 0; i < 9; i++)
+    tool.box([(i - 4) * 0.36, -0.12, 1.14], [0.13, 0.09, 0.2], u.attack ? CREAM : STEEL, {
+      round: 0.02,
+    });
+  for (const side of SIDES) {
+    // Reel drives, then the upright bars and the fans that the garage bolts on.
+    tool.rod([side * (w + 0.04), 0.36, 0.42], [side * (w + 0.28), 0.36, 0.42], 0.2, GOLD, 0.16);
+    if (u.unique >= 1) {
+      tool.box([side * (w + 0.36), -0.12, 0.7], [0.4, 0.34, 1.1], hue);
+      tool.rod([side * (w + 0.36), -0.12, 1.2], [side * (w + 0.36), -0.18, 1.7], 0.17, CYAN, 0.03);
+    }
+    if (u.unique >= 4) {
+      tool.box([side * (w + 0.3), 0.95, 0.1], [0.14, 1.7, 0.18], hue);
+      for (let i = 0; i < 5; i++)
+        tool.box([side * (w + 0.3), 0.42 + i * 0.3, 0.26], [0.1, 0.16, 0.2], PALE, { round: 0.02 });
+      tool.box([side * (w + 0.3), 1.84, 0.12], [0.2, 0.12, 0.26], CYAN);
+    }
+    if (u.unique >= 5) {
+      tool.rod([side * 0.82, 0.95, -0.24], [side * 0.82, 0.95, 0.16], 0.46, hue, 0.5, 20);
+      tool.hoop([side * 0.82, 0.95, 0.18], 0.45, 0.08, CYAN);
+      tool.rod([side * 0.82, 0.95, 0.1], [side * 0.82, 0.95, 0.18], 0.38, INK, 0.38, 20);
+      for (let i = 0; i < 3; i++)
+        tool.box([side * 0.82, 0.95, 0.2], [0.13, 0.7, 0.04], PALE, { rz: (i * Math.PI) / 3 });
+      tool.rod([side * 0.82, 0.95, 0.16], [side * 0.82, 0.95, 0.3], 0.13, CYAN, 0.06);
+    }
+    if (u.attack >= 3)
+      tool.rod(
+        [side * (w + 0.16), -0.1, 0.96],
+        [side * (w + 0.24), -0.1, 0.96],
+        0.34,
+        PALE,
+        0.34,
+        18,
+      );
+  }
+  if (u.attack >= 4) tool.box([0, 0.72, -0.12], [w * 2, 0.16, 0.24], RED);
   reel.rod([-w + 0.1, 0, 0], [w - 0.1, 0, 0], 0.11, GOLD);
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2;
@@ -177,6 +315,7 @@ function sprayer(hue: string, u: VehicleUpgrades): ToyParts {
   fenders(base, hue);
   base.box([0, 1.02, -0.1], [1.42, 0.62, 2.1], hue);
   cab(base, 0, 1.33, -0.52, 1.2, hue);
+  stack(base, u, 0.7, 1.2, -0.98);
   engine(base, u, 1.25, -1.1);
   tool.turned(
     [0, 1.5, 0.72],
@@ -201,15 +340,56 @@ function sprayer(hue: string, u: VehicleUpgrades): ToyParts {
     ],
     u.unique ? CYAN : hue,
   );
-  tool.rod([0, 2.0, 0.72], [0, 2.2, 0.72], 0.2, INK);
+  if (u.unique < 5) tool.rod([0, 2.0, 0.72], [0, 2.2, 0.72], 0.2, INK);
+  // A gauge on the end of the tank, and hoses down to the boom.
+  tool.rod([0, 1.5, 1.24], [0, 1.5, 1.38], 0.3, INK, 0.3, 20);
+  tool.rod([0, 1.5, 1.34], [0, 1.5, 1.41], 0.23, CREAM, 0.23, 20);
+  tool.box([0.05, 1.55, 1.42], [0.05, 0.22, 0.03], RED_LAMP, { rz: -0.6, round: 0.01 });
+  for (const side of SIDES)
+    tool.rod([side * 0.5, 1.62, 0.9], [side * 0.86, 1.28, 1.52], 0.055, INK, 0.055, 8);
   for (const side of SIDES) tool.box([side * 0.4, 1.12, 1.3], [0.16, 0.16, 0.6], INK);
-  tool.box([0, 1.2, 1.58], [4.9, 0.24, 0.2], hue);
+  tool.box([0, 1.32, 1.56], [4.9, 0.12, 0.16], hue);
+  tool.rod([-2.42, 1.08, 1.6], [2.42, 1.08, 1.6], 0.075, INK);
+  for (let i = 0; i < 12; i++)
+    tool.box([-2.2 + i * 0.4, 1.2, 1.58], [0.28, 0.06, 0.07], hue, {
+      rz: i % 2 ? 0.75 : -0.75,
+      round: 0.015,
+    });
   for (const x of [-2, -1, 0, 1, 2]) {
     tool.rod([x, 1.16, 1.58], [x, 0.86, 1.62], 0.13, u.attack ? RED : GOLD, 0.2);
   }
   for (const side of SIDES) tool.box([side * 2.42, 1.2, 1.58], [0.24, 0.42, 0.34], INK);
   if (u.attack >= 5)
-    for (const side of SIDES) tool.rod([side * 0.98, 1.2, 0.3], [side * 0.98, 1.2, 1.1], 0.27, RED);
+    for (const side of SIDES) {
+      tool.rod([side * 0.98, 1.5, 0.3], [side * 0.98, 1.5, 1.1], 0.25, RED);
+      tool.rod([side * 0.98, 1.5, 1.05], [side * 0.98, 1.5, 1.5], 0.16, INK, 0.21);
+    }
+  // Bottles beside the tank, a glowing column, and a head of nozzles on top.
+  if (u.unique >= 3)
+    for (const side of SIDES) {
+      tool.rod([side * 0.86, 1.3, 0.3], [side * 0.86, 2.0, 0.3], 0.21, GOLD);
+      tool.rod([side * 0.86, 1.56, 0.3], [side * 0.86, 1.72, 0.3], 0.235, CYAN);
+    }
+  if (u.unique >= 4) {
+    tool.rod([0, 2.0, 0.72], [0, 2.62, 0.72], 0.24, '#c9f53a');
+    for (const y of [2.04, 2.6]) tool.rod([0, y, 0.72], [0, y + 0.09, 0.72], 0.3, INK);
+  }
+  if (u.unique >= 5) {
+    tool.rod([0, 2.64, 0.72], [0, 2.92, 0.72], 0.5, hue, 0.3, 18);
+    tool.rod([0, 2.9, 0.72], [0, 3.04, 0.72], 0.17, CYAN);
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3,
+        [c, d] = [Math.cos(a), Math.sin(a)];
+      tool.rod(
+        [c * 0.4, 2.76, 0.72 + d * 0.4],
+        [c * 0.8, 2.78, 0.72 + d * 0.8],
+        0.09,
+        INK,
+        0.13,
+        10,
+      );
+    }
+  }
   return {
     base: base.build(),
     wheel,
@@ -232,6 +412,9 @@ function baler(hue: string, u: VehicleUpgrades): ToyParts {
   fenders(base, hue);
   base.box([0, 1.04, 0.3], [1.42, 0.66, 2.3], hue);
   base.box([0, 1.4, 0.86], [1.2, 0.12, 1.1], CREAM);
+  louvres(base, [0, 1.47, 1.06], [0.62, 0.42], { rx: -Math.PI / 2, count: 3 });
+  louvres(base, [0, 1.06, 1.47], [0.96, 0.42], { count: 4, hue: PALE });
+  stack(base, u, 0.72, 1.16, -1.0);
   cab(base, 0, 1.3, -0.62, 1.2, hue, 0.86);
   base.box([0, 1.85, 0.3], [0.62, 0.9, 0.52], INK);
   base.box([0, 0.42, 1.6], [1.9, 0.2, 0.62], hue);
@@ -245,6 +428,13 @@ function baler(hue: string, u: VehicleUpgrades): ToyParts {
   upper.rod([0, -0.6, 0], [0, -0.44, 0], 0.5, STEEL);
   tool.box([0, 0, 0.02], [1.24, 0.96, 1.24], hue, { round: 0.13 });
   tool.box([0, 0.5, -0.02], [0.66, 0.1, 0.74], INK);
+  tool.box([0, 0.545, -0.02], [0.5, 0.05, 0.12], GOLD, { round: 0.015 });
+  for (const side of SIDES) {
+    tool.rod([side * 0.6, 0.04, 0], [side * 0.68, 0.04, 0], 0.3, INK, 0.3, 20);
+    tool.rod([side * 0.64, 0.04, 0], [side * 0.7, 0.04, 0], 0.22, GOLD, 0.22, 20);
+    for (const y of [-0.4, 0.4])
+      tool.rod([side * 0.58, y, 0.76], [side * 0.58, y, 0.88], 0.07, PALE, 0.07, 8);
+  }
   tool.box([0, 0, 0.7], [1.36, 1.06, 0.26], u.attack ? RED : CREAM, { round: 0.1 });
   tool.box([0, 0, 0.82], [1.06, 0.78, 0.14], INK, { round: 0.03 });
   tool.box([0, 0, 0.9], [0.8, 0.56, 0.34], STRAW, { round: 0.05 });
@@ -254,6 +444,14 @@ function baler(hue: string, u: VehicleUpgrades): ToyParts {
     for (const side of SIDES)
       tool.box([side * 0.68, 0, -0.1], [0.2, 0.36 + stage(u.unique) * 0.1, long * 1.4], CYAN);
     if (u.unique >= 5) tool.box([0, 0.6, -0.2], [1.1, 0.2, 0.5], CYAN);
+  }
+  if (u.attack >= 3)
+    for (const side of SIDES)
+      for (const y of [-0.34, 0, 0.34])
+        tool.rod([side * 0.62, y, 0.8], [side * 0.62, y, 1.16], 0.08, PALE, 0.02, 8);
+  if (u.attack >= 4) {
+    tool.box([0, 0.62, 0.5], [1.4, 0.14, 0.7], RED);
+    for (const side of SIDES) tool.box([side * 0.76, 0, 0.3], [0.13, 0.8, 0.9], hue);
   }
   return {
     base: base.build(),
@@ -278,7 +476,8 @@ function blower(hue: string, u: VehicleUpgrades): ToyParts {
   const { wheel, axle } = wheels(base, hue, u, false);
   fenders(base, hue);
   base.box([0, 1.04, 0.1], [1.42, 0.64, 2.36], hue);
-  base.box([0, 1.02, 1.29], [1.0, 0.36, 0.1], INK);
+  louvres(base, [0, 1.04, 1.29], [1.0, 0.4], { count: 4 });
+  stack(base, u, 0.74, 1.16, -1.0);
   cab(base, 0, 1.33, -0.62, 1.2, hue);
   engine(base, u, 1.25, -1.1);
   upper.rod([0, -0.36, 0.05], [0, -0.16, 0.05], 0.54, INK);
@@ -303,6 +502,27 @@ function blower(hue: string, u: VehicleUpgrades): ToyParts {
   tool.hoop([0, 0, 0.38], 0.88, 0.13, CREAM);
   if (u.unique) tool.hoop([0, 0, -0.1], 0.82, 0.09 + stage(u.unique) * 0.03, GOLD);
   if (u.attack >= 3) tool.hoop([0, 0, 0.12], 0.92, 0.1, RED);
+  for (let i = 0; i < 6; i++) {
+    // Spokes of the guard, and the bolts that hold it.
+    const a = (i * Math.PI) / 3 + 0.26,
+      [c, d] = [Math.cos(a), Math.sin(a)];
+    tool.rod([c * 0.2, d * 0.2, 0.46], [c * 0.86, d * 0.86, 0.44], 0.03, INK, 0.03, 6);
+    tool.rod([c * 0.88, d * 0.88, 0.44], [c * 0.88, d * 0.88, 0.54], 0.07, GOLD, 0.07, 8);
+  }
+  if (u.unique >= 3)
+    for (const side of SIDES) {
+      tool.rod([side * 0.86, 0.94, -0.16], [side * 0.86, 0.94, 0.18], 0.27, hue, 0.3, 18);
+      tool.hoop([side * 0.86, 0.94, 0.2], 0.27, 0.06, CYAN);
+      tool.rod([side * 0.86, 0.94, 0.14], [side * 0.86, 0.94, 0.2], 0.22, INK, 0.22, 16);
+      tool.rod([side * 0.86, 0.94, 0.18], [side * 0.86, 0.94, 0.28], 0.08, PALE, 0.04);
+    }
+  if (u.unique >= 5) {
+    tool.hoop([0, 0, 0.66], 1.12, 0.07, CYAN);
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      tool.box([Math.sin(a) * 1.02, Math.cos(a) * 1.02, 0.52], [0.34, 0.08, 0.3], hue, { rz: -a });
+    }
+  }
   for (let i = 0; i < 5; i++) {
     const a = (i * Math.PI * 2) / 5;
     reel.box([Math.sin(a) * 0.44, Math.cos(a) * 0.44, 0], [0.32, 0.62, 0.07], CREAM, {
@@ -335,6 +555,11 @@ function excavator(hue: string, u: VehicleUpgrades): ToyParts {
   upper.box([0, 1.12, -0.22], [1.8, 0.52, 1.9], hue);
   upper.box([0, 1.16, -1.16], [1.7, 0.62, 0.42], INK);
   upper.box([0.42, 1.44, -0.66], [0.82, 0.3, 0.86], hue);
+  louvres(upper, [0.42, 1.6, -0.66], [0.56, 0.52], { rx: -Math.PI / 2, count: 4 });
+  hazard(upper, [-0.84, 1.18, -1.385], [0.84, 1.18, -1.385], 8, [0.17, 0.2, 0.04]);
+  for (const side of SIDES) upper.box([side * 0.66, 1.18, 0.74], [0.24, 0.17, 0.07], LAMP);
+  upper.box([0.5, 1.4, 0.3], [0.6, 0.06, 0.56], STEEL, { round: 0.02 });
+  stack(upper, u, 0.7, 1.55, -1.0);
   cab(upper, -0.42, 1.38, -0.28, 0.9, hue);
   engine(upper, u, 1.5, -1.1, 0.72);
   tool.plate(
@@ -366,7 +591,15 @@ function excavator(hue: string, u: VehicleUpgrades): ToyParts {
     '#f08a16',
   );
   for (const side of SIDES) tool.rod([side * 0.3, 0.1, 0.62], [side * 0.3, 1.5, 1.42], 0.1, PALE);
+  for (const side of SIDES) {
+    tool.rod([side * 0.3, 0.1, 0.62], [side * 0.3, 0.86, 1.05], 0.14, INK);
+    hazard(tool, [side * 0.225, 1.72, 0.92], [side * 0.225, 2.2, 1.7], 6, [0.03, 0.17, 0.14]);
+    tool.rod([side * 0.05, 0.02, 0], [side * 0.34, 0.02, 0], 0.2, GOLD);
+  }
+  tool.rod([0, 2.6, 1.5], [0, 2.72, 2.3], 0.13, INK);
+  tool.rod([0, 2.72, 2.2], [0, 1.3, 3.5], 0.075, PALE);
   tool.rod([-0.34, 2.3, 2.04], [0.34, 2.3, 2.04], 0.24, INK);
+  tool.rod([-0.38, 2.3, 2.04], [0.38, 2.3, 2.04], 0.12, GOLD);
   const width = 1.24 + stage(u.attack) * 0.08;
   tool.plate(
     0,
@@ -386,6 +619,17 @@ function excavator(hue: string, u: VehicleUpgrades): ToyParts {
   tool.box([0, 0.08, 2.92], [width + 0.04, 0.2, 0.3], u.attack ? RED : STEEL);
   for (let i = 0; i < 4; i++)
     tool.box([(i - 1.5) * width * 0.27, 0.08, 2.66], [0.17, 0.14, 0.34], CREAM, { round: 0.03 });
+  for (const side of SIDES)
+    tool.box([side * (width / 2 + 0.01), 0.42, 3.4], [0.05, 0.24, 0.36], GOLD, { round: 0.02 });
+  if (u.attack >= 4)
+    for (const x of [-0.4, 0, 0.4]) tool.box([x, 0.5, 3.7], [0.16, 0.9, 0.12], RED, { rx: -0.2 });
+  if (u.attack >= 5) {
+    // The thumb that closes over the bucket.
+    for (const side of SIDES)
+      tool.rod([side * 0.34, 1.34, 3.02], [side * 0.34, 0.5, 2.4], 0.12, RED, 0.06);
+    tool.rod([-0.4, 1.3, 3.04], [0.4, 1.3, 3.04], 0.13, INK);
+  }
+  if (u.unique >= 4) tool.rod([-0.5, 1.6, 3.3], [0.5, 1.6, 3.3], 0.2, CYAN);
   return {
     base: base.build(),
     axle: { x: 0, y: 0, z: 0 },
@@ -420,6 +664,11 @@ function crane(hue: string, u: VehicleUpgrades): ToyParts {
       }
   upper.box([0, 1.12, -0.32], [1.8, 0.5, 2.1], hue);
   upper.box([0, 1.36, -1.42], [1.86, 0.8, 0.5], INK);
+  hazard(upper, [-0.86, 1.5, -1.685], [0.86, 1.5, -1.685], 8, [0.18, 0.22, 0.04]);
+  for (const side of SIDES) upper.box([side * 0.66, 1.2, 0.74], [0.24, 0.17, 0.07], LAMP);
+  upper.box([0.46, 1.42, -0.72], [0.74, 0.2, 0.7], hue);
+  louvres(upper, [0.46, 1.53, -0.72], [0.52, 0.46], { rx: -Math.PI / 2, count: 4 });
+  stack(upper, u, 0.74, 1.36, -1.04);
   cab(upper, -0.42, 1.38, -0.36, 0.9, hue);
   engine(upper, u, 1.5, -1.1, 0.72);
   // The boom leans forward from its foot: thick, then a slimmer bright second stage.
@@ -434,9 +683,24 @@ function crane(hue: string, u: VehicleUpgrades): ToyParts {
   tool.box(along(0.8), [0.42, length * 0.44, 0.42], '#ffd45c', { rx: lean });
   tool.box(along(0.64), [0.72, 0.26, 0.7], INK, { rx: lean });
   tool.box(along(0.06), [0.8, 0.6, 0.72], INK, { rx: lean });
+  for (const side of SIDES) {
+    // Plates let into the boom, a ram under it and a pin at its foot.
+    for (const s of [0.2, 0.32, 0.44, 0.56])
+      tool.box(along(s, side * 0.31), [0.03, length * 0.07, 0.34], '#c8501c', { rx: lean });
+    for (const s of [0.72, 0.82, 0.92])
+      tool.box(along(s, side * 0.21), [0.03, length * 0.055, 0.24], '#e5a82c', { rx: lean });
+    tool.rod([side * 0.24, 0.0, 0.5], along(0.4, side * 0.24, 0.46), 0.1, PALE);
+    tool.rod([side * 0.24, 0.0, 0.5], along(0.2, side * 0.24, 0.6), 0.14, INK);
+    tool.rod([side * 0.36, 0.06, 0], [side * 0.46, 0.06, 0], 0.2, GOLD);
+  }
+  tool.box(along(0.64, 0, -0.02), [0.75, 0.09, 0.73], GOLD, { rx: lean });
   tool.rod([-0.36, HEAD[1], HEAD[2]], [0.36, HEAD[1], HEAD[2]], 0.36, INK);
   tool.rod([-0.42, HEAD[1], HEAD[2]], [0.42, HEAD[1], HEAD[2]], 0.14, GOLD);
-  tool.rod([-0.42, 1.62, -0.4], [0.42, 1.62, -0.4], 0.34, u.speed ? YELLOW : STEEL);
+  tool.rod([-0.42, 1.62, -0.4], [0.42, 1.62, -0.4], 0.28, INK);
+  for (const x of [-0.24, -0.08, 0.08, 0.24])
+    tool.rod([x - 0.05, 1.62, -0.4], [x + 0.05, 1.62, -0.4], 0.32, STEEL);
+  for (const side of SIDES)
+    tool.rod([side * 0.38, 1.62, -0.4], [side * 0.45, 1.62, -0.4], 0.4, u.speed ? YELLOW : GOLD);
   for (const side of SIDES)
     tool.rod([side * 0.36, 0.9, 0.55], [side * 0.36, 1.62, -0.4], 0.09, INK);
   tool.rod([0, 1.9, -0.5], [0, HEAD[1] + 0.26, HEAD[2] - 0.2], 0.055, INK, 0.055, 6);
@@ -450,6 +714,10 @@ function crane(hue: string, u: VehicleUpgrades): ToyParts {
   for (const side of SIDES)
     load.rod([side * 0.17, 0, 0], [side * 0.17, -3.3, 0], 0.045, INK, 0.045, 6);
   load.box([0, -3.45, 0], [0.76, 0.56, 0.5], u.attack ? RED : GOLD, { round: 0.12 });
+  for (const side of SIDES) load.rod([side * 0.36, -3.4, 0], [side * 0.42, -3.4, 0], 0.17, INK);
+  for (const z of [-0.255, 0.255])
+    for (const x of [-0.18, 0.06, 0.3])
+      load.box([x - 0.06, -3.45, z], [0.1, 0.44, 0.03], INK, { rz: -0.45, round: 0.01 });
   if (u.attack >= 5) load.ball([0, -4.1, 0], 0.62, INK);
   else {
     load.rod([0, -3.7, 0], [0, -4.0, 0], 0.12, INK);
@@ -475,7 +743,17 @@ function bulldozer(hue: string, u: VehicleUpgrades): ToyParts {
   tracks(base, u);
   base.box([0, 1.0, 0.1], [1.2, 0.56, 2.3], hue);
   base.box([0, 1.16, 0.62], [1.2, 0.36, 1.24], hue);
-  base.box([0, 1.37, 0.66], [0.8, 0.06, 0.72], INK, { round: 0.02 });
+  louvres(base, [0, 1.36, 0.66], [0.8, 0.72], { rx: -Math.PI / 2, count: 5 });
+  for (const side of SIDES) {
+    louvres(base, [side * 0.61, 1.06, 0.6], [0.04, 0.3], { count: 2 });
+    base.box([side * 0.44, 1.36, 0.66], [0.08, 0.05, 1.1], CREAM, { round: 0.015 });
+    base.box([side * 0.72, 1.28, -0.42], [0.26, 0.05, 0.7], STEEL, { round: 0.02 });
+  }
+  stack(base, u, 0.46, 1.3, 0.14);
+  // The ripper at the back.
+  base.box([0, 0.86, -1.32], [1.3, 0.24, 0.3], INK);
+  for (const x of [-0.42, 0, 0.42])
+    base.box([x, 0.55, -1.42], [0.13, 0.62, 0.17], STEEL, { rx: 0.25 });
   base.box([0, 1.04, -0.5], [1.76, 0.44, 1.2], hue);
   cab(base, 0, 1.33, -0.46, 1.2, hue);
   engine(base, u, 1.25, -1.05, 0.72);
@@ -497,6 +775,25 @@ function bulldozer(hue: string, u: VehicleUpgrades): ToyParts {
     PALE,
   );
   tool.box([0, 0.6 + tall, 0.1], [wide * 2 + 0.1, 0.24, 0.36], hue);
+  hazard(tool, [-wide * 0.9, 0.73 + tall, 0.12], [wide * 0.9, 0.73 + tall, 0.12], 12, [
+    wide * 0.15,
+    0.03,
+    0.26,
+  ]);
+  for (const side of SIDES) {
+    tool.rod([side * 0.52, 0.42, -0.24], [side * 0.5, 0.62, -0.95], 0.08, PALE);
+    tool.rod([side * 0.52, 0.52, -0.6], [side * 0.5, 0.64, -1.05], 0.12, INK);
+    if (u.traction >= 3) tool.box([side * wide * 0.62, 0.86 + tall, 0.02], [0.5, 0.2, 0.36], hue);
+  }
+  for (let i = 0; i < 6; i++)
+    tool.rod(
+      [(i - 2.5) * wide * 0.33, -0.5, 0.52],
+      [(i - 2.5) * wide * 0.33, -0.48, 0.6],
+      0.06,
+      PALE,
+      0.06,
+      8,
+    );
   tool.box([0, 0, -0.16], [wide * 1.7, 0.7, 0.18], hue);
   tool.box([0, -0.52, 0.42], [wide * 2 + 0.06, 0.18, 0.3], u.attack ? RED : INK);
   for (const side of SIDES) {
@@ -515,6 +812,16 @@ function bulldozer(hue: string, u: VehicleUpgrades): ToyParts {
     );
     tool.box([side * 0.84, -0.2, -0.72], [0.24, 0.26, 1.3], INK);
   }
+  if (u.attack >= 3)
+    for (let i = 0; i < 7; i++)
+      tool.rod(
+        [(i - 3) * wide * 0.29, -0.5, 0.5],
+        [(i - 3) * wide * 0.29, -0.52, 0.98],
+        0.1,
+        CREAM,
+        0.02,
+        8,
+      );
   if (u.attack >= 5) tool.box([0, 0.05, 0.3], [wide * 1.7, 0.2, 0.2], RED);
   return {
     base: base.build(),
@@ -546,7 +853,14 @@ function mixer(hue: string, u: VehicleUpgrades): ToyParts {
   const { wheel, axle } = wheels(base, hue, u, false);
   fenders(base, hue, 1.27, 1.1);
   base.box([0, 0.98, 1.08], [1.46, 0.62, 1.16], hue);
-  base.box([0, 0.94, 1.67], [0.86, 0.34, 0.08], INK);
+  louvres(base, [0, 0.95, 1.67], [0.86, 0.38], { count: 4, hue: PALE });
+  for (const side of SIDES) {
+    base.box([side * 0.62, 0.95, 1.66], [0.22, 0.24, 0.1], LAMP);
+    base.box([side * 0.8, 1.0, -0.2], [0.24, 0.42, 0.56], INK);
+    base.box([side * 0.81, 1.36, -0.7], [0.08, 0.1, 1.9], hue, { round: 0.03 });
+  }
+  hazard(base, [-0.76, 1.16, -1.69], [0.76, 1.16, -1.69], 8, [0.15, 0.2, 0.05]);
+  stack(base, u, 0.74, 1.3, 0.36);
   base.box([0, 0.66, 1.68], [1.76, 0.22, 0.22], INK);
   base.box([0, 1.24, -0.62], [1.6, 0.26, 2.1], STEEL);
   cab(base, 0, 1.2, 1.06, 1.28, hue, 0.84);
@@ -564,6 +878,12 @@ function mixer(hue: string, u: VehicleUpgrades): ToyParts {
   tool.rod([0, 0, 0.9], [0, 0, 1.0], 0.28, '#131a2e');
   tool.hoop([0, 0, 0.96], 0.36, 0.08, PALE);
   if (u.unique >= 3) tool.box([0, 0.36, 0.1], [0.6, 0.2, 0.7], CYAN);
+  for (const side of SIDES) {
+    tool.rod([side * 0.38, 0, 0.1], [side * 0.48, 0, 0.1], 0.2, INK);
+    tool.rod([side * 0.44, 0, 0.1], [side * 0.5, 0, 0.1], 0.12, GOLD);
+    if (u.attack >= 3) tool.rod([side * 0.36, 0.3, 0.1], [side * 0.36, 0.3, 1.0], 0.12, RED, 0.14);
+    if (u.unique >= 5) tool.rod([side * 0.56, 0.1, -0.5], [side * 0.56, 0.1, 0.3], 0.2, CYAN);
+  }
   return {
     base: base.build(),
     wheel,

@@ -209,8 +209,35 @@ export class Toy {
     this.add(shape.rotateZ(Math.PI / 2), tyre, at);
     const [x, y, z] = at;
     for (const side of [-1, 1]) {
-      this.rod([x, y, z], [x + side * (w + 0.02), y, z], radius * 0.56, hub, radius * 0.5, 16);
-      this.rod([x, y, z], [x + side * (w + 0.06), y, z], radius * 0.22, '#fff1d6');
+      this.rod(
+        [x, y, z],
+        [x + side * (w + 0.01), y, z],
+        radius * 0.64,
+        '#c9d0da',
+        radius * 0.6,
+        18,
+      );
+      this.rod([x, y, z], [x + side * (w + 0.03), y, z], radius * 0.52, hub, radius * 0.44, 18);
+      this.rod(
+        [x, y, z],
+        [x + side * (w + 0.09), y, z],
+        radius * 0.2,
+        '#fff1d6',
+        radius * 0.16,
+        10,
+      );
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2,
+          [u, v] = [Math.cos(a) * radius * 0.35, Math.sin(a) * radius * 0.35];
+        this.rod(
+          [x, y + u, z + v],
+          [x + side * (w + 0.065), y + u, z + v],
+          0.045,
+          '#27304c',
+          0.045,
+          6,
+        );
+      }
     }
     return this;
   }
@@ -252,6 +279,7 @@ const fragmentShader = /* glsl */ `
   void main() {
     vec3 n = normalize(vNormalW);
     vec3 v = normalize(vNormalV);
+    vec3 cameraWay = vec3(viewMatrix[0].z, viewMatrix[1].z, viewMatrix[2].z);
     vec3 base = vColor;
     if (abs(vBelt.x) > 0.5) {
       float at = (vBelt.y - (vBelt.x < 0.0 ? uTravel.x : uTravel.y)) / ${PITCH.toFixed(2)};
@@ -265,6 +293,12 @@ const fragmentShader = /* glsl */ `
     color = mix(color, min(base * 1.12 + 0.06, vec3(1.0)), smoothstep(0.5, 0.95, sun) * 0.75);
     // Weight: what is near the floor sinks into its own shade.
     color *= mix(vec3(0.62, 0.6, 0.76), vec3(1.0), smoothstep(0.0, 1.05, vHeight));
+    // Clear coat: the sky lies on what faces up, the sun glances off every round rim.
+    vec3 half0 = normalize(normalize(vec3(-0.5, 0.78, 0.39)) + normalize(cameraWay));
+    float glance = pow(max(dot(n, half0), 0.0), 48.0);
+    float coat = smoothstep(0.02, 0.16, dot(base, vec3(0.3, 0.55, 0.15)));
+    color += vec3(1.0, 0.96, 0.86) * glance * 0.34 * coat;
+    color = mix(color, color * vec3(0.94, 0.99, 1.08) + vec3(0.015, 0.03, 0.05), max(0.0, n.y) * 0.5 * coat);
     // Light runs along the rounded edges that turn toward the sky.
     float edge = smoothstep(0.55, 0.1, v.z) * smoothstep(0.1, 0.7, v.y - v.x * 0.4);
     color += (vec3(1.0, 0.97, 0.88) - color) * edge * 0.45;
