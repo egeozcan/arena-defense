@@ -15,12 +15,15 @@ const UNDER = 3;
 /** How many slippery or torn patches can lie flat in it. */
 export const FLATS = 12;
 
-/** Every corner holds its column, its net and its row. The shader makes a place of them. */
-export function groundNet() {
+/**
+ * Every corner holds its column, its net and its row. The shader makes a place of them. The finest
+ * net lies under the driver, the `far` ones round about.
+ */
+export function groundNet(far: boolean) {
   const at: number[] = [],
     index: number[] = [],
     half = KNOTS / 2;
-  for (let net = 0; net < NETS; net++) {
+  for (let net = far ? 1 : 0; net < (far ? NETS : 1); net++) {
     const first = at.length / 3,
       hole = net ? half / 2 - UNDER : 0;
     for (let z = -half; z <= half; z++) for (let x = -half; x <= half; x++) at.push(x, net, z);

@@ -99,7 +99,14 @@ export function Ball({
   glow?: number;
 }) {
   return (
-    <mesh geometry={ball()} position={at} scale={size} rotation={turn} castShadow receiveShadow>
+    <mesh
+      geometry={ball(Math.max(...size))}
+      position={at}
+      scale={size}
+      rotation={turn}
+      castShadow
+      receiveShadow
+    >
       {glow ? (
         <meshStandardMaterial
           color={color}

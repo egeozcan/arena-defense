@@ -30,6 +30,7 @@ import { Random, VEHICLES, type VehicleKind } from '../sim/data';
 import { leatherTexture } from './leather';
 import { detailTexture } from './surface-paint';
 import { vehicleReflections } from './vehicle-finishes';
+import { bigFirst, shadeFirst } from './parcels';
 import type { Vec } from './vehicle-parts';
 
 // What the driver sees from the seat is modelled apart from the vehicle in the arena: it is
@@ -659,6 +660,9 @@ export function cockpitMaterial(kind: VehicleKind) {
 
 const UP = new Vector3(0, 1, 0);
 
+/** Sides of a round bar: enough that its outline looks round from the seat, and no more. */
+const facets = (r: number) => (r > 0.04 ? 18 : r > 0.018 ? 14 : r > 0.008 ? 10 : 8);
+
 /** Collects rounded, smoothly shaded parts into one mesh. */
 export class CockpitKit {
   private parts: BufferGeometry[] = [];
@@ -731,7 +735,7 @@ export class CockpitKit {
     const least = Math.min(...size);
     const radius = Math.min(r ?? least * 0.28, least * 0.49);
     this.add(
-      new RoundedBoxGeometry(...size, radius > 0.012 ? 3 : 1, radius),
+      new RoundedBoxGeometry(...size, radius > 0.03 ? 3 : radius > 0.012 ? 2 : 1, radius),
       this.place(position, rot),
       hue,
       finish,
@@ -760,18 +764,28 @@ export class CockpitKit {
   }
 
   /** A round bar between two points, its ends slightly rounded. The end radius may differ. */
-  bar(from: Vec, to: Vec, r: number, hue: string, finish: Finish = GLOSS, end = r, segments = 18) {
+  bar(
+    from: Vec,
+    to: Vec,
+    r: number,
+    hue: string,
+    finish: Finish = GLOSS,
+    end = r,
+    segments = facets(Math.max(r, end)),
+  ) {
     const a = new Vector3(...from),
       along = new Vector3(...to).sub(a),
       length = along.length();
-    const c = Math.min(r, end, length) * 0.3;
+    const c = Math.min(r, end, length) * 0.3,
+      // Of a thin rod nobody sees more than that its ends are broken.
+      soft = Math.max(r, end) > 0.02;
     const profile: [number, number][] = [
       [0, 0],
       [r - c, 0],
-      [r - c * 0.3, c * 0.3],
+      ...(soft ? [[r - c * 0.3, c * 0.3] satisfies [number, number]] : []),
       [r, c],
       [end, length - c],
-      [end - c * 0.3, length - c * 0.3],
+      ...(soft ? [[end - c * 0.3, length - c * 0.3] satisfies [number, number]] : []),
       [end - c, length],
       [0, length],
     ];
@@ -798,7 +812,12 @@ export class CockpitKit {
       points.map((p) => new Vector3(...p)),
       closed,
     );
-    this.add(new TubeGeometry(curve, points.length * 7, r, 12, closed), new Matrix4(), hue, finish);
+    this.add(
+      new TubeGeometry(curve, points.length * 5, r, r > 0.03 ? 12 : r > 0.01 ? 9 : 6, closed),
+      new Matrix4(),
+      hue,
+      finish,
+    );
     if (!closed)
       for (const p of [points[0], points[points.length - 1]]) this.ball(r, p, hue, { finish });
   }
@@ -815,8 +834,8 @@ export class CockpitKit {
     beside: Vec = [0, 0, 0],
   ) {
     const curve = new CatmullRomCurve3(points.map((p) => new Vector3(...p))),
-      rings = 26,
-      round = 14,
+      rings = 20,
+      round = 12,
       tube = new TubeGeometry(curve, rings, 1, round, false);
     const { position, normal } = tube.attributes,
       dusk = new Float32Array(position.count);
@@ -840,7 +859,8 @@ export class CockpitKit {
   }
 
   ball(r: number, position: Vec, hue: string, { rot, finish = GLOSS }: Placing = {}, scale?: Vec) {
-    const ball = new SphereGeometry(r, r > 0.08 ? 28 : 14, r > 0.08 ? 18 : 10);
+    const round = r > 0.08 ? 26 : r > 0.03 ? 16 : 12,
+      ball = new SphereGeometry(r, round, Math.round(round * 0.62));
     if (scale) ball.scale(...scale);
     this.add(ball, this.place(position, rot), hue, finish);
   }
@@ -870,7 +890,13 @@ export class CockpitKit {
     arc = Math.PI * 2,
   ) {
     this.add(
-      new TorusGeometry(r, wire, 12, Math.max(12, Math.round(arc * 8)), arc),
+      new TorusGeometry(
+        r,
+        wire,
+        wire > 0.02 ? 12 : wire > 0.008 ? 8 : 6,
+        Math.max(8, Math.round(arc * (r > 0.08 ? 8 : 5))),
+        arc,
+      ),
       this.place(position, rot),
       hue,
       finish,
@@ -936,10 +962,12 @@ export class CockpitKit {
   }
 
   build({ cast = false, receive = false } = {}) {
-    const geometry = mergeGeometries(this.parts)!;
-    for (const part of this.parts) part.dispose();
+    const [parts, shading] = bigFirst(this.parts),
+      geometry = mergeGeometries(parts)!;
+    for (const part of parts) part.dispose();
     this.parts = [];
     const mesh = new Mesh<BufferGeometry, Material>(geometry, cockpitMaterial(this.kind));
+    if (cast) Object.assign(mesh, shadeFirst(shading));
     mesh.castShadow = cast;
     mesh.receiveShadow = receive;
     mesh.raycast = () => {};

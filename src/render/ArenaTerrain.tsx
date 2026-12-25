@@ -4,7 +4,6 @@ import {
   BufferGeometry,
   Float32BufferAttribute,
   Group,
-  type Mesh,
   MeshBasicMaterial,
   OrthographicCamera,
   Vector3,
@@ -19,6 +18,7 @@ import { Plants } from './Foliage';
 import { litter } from './litter';
 import { useQuality } from './motion';
 import { buildObstacles } from './obstacle-props';
+import { Parcels, slices, useDriven } from './parcels';
 import { type PoolPlace, Pools } from './Pools';
 import { PropKit } from './prop-kit';
 import { groundNet, raisedUniforms } from './raised-ground';
@@ -29,7 +29,8 @@ import { YARD } from './yard-dressing';
 const lamps = new MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 
 function Built({ build, arena, visible }: { build: Builder; arena: Arena; visible?: boolean }) {
-  const rich = useQuality() === 'high';
+  const rich = useQuality() === 'high',
+    driven = useDriven();
   const made = useMemo(() => {
     const solid = new PropKit(),
       glow = new PropKit(5);
@@ -49,12 +50,13 @@ function Built({ build, arena, visible }: { build: Builder; arena: Arena; visibl
   );
   return (
     <group visible={visible}>
-      <mesh
+      <Parcels
         geometry={made.solid}
+        // From above nearly all of it is seen at once.
+        side={driven ? 24 : 1000}
         material={propPaint(rich)}
         castShadow
         receiveShadow
-        raycast={() => null}
       />
       {made.glow && <mesh geometry={made.glow} material={lamps} raycast={() => null} />}
       <Plants plants={made.plants} rich={rich} />
@@ -126,10 +128,14 @@ function Grid({ width, depth }: { width: number; depth: number }) {
 
 /** The same floor for whoever stands on it: its ruts are deep, and their rims stand up. */
 function RaisedFloor({ arena }: { arena: Arena }) {
-  const ref = useRef<Mesh>(null),
+  const ref = useRef<Group>(null),
     eye = useMemo(() => new Vector3(), []),
     look = useMemo(() => new Vector3(), []);
-  const geometry = useMemo(() => groundNet(), []);
+  const nets = useMemo(() => {
+    const far = groundNet(true);
+    // The eye is up to three metres off the middle, and the far nets begin after four.
+    return { near: groundNet(false), far, ahead: slices(far, 0.72) };
+  }, []);
   const { material, uniforms } = useMemo(() => {
     const uniforms = raisedUniforms(arena);
     const material = groundMaterial({
@@ -140,7 +146,13 @@ function RaisedFloor({ arena }: { arena: Arena }) {
     });
     return { material, uniforms };
   }, [arena]);
-  useEffect(() => () => geometry.dispose(), [geometry]);
+  useEffect(
+    () => () => {
+      nets.near.dispose();
+      nets.far.dispose();
+    },
+    [nets],
+  );
   useEffect(() => () => material.dispose(), [material]);
   useFrame(({ camera }) => {
     if (!ref.current) return;
@@ -150,15 +162,18 @@ function RaisedFloor({ arena }: { arena: Arena }) {
     uniforms.uMiddle.value.set(eye.x, eye.z);
   });
   return (
-    <group position={[0, 0.012, 0]}>
-      <mesh
-        ref={ref}
-        geometry={geometry}
-        material={material}
-        frustumCulled={false}
-        receiveShadow
-        raycast={() => null}
-      />
+    <group ref={ref} position={[0, 0.012, 0]}>
+      {[nets.near, nets.far].map((net, i) => (
+        <mesh
+          key={i}
+          geometry={net}
+          material={material}
+          onBeforeRender={i ? nets.ahead : undefined}
+          frustumCulled={false}
+          receiveShadow
+          raycast={() => null}
+        />
+      ))}
       <GroundScatter arena={arena} raised={uniforms} />
     </group>
   );
@@ -166,7 +181,7 @@ function RaisedFloor({ arena }: { arena: Arena }) {
 
 function Floor({ arena }: { arena: Arena }) {
   const fine = useQuality() === 'high',
-    driven = !useThree(({ camera }) => (camera as OrthographicCamera).isOrthographicCamera);
+    driven = useDriven();
   const material = useMemo(
     () =>
       groundMaterial({

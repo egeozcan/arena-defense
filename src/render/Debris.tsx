@@ -39,7 +39,7 @@ interface Kind {
 
 /** A stalk that has been driven over: bowed one way, kinked the other, open at both ends. */
 export function stalk() {
-  const g = new CylinderGeometry(0.02, 0.031, 1, 4, 5, true).rotateZ(Math.PI / 2);
+  const g = new CylinderGeometry(0.02, 0.031, 1, 3, 4, true).rotateZ(Math.PI / 2);
   const at = g.attributes.position;
   for (let i = 0; i < at.count; i++) {
     const x = at.getX(i);

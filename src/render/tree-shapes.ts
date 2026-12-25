@@ -63,5 +63,6 @@ export const leafyCrown = (detail: 1 | 2) =>
       2.9,
     ),
   );
-/** One lump of a hedge far away: few triangles, but round enough not to show its corners. */
-export const hedgeLump = () => once('hedge', () => crown([[0, 0.25, 0, 0.8]], 1, 0.9, -0.3, 0.95));
+/** One lump of a hedge or wood far away. Small ones do with twenty triangles. */
+export const hedgeLump = (detail: 0 | 1) =>
+  once(`hedge${detail}`, () => crown([[0, 0.25, 0, 0.8]], detail, 0.9, -0.3, 0.95));

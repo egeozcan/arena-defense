@@ -568,7 +568,11 @@ export function plate(outline: [number, number][], width: number, bevel: number)
 }
 
 /** A unit ball, to be stretched. */
-export const ball = () => keep('ball', () => new SphereGeometry(1, 28, 18));
+/** A ball of radius one, with as many sides as something of that size needs to look round. */
+export const ball = (size = 1) => {
+  const sides = size > 0.12 ? 28 : size > 0.045 ? 18 : 12;
+  return keep(`ball${sides}`, () => new SphereGeometry(1, sides, Math.round(sides * 0.64)));
+};
 
 /** A unit lens that bulges along +z. A picture lies flat on it, as if seen from the front. */
 export const lensDome = (square = false) =>

@@ -15,6 +15,7 @@ import type { VehicleKind } from '../sim/data';
 import type { SimVehicle } from '../sim/engine';
 import { wheelSteering } from '../sim/vehicle-motion';
 import { UPGRADE_COLORS } from './vehicle-appearance';
+import { shadeFirst } from './parcels';
 import {
   SPROCKET_PHASE,
   TRACK_HALF_LENGTH,
@@ -28,6 +29,7 @@ import {
   type RimStyle,
   rollerGeometry,
   sprocketGeometry,
+  TIRE_BODY,
   tireGeometry,
   TRACK_WHEELS,
   trackShoeGeometry,
@@ -171,7 +173,7 @@ export function Wheel({
     <group position={[x, r, z]} ref={knuckle} name={kind + '-wheel'}>
       <group rotation={[0, 0, Math.PI / 2]} scale={[scale, 1, scale]}>
         <group ref={rotor}>
-          <mesh geometry={big ? tires.big : tires.small} castShadow receiveShadow>
+          <mesh geometry={big ? tires.big : tires.small} castShadow {...tireShade} receiveShadow>
             <meshStandardMaterial map={(rubber ??= rubberMap())} vertexColors roughness={0.88} />
           </mesh>
           <group scale={[1, x > 0 ? -1 : 1, 1]}>
@@ -206,6 +208,9 @@ const TRACKS: Partial<Record<VehicleKind, TrackStyle>> = { crane: 'girder', bull
 const shoes = trackShoeGeometry(false);
 const wideShoes = trackShoeGeometry(true);
 const clawedShoes = trackShoeGeometry(true, true);
+/** Of a shoe only its plate and its cleat throw a shadow: two boxes. */
+const shoeShade = shadeFirst(72);
+const tireShade = shadeFirst(TIRE_BODY);
 const beltBounds = new Sphere(new Vector3(0, 0.39, 0), 1.5);
 
 export function Track({ x, vehicle, interpolation, traction = 0, paint, kind }: RunningGearProps) {
@@ -272,6 +277,7 @@ export function Track({ x, vehicle, interpolation, traction = 0, paint, kind }: 
         geometry={traction >= 4 ? clawedShoes : traction >= 2 ? wideShoes : shoes}
         boundingSphere={beltBounds}
         castShadow
+        {...shoeShade}
         receiveShadow
       >
         <meshStandardMaterial vertexColors metalness={0.29} roughness={0.66} />

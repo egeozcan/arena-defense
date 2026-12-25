@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
+  type BufferGeometry,
   Color,
   DoubleSide,
   type InstancedMesh,
@@ -12,6 +13,7 @@ import {
 import { Random } from '../sim/data';
 import { plantShape, sprigTexture, tuftShape, varied, type PlantKind } from './foliage-shapes';
 import { useCalm } from './motion';
+import { byParcel, useDriven } from './parcels';
 
 export interface Plant {
   kind: PlantKind;
@@ -162,7 +164,9 @@ function Kind({
   );
 }
 
-/** Trees and bushes, one draw call for each kind that grows here. */
+/** From this many triangles on it pays to plant a kind in parcels. */
+const MANY = 9000;
+/** Trees and bushes, one draw call for each kind that grows here, or for each parcel of many. */
 export function Plants({
   plants,
   rich,
@@ -172,16 +176,25 @@ export function Plants({
   rich: boolean;
   shadows?: boolean;
 }) {
+  const driven = useDriven();
   const sorted = useMemo(
     () =>
-      KINDS.map((kind) => ({ kind, list: plants.filter((plant) => plant.kind === kind) })).filter(
-        ({ list }) => list.length,
-      ),
-    [plants],
+      KINDS.flatMap((kind) => {
+        const list = plants.filter((plant) => plant.kind === kind);
+        if (!list.length) return [];
+        const { index, attributes } = plantShape(kind, rich),
+          triangles = (index?.count ?? attributes.position.count) / 3;
+        const lots =
+          driven && triangles * list.length > MANY
+            ? byParcel(list, 40, ({ matrix: { elements } }) => [elements[12], elements[14]])
+            : [list];
+        return lots.map((list) => ({ kind, list }));
+      }),
+    [plants, rich, driven],
   );
-  return sorted.map(({ kind, list }) => (
+  return sorted.map(({ kind, list }, i) => (
     <Kind
-      key={`${kind}${list.length}${rich}`}
+      key={`${kind}${i}${list.length}${rich}`}
       kind={kind}
       plants={list}
       rich={rich}
@@ -245,17 +258,14 @@ export function Grass({
   y: number;
   close: boolean;
 }) {
-  const ref = useRef<InstancedMesh>(null);
   const material = useMemo(bladeMaterial, []);
   useEffect(() => () => material.dispose(), [material]);
   const [left, top, right, bottom] = area;
-  useLayoutEffect(() => {
+  const lots = useMemo(() => {
     const rng = new Random(4711),
       object = new Object3D(),
-      color = new Color(),
-      mesh = ref.current!;
-    let n = 0;
-    for (let i = 0; i < count * 3 && n < count; i++) {
+      tufts: Tuft[] = [];
+    for (let i = 0; i < count * 3 && tufts.length < count; i++) {
       const x = left + rng.next() * (right - left),
         z = top + rng.next() * (bottom - top),
         tone = ground.at(x, z);
@@ -278,20 +288,50 @@ export function Grass({
       const wide = close ? 1.25 : 1.7;
       object.scale.set(s * wide, s, s * wide);
       object.updateMatrix();
-      mesh.setMatrixAt(n, object.matrix);
-      color.setRGB(r / 255, g / 255, b / 255, 'srgb');
-      mesh.setColorAt(n++, color);
+      tufts.push({
+        matrix: object.matrix.clone(),
+        color: new Color().setRGB(r / 255, g / 255, b / 255, 'srgb'),
+      });
     }
-    mesh.count = n;
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    mesh.computeBoundingSphere();
+    return byParcel(tufts, 44, ({ matrix: { elements } }) => [elements[12], elements[14]]);
   }, [ground, left, top, right, bottom, count, y, close]);
+  return lots.map((tufts, i) => (
+    <Tufts
+      key={`${i} ${tufts.length}`}
+      tufts={tufts}
+      shape={tuftShape(close ? 7 : 5, close)}
+      material={material}
+    />
+  ));
+}
+
+interface Tuft {
+  matrix: Matrix4;
+  color: Color;
+}
+function Tufts({
+  tufts,
+  shape,
+  material,
+}: {
+  tufts: Tuft[];
+  shape: BufferGeometry;
+  material: MeshLambertMaterial;
+}) {
+  const ref = useRef<InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const mesh = ref.current!;
+    tufts.forEach(({ matrix, color }, i) => {
+      mesh.setMatrixAt(i, matrix);
+      mesh.setColorAt(i, color);
+    });
+    mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [tufts]);
   return (
     <instancedMesh
-      key={count}
       ref={ref}
-      args={[tuftShape(close ? 7 : 5, close), material, count]}
+      args={[shape, material, tufts.length]}
       receiveShadow
       raycast={() => null}
       dispose={null}

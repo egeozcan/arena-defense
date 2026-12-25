@@ -24,6 +24,7 @@ import { Plants } from './Foliage';
 import { Grandstands } from './Grandstand';
 import { countyDuck, crookedMill, waterTower } from './landmarks';
 import { useCalm, useQuality } from './motion';
+import { Parcels } from './parcels';
 import { PropKit } from './prop-kit';
 import { daylight, greatWheel, town } from './skyline';
 import { propPaint } from './surface-paint';
@@ -576,7 +577,7 @@ function Skyline({ arena: { width: w, depth: d } }: { arena: Arena }) {
     return daylight(k.build(), { haze: '#cfdcf0', from: 60, to: 150, middle: [w / 2, d / 2] });
   }, [w, d]);
   useEffect(() => () => geometry.dispose(), [geometry]);
-  return <mesh geometry={geometry} material={distant} raycast={() => null} />;
+  return <Parcels geometry={geometry} side={64} material={distant} />;
 }
 
 const built = new Map<string, ReturnType<typeof build>>();
@@ -610,12 +611,7 @@ export function CockpitScenery({ arena, above = false }: { arena: Arena; above?:
   const made = useMemo(() => neighbours(arena, above), [arena, above]);
   return (
     <>
-      <mesh
-        geometry={made.geometry}
-        material={propPaint(rich)}
-        raycast={() => null}
-        dispose={null}
-      />
+      <Parcels geometry={made.geometry} side={above ? 1000 : 32} material={propPaint(rich)} />
       <Feet feet={made.feet} />
       <Plants plants={made.plants} rich={rich} shadows={false} />
       <Grandstands arena={arena} above={above} />

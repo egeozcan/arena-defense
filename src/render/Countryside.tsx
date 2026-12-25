@@ -23,6 +23,7 @@ import { groundMaterial } from './ground-material';
 import { APRON, groundTextures, LAND } from './ground-paint';
 import { mountainGeometry, mountainMaterial } from './mountains';
 import { useCalm, useQuality } from './motion';
+import { slices, useDriven } from './parcels';
 import { PropKit } from './prop-kit';
 import { propPaint } from './surface-paint';
 import { hedgeLump, leafyCrown, type LeafShape } from './tree-shapes';
@@ -95,7 +96,7 @@ const FIELDS = ['#e9cf63', '#b9d65c', '#7cba4d', '#d8b456', '#a2cc5e'];
  * fields, a wooded ridge and blue mountains. Distance is painted in.
  */
 export function Hills({ arena: { width, depth, kind } }: { arena: Arena }) {
-  const geometry = useMemo(() => {
+  const { geometry, ahead } = useMemo(() => {
     const at: number[] = [],
       paint: number[] = [];
     const haze = new Color(kind === 'barn' ? '#d2e4ea' : '#e4dfd4'),
@@ -180,8 +181,8 @@ export function Hills({ arena: { width, depth, kind } }: { arena: Arena }) {
           corner(i + 1, k + 1);
         }
       // Woods along the slopes, small enough to give the hills their size.
-      const wood = layer ? hedgeLump() : leafyCrown(1),
-        lump = hedgeLump();
+      const wood = layer ? hedgeLump(1) : leafyCrown(1),
+        lump = hedgeLump(0);
       const deep = new Color(layer ? '#2f7355' : '#377a45'),
         lit = new Color(layer ? '#5da06a' : '#86bf52');
       const rng = new Random(layer ? 77 : 41);
@@ -234,12 +235,13 @@ export function Hills({ arena: { width, depth, kind } }: { arena: Arena }) {
     const g = new BufferGeometry();
     g.setAttribute('position', new Float32BufferAttribute(at, 3));
     g.setAttribute('color', new Float32BufferAttribute(paint, 3));
-    return g;
+    // Seen from anywhere in the arena, thirty metres off the middle at most.
+    return { geometry: g, ahead: slices(g, 0.45) };
   }, [kind]);
-  const peaks = useMemo(
-    () => ({ geometry: mountainGeometry(kind), material: mountainMaterial(kind) }),
-    [kind],
-  );
+  const peaks = useMemo(() => {
+    const geometry = mountainGeometry(kind);
+    return { geometry, material: mountainMaterial(kind), onBeforeRender: slices(geometry, 0.25) };
+  }, [kind]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   useEffect(
     () => () => {
@@ -250,8 +252,8 @@ export function Hills({ arena: { width, depth, kind } }: { arena: Arena }) {
   );
   return (
     <group position={[width / 2, LOW, depth / 2]}>
-      <mesh {...peaks} raycast={() => null} />
-      <mesh geometry={geometry} raycast={() => null}>
+      <mesh {...peaks} frustumCulled={false} raycast={() => null} />
+      <mesh geometry={geometry} onBeforeRender={ahead} frustumCulled={false} raycast={() => null}>
         <meshBasicMaterial vertexColors side={2} fog={false} toneMapped={false} />
       </mesh>
     </group>
@@ -267,7 +269,8 @@ const SOWN: { kind: PlantKind; size: number; greens: string[] }[] = [
   { kind: 'sunflower', size: 0.94, greens: ['#6f9f3c', '#7fae45'] },
 ];
 function Crops({ beds }: { beds: [number, number, number][] }) {
-  const rich = useQuality() === 'high';
+  const rich = useQuality() === 'high',
+    driven = useDriven();
   const [soil, plants] = useMemo(() => {
     const k = new PropKit(9),
       rng = new Random(841);
@@ -297,7 +300,8 @@ function Crops({ beds }: { beds: [number, number, number][] }) {
   return (
     <>
       <mesh geometry={soil} material={propPaint(rich)} receiveShadow />
-      <Plants plants={plants} rich={rich} />
+      {/* From within the arena its walls hide what lies at the foot of the plants. */}
+      <Plants plants={plants} rich={rich} shadows={!driven} />
     </>
   );
 }

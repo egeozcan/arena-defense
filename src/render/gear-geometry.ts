@@ -54,6 +54,8 @@ function lug(radius: number, side: number) {
   return part;
 }
 
+/** Corners of the round body of a tyre, which come before those of its lugs. */
+export const TIRE_BODY = 32 * 6 * 6 * 2;
 export function tireGeometry(radius: number) {
   const profile = [
     [0.51, 0.173],

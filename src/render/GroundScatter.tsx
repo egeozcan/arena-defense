@@ -3,7 +3,7 @@ import {
   BufferGeometry,
   Color,
   CylinderGeometry,
-  DodecahedronGeometry,
+  IcosahedronGeometry,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   MeshStandardMaterial,
@@ -28,7 +28,7 @@ interface Sort {
 }
 const SORTS: Sort[] = [
   {
-    geometry: () => new DodecahedronGeometry(1, 0),
+    geometry: () => new IcosahedronGeometry(1, 0),
     square: 0.34,
     across: 46,
     size: [0.012, 0.075],

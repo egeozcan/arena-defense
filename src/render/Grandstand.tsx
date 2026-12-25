@@ -294,7 +294,7 @@ function audience([x, z, turn, seats, lift]: Stand) {
   return crowd.seated();
 }
 
-function Ducks({ troupe, material, rich }: { troupe: Troupe; material: Material; rich: boolean }) {
+function Ducks({ troupe, material, cast }: { troupe: Troupe; material: Material; cast: boolean }) {
   const mesh = useRef<InstancedMesh>(null);
   useLayoutEffect(() => {
     const ducks = mesh.current!;
@@ -309,7 +309,7 @@ function Ducks({ troupe, material, rich }: { troupe: Troupe; material: Material;
     <instancedMesh
       ref={mesh}
       args={[troupe.shape, material, troupe.places.length]}
-      castShadow={rich}
+      castShadow={cast}
       raycast={() => null}
     />
   );
@@ -343,7 +343,13 @@ function Stand({ stand, arena, above }: { stand: Stand; arena: Arena; above: boo
     <group ref={all}>
       <mesh geometry={made.steps} material={propPaint(rich)} castShadow receiveShadow />
       {made.troupes.map((troupe) => (
-        <Ducks key={troupe.shape.uuid} troupe={troupe} material={material} rich={rich} />
+        <Ducks
+          key={troupe.shape.uuid}
+          troupe={troupe}
+          material={material}
+          // From the driver's seat they are far off, and in the shade of their roof.
+          cast={rich && above}
+        />
       ))}
     </group>
   );

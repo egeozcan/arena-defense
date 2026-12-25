@@ -14,6 +14,7 @@ import {
   Vector3,
 } from 'three';
 import { bent, type Bend } from './bend';
+import { bigFirst, shadeFirst } from './parcels';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 type Batchable = MeshStandardMaterial | MeshBasicMaterial | MeshLambertMaterial;
@@ -189,8 +190,9 @@ export function batchMeshes(group: Group, articulated = false) {
   visit(group, group, new Matrix4().copy(group.matrixWorld).invert());
   const merged: Mesh[] = [];
   for (const bucket of buckets.values()) {
-    const geometry = mergeGeometries(bucket.parts);
-    for (const part of bucket.parts) part.dispose();
+    const [parts, shading] = bigFirst(bucket.parts),
+      geometry = mergeGeometries(parts);
+    for (const part of parts) part.dispose();
     if (!geometry) continue;
     const material = bucket.material.clone();
     // A copy leaves the paint's own shader behind.
@@ -201,6 +203,7 @@ export function batchMeshes(group: Group, articulated = false) {
     const mesh = new Mesh(geometry, material);
     mesh.castShadow = bucket.cast;
     mesh.receiveShadow = bucket.receive;
+    if (bucket.cast) Object.assign(mesh, shadeFirst(shading));
     mesh.matrixAutoUpdate = false;
     bucket.parent.add(mesh);
     merged.push(mesh);
