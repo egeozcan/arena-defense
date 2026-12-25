@@ -50,12 +50,12 @@ export const PATH_COLORS: Record<
 export const VEHICLE_COLORS: Record<VehicleKind, { main: string; dark: string; light: string }> = {
   harvester: { main: '#e84332', dark: '#4a110b', light: '#f2786d' },
   sprayer: { main: '#65ae3a', dark: '#1e3810', light: '#8fd367' },
-  excavator: { main: '#ffba20', dark: '#4d3606', light: '#ffd166' },
-  crane: { main: '#ff852c', dark: '#4d2407', light: '#ffa76b' },
-  baler: { main: '#bb73dc', dark: '#3b1c47', light: '#d59eec' },
+  excavator: { main: '#ffcf1c', dark: '#4d3c06', light: '#ffee85' },
+  crane: { main: '#ff6b1e', dark: '#4d1f07', light: '#ff9a62' },
+  baler: { main: '#8a55dc', dark: '#2a1a4a', light: '#bfa0f2' },
   blower: { main: '#39b8c9', dark: '#0e343a', light: '#70d1de' },
-  bulldozer: { main: '#edaa29', dark: '#453008', light: '#f5c668' },
-  mixer: { main: '#f29a51', dark: '#472710', light: '#f7ba84' },
+  bulldozer: { main: '#fbb81a', dark: '#453208', light: '#ffd36a' },
+  mixer: { main: '#3f86e0', dark: '#0f2748', light: '#82b3f0' },
 };
 
 const ART_MAP: Record<VehicleKind, Record<PathName, Record<number, string>>> = {

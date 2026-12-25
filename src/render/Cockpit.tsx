@@ -4,12 +4,17 @@ import { Color, Group, Mesh, MeshBasicMaterial, Vector3, type BufferGeometry } f
 import type { SimVehicle } from '../sim/engine';
 import { driverEye, type DriverInput } from '../sim/vehicle-pilot';
 import type { SimView } from '../ui/sim-client';
-import { buildDash, buildDuck, buildNeedle, LEFT_DIAL, RIGHT_DIAL } from './cockpit-dash';
-import { CockpitKit, REST_PITCH, seen } from './cockpit-kit';
+import { buildDash, buildDuck, buildGlass, buildMirrors, buildNeedle, dials } from './cockpit-dash';
+import { buildControls } from './cockpit-controls';
+import { cabinSun, CockpitKit, REST_PITCH, seen } from './cockpit-kit';
+import { DRIVEN } from './Lighting';
 import { buildTool, type ToolFrame } from './cockpit-tools';
+import { buildCharm, buildKeepsake, buildWindscreen, CHARM_HOOK } from './cockpit-trim';
 import type { DriverRig } from './driver-rig';
 import { useCalm } from './motion';
 import { vehicleAppearance } from './vehicle-appearance';
+
+const OVERHEAD: [number, number, number] = [0, 1, 0];
 
 /** Casts the shadow of the vehicle's body without drawing it over the driver's view. */
 const ghost = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
@@ -17,6 +22,8 @@ const ghost = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 function build(vehicle: SimVehicle) {
   const { kind, upgrades } = vehicle;
   let { paint } = vehicleAppearance(kind, upgrades);
+  // Lemon in full sun, right before one's eyes, would pale: from the seat it is a warmer yellow.
+  if (kind === 'excavator') paint = '#ffc400';
   // Red is what the low sun bleaches most, and here it lies right under the driver's eyes.
   if (kind === 'harvester')
     paint = `#${new Color(paint).lerp(new Color('#c80f08'), 0.55).getHexString()}`;
@@ -28,9 +35,9 @@ function build(vehicle: SimVehicle) {
   chassis.add(seat);
   seat.rotation.order = tool.root.rotation.order = 'YXZ';
   const dash = buildDash(kind, paint, upgrades);
-  seat.add(dash);
-  const needles = [LEFT_DIAL, RIGHT_DIAL].map((p) => {
-    const needle = buildNeedle(kind),
+  seat.add(dash, ...buildMirrors(kind, paint));
+  const needles = dials(kind).map(({ at: p, r }) => {
+    const needle = buildNeedle(kind, r),
       frame = new Group(),
       far = Math.hypot(...p);
     frame.position.set(...p);
@@ -40,10 +47,16 @@ function build(vehicle: SimVehicle) {
     seat.add(frame);
     return needle;
   });
+  const controls = buildControls(kind, paint);
+  seat.add(controls.root, ...dials(kind).map(buildGlass));
   const duck = buildDuck(kind, paint);
-  duck.position.set(...seen(0.292, 0.846, 0.8));
-  duck.rotation.set(0.1, Math.PI + 0.5, 0);
+  duck.position.set(...seen(0.336, 0.846, 0.8));
+  duck.rotation.set(0.1, Math.PI + 0.35, 0);
   seat.add(duck);
+  const charm = buildCharm(kind, paint),
+    keepsake = buildKeepsake(kind);
+  charm.position.set(...CHARM_HOOK);
+  seat.add(charm, keepsake.root, buildWindscreen('#d9c39c'));
   const aim = new Group();
   aim.rotation.order = 'YXZ';
   if (tool.mount === 'chassis') chassis.add(tool.root);
@@ -57,7 +70,7 @@ function build(vehicle: SimVehicle) {
   const body = shade.build({ cast: true });
   body.material = ghost;
   root.add(body);
-  return { root, chassis, seat, aim, tool, needles, duck };
+  return { root, chassis, seat, aim, tool, controls, needles, duck, charm, spin: keepsake.spin };
 }
 
 /** The view from the seat: dash, posts and mirrors, and the tool at work in front of them. */
@@ -83,14 +96,14 @@ export function Cockpit({
       }),
     [parts],
   );
-  const state = useRef({ time: -1, wobble: 0, sway: 0, pressure: 0.9 });
+  const state = useRef({ time: -1, wobble: 0, sway: 0, pressure: 0.9, steer: 0, throttle: 0 });
   const target = useMemo(() => new Vector3(), []);
   const frame = useMemo<ToolFrame>(
     () => ({ dt: 0, time: 0, age: -1, power: 0, speed: 0, calm: false, target: null }),
     [],
   );
   useFrame((_, delta) => {
-    const { chassis, seat, aim, tool, needles, duck, root } = parts;
+    const { chassis, seat, aim, tool, controls, needles, duck, charm, spin, root } = parts;
     const v = vehicle,
       s = state.current,
       alpha = sim.interpolation;
@@ -116,6 +129,10 @@ export function Cockpit({
     aim.position.copy(seat.position);
     aim.rotation.set(-pitch, yaw - rig.trail * 1.5, rig.lean.value * -0.8);
     root.updateWorldMatrix(true, true);
+    cabinSun.uCab.value.copy(seat.matrixWorld).invert();
+    cabinSun.uSunAt.value
+      .set(...(DRIVEN[sim.arena.kind].sun ?? OVERHEAD))
+      .transformDirection(cabinSun.uCab.value);
 
     const age = sim.effectTick - v.firedTick;
     frame.dt = dt;
@@ -139,6 +156,16 @@ export function Cockpit({
     rig.muzzle.x += sim.arena.width / 2;
     rig.muzzle.z += sim.arena.depth / 2;
 
+    // The wings follow the wish, a moment late.
+    const ease = 1 - Math.exp(-dt * 9);
+    s.steer += (input.current.steer - s.steer) * ease;
+    s.throttle += (input.current.throttle - s.throttle) * ease;
+    controls.move(s);
+    controls.arms.forEach((mark, i) => {
+      mark.updateWorldMatrix(true, false);
+      mark.getWorldPosition(cabinSun.uArms.value[i]).applyMatrix4(cabinSun.uCab.value);
+    });
+
     const pace = Math.min(1, Math.abs(v.speed) / 12);
     // Dials sweep 270 degrees, from lower left to lower right.
     needles[0].rotation.z = (pace - 0.5) * Math.PI * 1.5;
@@ -153,6 +180,10 @@ export function Cockpit({
       s.sway += (v.yawRate * 0.12 - s.sway) * (1 - Math.exp(-dt * 6));
       duck.rotation.x = 0.1 + s.wobble;
       duck.rotation.z = s.sway;
+      // What hangs swings further and slower than what stands.
+      charm.rotation.x = s.wobble * -2.2 + Math.sin(time * 1.9) * 0.03;
+      charm.rotation.z = s.sway * 2.4 + Math.sin(time * 1.4) * 0.035;
+      if (spin) spin.rotation.z -= dt * (1.5 + pace * 14 + frame.power * 10);
     }
   });
   return <primitive object={parts.root} />;

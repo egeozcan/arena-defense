@@ -6,22 +6,24 @@ import {
   Color,
   CylinderGeometry,
   Float32BufferAttribute,
-  IcosahedronGeometry,
   InstancedMesh,
   Object3D,
   Vector3,
+  SRGBColorSpace,
 } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BALLOONS } from '../sim/data';
-import { vehicleStats } from '../sim/capabilities';
+import { vehicleStats, vehicleTool } from '../sim/capabilities';
 import { sample } from '../sim/projectiles';
 import type { ImpactEvent, PopEvent } from '../sim/engine';
 import type { SimView } from '../ui/sim-client';
+import { LANDING, SCRAP_TICKS, STAIN_TICKS, TREAD_TICKS } from '../ui/traces';
 import { drawStreams } from './streams';
 import { clearOfVehicles, CRUMBS, LEAD, PopRanks, SUPPORT, underBalloons } from './crowd';
 import { useCalm, useQuality } from './motion';
-import { LAY, SHAPE, SpriteBatch } from './sprites';
+import { jet, LAY, rgb, SHAPE, smoke, SpriteBatch } from './sprites';
 import { merge, paint, PropBatch } from './toon-props';
+import { flashes } from './toy-kit';
 
 const forward = new Vector3(0, 0, 1);
 const DROPS = 900;
@@ -39,13 +41,13 @@ const GOLD = '#ffc53d';
 // What a pop shows by its rank: size of its star, strokes of light, scraps and their life.
 // In the cab every pop leads; from above scraps are few, small and soon gone.
 const SPEND = [
-  { star: 1, sparks: 5, scraps: 7, life: 0.52 },
-  { star: 0.66, sparks: 0, scraps: 3, life: 0.36 },
+  { star: 1.75, sparks: 9, scraps: 9, life: 0.72 },
+  { star: 0.78, sparks: 3, scraps: 4, life: 0.42 },
   { star: 0.46, sparks: 0, scraps: 1, life: 0.28 },
 ];
 const CLOSE = { star: 1, sparks: 7, scraps: 12, life: 0.95 };
 /** Scraps in the air round one gate, at most. */
-const SCRAPS = 18;
+const SCRAPS = 24;
 const popKey = (e: PopEvent) => e.id * 1e6 + e.tick;
 const readPop = (e: PopEvent) => ({
   x: e.x,
@@ -60,27 +62,56 @@ const readHit = (hit: ImpactEvent) => ({
   grand: false,
 });
 
-/** A torn scrap of rubber: a soft uneven oval, cupped like the balloon it came from. */
+/**
+ * A torn scrap of rubber: rounded where the balloon was whole, ragged along the tear, and rolled up
+ * to one side as rubber does when nothing holds it any more.
+ */
 function shredGeometry() {
-  const steps = 11;
-  const at: number[] = [];
-  const point = (i: number, scale: number) => {
-    const angle = ((i % steps) / steps) * Math.PI * 2;
-    const r = (0.84 + 0.2 * Math.cos(angle * 2 + 0.6) + 0.1 * Math.sin(angle * 3)) * scale;
-    const x = Math.cos(angle) * r,
-      y = Math.sin(angle) * r;
-    return [x, y, -(x * x + y * y) * 0.55];
+  const rim: [number, number][] = [
+    [-1, -0.1],
+    [-0.82, 0.42],
+    [-0.36, 0.74],
+    [0.22, 0.7],
+    [0.72, 0.4],
+    [1.22, 0.06],
+    [0.62, -0.02],
+    [0.44, -0.44],
+    [0.12, -0.2],
+    [-0.2, -0.62],
+    [-0.46, -0.26],
+  ];
+  const at: number[] = [],
+    edge: number[] = [];
+  const behind = ([x, y, z]: number[]) => [x * 0.94, y * 0.94, z - 0.2];
+  const point = ([x, y]: [number, number], scale: number) => [
+    x * scale,
+    y * scale,
+    -(x * x * 0.42 + y * y * 0.8) * scale * scale,
+  ];
+  rim.forEach((from, i) => {
+    const to = rim[(i + 1) % rim.length],
+      [a, b] = [point(from, 0.5), point(to, 0.5)],
+      [c, d] = [point(from, 1), point(to, 1)];
+    // Turned the other way round than the clock, so that the face is the outside.
+    at.push(0, 0, 0, ...b, ...a, ...a, ...d, ...c, ...a, ...b, ...d);
+    // The rubber is thick, and paler where it has torn.
+    edge.push(...c, ...d, ...behind(d), ...c, ...behind(d), ...behind(c));
+  });
+  const sheet = (corners: number[]) => {
+    const part = new BufferGeometry();
+    part.setAttribute('position', new Float32BufferAttribute(corners, 3));
+    const smooth = mergeVertices(part);
+    smooth.computeVertexNormals();
+    return smooth;
   };
-  for (let i = 0; i < steps; i++) {
-    const [a, b] = [point(i, 0.55), point(i + 1, 0.55)],
-      [c, d] = [point(i, 1), point(i + 1, 1)];
-    at.push(0, 0, 0, ...a, ...b, ...a, ...c, ...d, ...a, ...d, ...b);
-  }
-  const scrap = new BufferGeometry();
-  scrap.setAttribute('position', new Float32BufferAttribute(at, 3));
-  const smooth = mergeVertices(scrap);
-  smooth.computeVertexNormals();
-  return paint(smooth, '#ffffff');
+  const back = [];
+  for (let i = 0; i < at.length; i += 9)
+    for (const k of [0, 6, 3]) back.push(...behind(at.slice(i + k, i + k + 3)));
+  return merge([
+    paint(sheet(at), '#ffffff'),
+    paint(sheet(back), '#c9c3d6'),
+    paint(sheet(edge), '#fff6f0'),
+  ]);
 }
 /** A coin on edge: face, milled rim and a raised star-sized boss. */
 function coinGeometry() {
@@ -89,26 +120,20 @@ function coinGeometry() {
     paint(new CylinderGeometry(0.68, 0.68, 0.3, 10).rotateX(Math.PI / 2), '#fff0a6'),
   ]);
 }
-/** A lumpy little cloud rather than a ball. */
-function puffGeometry() {
-  const lobes = [
-    [0, 0, 0, 0.78],
-    [0.62, -0.12, 0.2, 0.56],
-    [-0.5, -0.1, 0.42, 0.6],
-    [-0.12, -0.08, -0.62, 0.54],
-    [0.12, 0.5, 0.1, 0.5],
-  ];
-  return merge(
-    lobes.map(([x, y, z, r], i) => {
-      const ball = new IcosahedronGeometry(r, i ? 0 : 1);
-      ball.deleteAttribute('uv');
-      ball.deleteAttribute('normal');
-      const smooth = mergeVertices(ball);
-      ball.dispose();
-      smooth.computeVertexNormals();
-      return paint(smooth.translate(x, y, z), '#ffffff');
-    }),
-  );
+/** The paint inside a balloon has its colour, only deeper: on a pale floor it has to have body. */
+const powders = new Map<string, string>();
+function powder(hue: string) {
+  let deep = powders.get(hue);
+  if (!deep) {
+    const { h, s, l } = new Color(hue).getHSL({ h: 0, s: 0, l: 0 }, SRGBColorSpace);
+    // Pale yellow is lemon in the light and mud in the shade; amber stays paint in both.
+    // Red must never pass for anything but paint, so it leans to cherry.
+    const red = h > 0.96 || h < 0.025,
+      warm = red ? 0.945 : h > 0.11 && h < 0.18 ? h - 0.022 : h;
+    deep = `#${new Color().setHSL(warm, Math.min(1, s * 1.05), red ? 0.6 : Math.min(l, 0.54), SRGBColorSpace).getHexString()}`;
+    powders.set(hue, deep);
+  }
+  return deep;
 }
 // Repeatable scatter, so an effect looks the same on every frame it is drawn.
 function scatter(seed: number) {
@@ -123,11 +148,13 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
   const thin = useQuality() === 'low' ? 0.34 : 1;
   const batches = useMemo(
     () => ({
+      treads: new SpriteBatch(900, 1),
       floor: new SpriteBatch(500, 2),
       air: new SpriteBatch(1400, 5),
       flecks: new PropBatch(paint(new BoxGeometry(), '#ffffff'), 1200),
       shreds: new PropBatch(shredGeometry(), 1000, { twoSided: true, shine: 0.8 }),
-      puffs: new PropBatch(puffGeometry(), 320),
+      settled: new PropBatch(shredGeometry(), 300, { twoSided: true, shine: 0.3 }),
+      puffs: new SpriteBatch(720, 3),
       coins: new PropBatch(coinGeometry(), 90, { shine: 1 }),
     }),
     [],
@@ -143,7 +170,13 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
     if (overview) {
       clearOfVehicles(batches.air.mesh);
       clearOfVehicles(drops.current!);
-      for (const { mesh } of [batches.shreds, batches.puffs, batches.coins, batches.flecks])
+      for (const { mesh } of [
+        batches.shreds,
+        batches.settled,
+        batches.puffs,
+        batches.coins,
+        batches.flecks,
+      ])
         underBalloons(mesh);
     }
   }, [batches, overview]);
@@ -159,7 +192,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
     offset = useMemo(() => new Vector3(), []);
   useFrame(({ camera }) => {
     if (!drops.current) return;
-    const { floor, air, flecks, shreds, puffs, coins } = batches;
+    const { treads, settled, floor, air, flecks, shreds, puffs, coins } = batches;
     for (const batch of Object.values(batches)) batch.begin();
     let d = 0;
     const now = sim.effectTick;
@@ -214,13 +247,44 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         angle,
       );
 
-    const puff = (x: number, y: number, z: number, size: number, hue: string) => {
-      size *= clear(x, y, z) * (overview ? 1 : 0.5);
-      if (size <= 0.02) return;
-      obj.position.set(x, Math.max(size * 0.5, y), z);
-      obj.rotation.set(0, x * 3 + z, 0);
-      obj.scale.set(size, size * 0.86, size);
-      puffs.add(obj, hue);
+    /**
+     * A cloud of dust or smoke; `old` runs from 0 to 1, `seed` tells it from the others. With
+     * `fire` it starts as a ball of flame and burns out.
+     */
+    const puff = (
+      x: number,
+      y: number,
+      z: number,
+      size: number,
+      hue: string,
+      old: number,
+      seed: number,
+      fire = false,
+    ) => {
+      size *= clear(x, y, z) * (overview ? 1.35 : 0.75);
+      if (size <= 0.03) return;
+      y = Math.max(size * 0.5, y);
+      const shape = fire ? SHAPE.blast : SHAPE.smoke;
+      puffs.add(shape, LAY.face, x, y, z, size, size * 0.94, hue, 1, smoke(seed, old));
+    };
+    /** What flashes above the floor lights it up: `t` runs from 0 to 1 as it dies away. */
+    const lightFloor = (x: number, z: number, r: number, hue: string, t: number, much = 1) => {
+      sprite(floor, SHAPE.glow, LAY.floor, x, 0.11, z, r, r, hue, 0.66 * (1 - t) * much, 0, 0.6);
+      r *= 0.55;
+      sprite(
+        floor,
+        SHAPE.glow,
+        LAY.floor,
+        x,
+        0.115,
+        z,
+        r,
+        r,
+        '#ffe9b8',
+        0.28 * (1 - t) ** 2 * much,
+        0,
+        0.8,
+      );
     };
     // The local Z axis is the long axis for both a water jet and a straw sliver.
     const particle = (
@@ -262,6 +326,59 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
       if (nth++ % 3 === 0) particle(...drop);
     };
 
+    // What the round has left on the floor: tracks first, then the scraps on top of them.
+    const mud = sim.arena.kind === 'barn' ? (overview ? '#5b3a20' : '#7a4a1e') : '#3f3a40';
+    for (const t of sim.traces?.treads ?? []) {
+      const alpha = 0.3 * Math.min(1, (TREAD_TICKS - (now - t.tick)) / 300);
+      const [ox, oz] = [(Math.cos(t.heading) * t.gauge) / 2, (-Math.sin(t.heading) * t.gauge) / 2];
+      for (const side of [-1, 1])
+        treads.add(
+          SHAPE.tread,
+          LAY.floor,
+          t.x + ox * side,
+          0.082,
+          t.z + oz * side,
+          t.width / 2,
+          t.half,
+          mud,
+          alpha,
+          overview ? 1 : 4,
+          0,
+          t.heading,
+        );
+    }
+    for (const s of sim.traces?.stains ?? []) {
+      const age = now - s.tick;
+      if (age < 4) continue;
+      const wide = 0.9 * s.size * bold * (1 - 0.35 * Math.exp(-age / 6));
+      treads.add(
+        SHAPE.powder,
+        LAY.floor,
+        s.x,
+        0.086,
+        s.z,
+        wide,
+        wide,
+        powder(s.color),
+        0.96 * Math.min(1, age / 6, (STAIN_TICKS - age) / 160),
+        smoke(s.x * 31 + s.z * 17, (age / STAIN_TICKS - 0.45) / 0.5),
+      );
+    }
+    const scraps = sim.traces?.scraps ?? [];
+    // Some fly to where nobody looks. What stays is large enough not to pass for straw.
+    for (let i = 0; i < scraps.length; i += thin < 1 ? 4 : 3) {
+      const s = scraps[i],
+        age = now - s.tick - LANDING;
+      if (age < 0) continue;
+      const size =
+        s.size * 1.35 * bold * Math.min(1, age / 6, Math.max(0, SCRAP_TICKS - LANDING - age) / 90);
+      if (size <= 0.01) continue;
+      obj.position.set(s.x, 0.1 + size * 0.2, s.z);
+      obj.rotation.set(-Math.PI / 2 + 0.16 * Math.sin(s.turn * 5), 0.2 * Math.cos(s.turn), s.turn);
+      obj.scale.set(size, size, size * 0.8);
+      settled.add(obj, s.color, 0.12);
+    }
+
     for (const shot of sim.shots) {
       if (shot.kind !== 'baler') continue;
       for (let i = 0; i < some(7); i++) {
@@ -295,6 +412,28 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
       if (hit.kind === 'sprayer' || hit.kind === 'blower') {
         const vehicle = sim.vehicles.find((v) => v.id === hit.vehicleId);
         if (vehicle) drawStreams(hit, vehicle, sim.winds, age, thin < 1 ? sparse : particle);
+        const cone = vehicle ? vehicleTool(vehicle).cone : Math.PI;
+        if (vehicle && overview && !hit.ability && cone < 1.4) {
+          // Over the floor and under the balloons it lies as one broad fan.
+          const water = hit.kind === 'sprayer',
+            range = vehicleStats(vehicle).range,
+            [cx, cz] = hit.center;
+          sprite(
+            floor,
+            water ? SHAPE.spray : SHAPE.gust,
+            LAY.floor,
+            cx + (Math.sin(hit.angle) * range) / 2,
+            0.5,
+            cz + (Math.cos(hit.angle) * range) / 2,
+            Math.sin(cone) * range,
+            range / 2,
+            water ? (vehicleTool(vehicle).acid ? '#b6f04a' : '#4fd8f2') : '#e6fdff',
+            Math.min(1, fade * 1.8),
+            jet(cone, age / 0.4),
+            0,
+            hit.angle,
+          );
+        }
         if (!calm)
           sprite(
             air,
@@ -344,7 +483,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             z,
             bold * (0.6 + age * 6),
             bold * (0.6 + age * 6),
-            '#fff6d8',
+            '#ff9a30',
             1 - age * 6,
             hit.tick * 0.37,
           );
@@ -354,7 +493,9 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             y + age * 0.8,
             z + Math.cos(hit.angle) * (0.3 + age * (2 + i)),
             bold * 0.34 * Math.sin(Math.min(1, age / 0.36) * Math.PI) * (1 - i * 0.18),
-            hay ? '#fff0c4' : '#eceee6',
+            hay ? '#f3dca0' : '#dfe2da',
+            age / 0.4,
+            hit.tick + i * 7,
           );
         for (let i = 0; i < some(10); i++) {
           const a = hit.angle + Math.sin(i * 2.4 + hit.tick) * 1.25;
@@ -444,6 +585,8 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         );
       }
       if (!calm && !crumble && hit.material !== 'range' && hit.material !== 'spent') {
+        if (rank !== CRUMBS && age < 0.2 && y < 3)
+          lightFloor(x, z, 1.7 * power, '#ffd890', age / 0.2);
         // Contact star. A pop brings its own, larger one.
         if (!hit.popped && age < 0.13 && rank !== CRUMBS) {
           const size = bold * (armor ? 1 : 0.8) * power * (0.55 + age * 4.5);
@@ -456,7 +599,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             z,
             size,
             size,
-            armor ? '#ffe27a' : '#fffdf2',
+            armor ? '#ffb52e' : '#ff8f2a',
             1 - age * 5,
             hit.tick * 0.61,
           );
@@ -479,25 +622,34 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
               (0.28 + scatter(i + hit.tick) * 0.2) *
               Math.sin((0.25 + (age / 0.48) * 0.75) * Math.PI) *
               power,
-            hit.kind === 'mixer' ? '#e3e5dc' : '#f0dcb4',
+            hit.kind === 'mixer' ? '#d9dcd2' : '#e8cf9e',
+            age / 0.48,
+            hit.tick + i * 5,
           );
         }
         const wave = (0.6 + age * 6) * power;
         sprite(
           floor,
-          SHAPE.ring,
+          SHAPE.wave,
           LAY.floor,
           x,
           0.1,
           z,
           wave,
           wave,
-          '#fff3d2',
-          fade * 0.8,
-          0.16 * fade + 0.02,
+          '#f3cf8e',
+          // From the ground its arcs lie so flat that they would look like slivers of glass.
+          fade * (overview ? 0.85 : 0.2),
+          1 - fade,
+          0.25,
         );
       }
     }
+
+    // The vehicles catch the light of the last few blasts.
+    let lamps = 0;
+    const { uFlashAt, uFlashHue } = flashes;
+    for (const flash of uFlashAt.value) flash.w = 0;
 
     for (let index = sim.events.length - 1; index >= 0; index--) {
       const e = sim.events[index];
@@ -515,9 +667,23 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         lead = rank === LEAD,
         spend = overview ? SPEND[rank] : CLOSE;
       const size = bold * (crowded ? 1.25 : power) * small(e.x, e.y, e.z) * spend.star;
-      // One bright beat: a star in the balloon's colour around a white heart, then a ring.
-      if (!calm && age < 0.13) {
-        const t = age / 0.13,
+      if (!calm && rank !== CRUMBS && age < 0.3 && e.y < 5)
+        lightFloor(e.x, e.z, size * 2.1, e.color, age / 0.3, share * (crowded ? 0.5 : 0.8));
+      if (!calm && lead && age < 0.34 && lamps < uFlashAt.value.length) {
+        const far = 1 - age / 0.34;
+        uFlashAt.value[lamps].set(
+          e.x - sim.arena.width / 2,
+          e.y,
+          e.z - sim.arena.depth / 2,
+          1.5 * far * (0.5 + 0.5 * share),
+        );
+        uFlashHue.value[lamps++]
+          .setRGB(...rgb(e.color))
+          .lerp(color.setRGB(1, 0.72, 0.3), far * 0.6);
+      }
+      // One bright beat: a star in the balloon's colour around a white heart.
+      if (!calm && age < 0.1) {
+        const t = age / 0.1,
           star = size * (0.7 + t * 0.6) * (0.72 + 0.28 * share),
           turn = e.id * 0.37;
         if (lead)
@@ -528,59 +694,64 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             e.x,
             e.y,
             e.z,
-            size * 1.7,
-            size * 1.7,
+            size * 1.6,
+            size * 1.6,
             e.color,
-            0.7 * (1 - t) * share,
+            0.3 * (1 - t) * share,
             0,
             0.8,
           );
         sprite(air, SHAPE.burst, LAY.face, e.x, e.y, e.z, star, star, e.color, 1 - t ** 4, turn);
-        const heart = star * (0.74 - t * 0.3);
-        sprite(
-          air,
-          SHAPE.burst,
-          LAY.face,
-          e.x,
-          e.y,
-          e.z,
-          heart,
-          heart,
-          '#fffef4',
-          1 - t ** 4,
-          turn,
-        );
       }
       if (age < 0.36 && (crowded ? lead : rank !== CRUMBS)) {
         const t = age / 0.36,
           open = 1 - (1 - t) ** 3;
         const ring = size * (0.45 + open * 0.85);
-        sprite(
-          air,
-          SHAPE.ring,
-          LAY.face,
-          e.x,
-          e.y,
-          e.z,
-          ring,
-          ring,
-          '#ffffff',
-          (calm ? 0.55 : lead ? 0.95 : 0.6) * Math.min(1, (1 - t) * 2) * Math.sqrt(share),
-          (lead && !crowded ? 0.26 : 0.16) * (1 - t) + 0.02,
-        );
+        // The front of the blast runs ahead of the cloud. Without the cloud, or far from it, this
+        // ring has to tell that something popped here.
+        if (lead && !calm)
+          sprite(
+            air,
+            SHAPE.wave,
+            LAY.face,
+            e.x,
+            e.y,
+            e.z,
+            ring * 1.2,
+            ring * 1.2,
+            powder(e.color),
+            0.62 * Math.min(1, (1 - t) * 1.4) * Math.sqrt(share),
+            t,
+            0.12,
+          );
+        else
+          sprite(
+            air,
+            SHAPE.wave,
+            LAY.face,
+            e.x,
+            e.y,
+            e.z,
+            ring,
+            ring,
+            e.color,
+            0.55 * Math.min(1, (1 - t) * 2) * Math.sqrt(share),
+            t,
+            0.08,
+          );
         if (e.y < 2.4 && !calm && lead)
           sprite(
             floor,
-            SHAPE.ring,
+            SHAPE.wave,
             LAY.floor,
             e.x,
             0.1,
             e.z,
             ring * 1.15,
             ring * 1.15,
-            '#fff6df',
-            0.55 * (1 - t) * share,
-            0.12,
+            '#fff0cf',
+            (overview ? 0.5 : 0.16) * (1 - t) * share,
+            t,
           );
       }
       if (!calm && age < 0.62 && lead)
@@ -606,19 +777,46 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             t * 0.9,
           );
         }
-      if (!calm && age < 0.42 && lead)
-        for (let i = 0; i < some(3); i++) {
-          const angle = e.id + i * 2.1,
-            t = age / 0.42,
-            r = size * (0.2 + (1 - (1 - t) ** 2) * 0.85);
+      // Flash, then rubber, and last the powder from inside: a ball of fire that burns out into
+      // one coloured cloud, with lumps of the same thrown off it all round.
+      // The ball is one, and drawn last, so that the eye has a middle to rest on.
+      if (!calm && age > 0.025 && age < 0.8 && rank !== CRUMBS)
+        for (let i = lead ? some(5) : 0; i >= 0; i--) {
+          const angle = e.id + i * 2.4,
+            t = (age - 0.025 - (i ? 0.03 : 0)) / (0.6 + (i ? scatter(e.id + i * 3) * 0.17 : 0.1)),
+            open = 1 - (1 - t) ** 4,
+            r = i ? size * (0.42 + open * 0.72) : 0;
+          if (t <= 0 || t >= 1) continue;
           puff(
             e.x + Math.cos(angle) * r,
-            e.y + Math.sin(i * 2.1 + e.id) * r * 0.45 + t * 0.35,
+            e.y + Math.sin(i * 2.1 + e.id) * r * 0.5 + t * 0.9,
             e.z + Math.sin(angle) * r,
-            size * (0.15 + scatter(e.id + i) * 0.13) * Math.sin((0.35 + t * 0.65) * Math.PI),
-            '#f6ecd9',
+            size * (i ? 0.17 + scatter(e.id + i) * 0.16 : 0.84) * (0.5 + open * 0.55),
+            powder(e.color),
+            t,
+            e.id + i * 11,
+            true,
           );
         }
+      // The blast sweeps the floor, and dust rolls away from it in a ring.
+      if (!calm && lead && e.y < 2.6 && age > 0.04 && age < 0.66) {
+        const t = (age - 0.04) / 0.62,
+          open = 1 - (1 - t) ** 3,
+          billows = some(crowded ? 5 : 9);
+        for (let i = 0; i < billows; i++) {
+          const angle = (i / billows) * Math.PI * 2 + e.id,
+            r = size * (0.55 + open * (0.95 + scatter(e.id + i * 5) * 0.35));
+          puff(
+            e.x + Math.cos(angle) * r,
+            0.12 + t * 0.3,
+            e.z + Math.sin(angle) * r,
+            size * (0.17 + scatter(e.id * 2 + i) * 0.1) * Math.sin((0.2 + t * 0.8) * Math.PI),
+            sim.arena.kind === 'barn' ? '#d3a866' : '#c2b094',
+            t,
+            e.id + i * 7,
+          );
+        }
+      }
       if (!calm && age < 0.3 && spend.sparks) {
         // Sparks: short bright strokes thrown clear of the ring.
         const t = age / 0.3,
@@ -692,7 +890,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             scale *
               clear(obj.position.x, obj.position.y, obj.position.z) *
               (0.52 + rise * 0.4) *
-              (overview ? 0.62 : share < 0.6 ? 0.8 : 1) *
+              (overview ? (lead ? 1.02 : 0.82) : share < 0.6 ? 0.8 : 1) *
               Math.min(1, (life - age) / 0.28) *
               (0.75 + drag * 0.25),
           );
@@ -714,7 +912,20 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
         const r = 2.35 * (1 + pulse);
         // On the dusky floor of a Rush every vehicle stands in a pool of light.
         const pool = r * (rushing && overview ? 2.3 : 1.7);
-        sprite(floor, SHAPE.glow, LAY.floor, vx, 0.1, vz, pool, pool, hue, 0.62, 0, 0.55);
+        sprite(
+          floor,
+          SHAPE.glow,
+          LAY.floor,
+          vx,
+          0.1,
+          vz,
+          pool,
+          pool,
+          hue,
+          overview ? 0.62 : 0.2,
+          0,
+          0.55,
+        );
         // A Rush is on everywhere, so from above the light on the floor is enough.
         if (!own && !(rushing && overview))
           sprite(
@@ -727,7 +938,8 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             r,
             r,
             rushing ? '#fff0ae' : '#d9fffc',
-            0.95,
+            // From the seat of another machine the shade under the wheels must stay to be seen.
+            overview ? 0.95 : 0.5,
             spin,
           );
       }
@@ -737,16 +949,17 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
           r = 1.5 + (1 - (1 - t) ** 3) * 4.2;
         sprite(
           floor,
-          SHAPE.ring,
+          SHAPE.wave,
           LAY.floor,
           vx,
           0.11,
           vz,
           r,
           r,
-          '#fff1b5',
-          1 - t,
-          0.22 * (1 - t) + 0.02,
+          '#ffc94a',
+          Math.min(1, (1 - t) * 1.6),
+          t,
+          0.4,
         );
         // Round the driver's own seat they would cover the whole view.
         for (let i = 0; i < 5 && !own; i++) {
@@ -794,6 +1007,45 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
       const churning = Math.max(speed, Math.abs(v.yawRate) * 0.65);
       if (churning < 0.25) continue;
       const power = Math.min(1.35, 0.35 + churning / 7 + Math.abs(v.steer) * 0.2);
+      const soil = sim.arena.kind === 'barn';
+      // Dust hangs low and wide behind it, and what the treads tear loose jumps out of it.
+      for (let i = 0; i < (calm || thin < 1 ? 2 : 5); i++) {
+        const t = (now / 62 + i / 5 + scatter(v.id)) % 1,
+          back = 0.9 + t * Math.min(4.6, churning * 0.85),
+          r = bold * (0.65 + t * 1.15) * power;
+        sprite(
+          floor,
+          SHAPE.glow,
+          LAY.floor,
+          vx - forwardX * back + forwardZ * (i % 2 ? 0.45 : -0.45),
+          0.14 + i * 0.004,
+          vz - forwardZ * back - forwardX * (i % 2 ? 0.45 : -0.45),
+          r,
+          r,
+          soil ? '#f0d6a4' : '#e9e2d2',
+          0.62 * Math.sin(Math.min(1, t * 1.2 + 0.05) * Math.PI) * Math.min(1, power),
+        );
+      }
+      if (!calm && churning > 1.2)
+        for (let i = 0; i < some(7); i++) {
+          const t = (now / 26 + i * 0.37 + v.id * 0.21) % 1,
+            seed = i * 3.7 + v.id,
+            side = (i % 2 ? 0.85 : -0.85) + (scatter(seed) - 0.5) * 0.7,
+            back = 0.8 + t * (0.8 + scatter(seed + 1) * 1.6) * power,
+            up = 0.1 + t * (1 - t) * (1.6 + scatter(seed + 2) * 2.4) * power;
+          particle(
+            vx - forwardX * back + forwardZ * side,
+            up,
+            vz - forwardZ * back - forwardX * side,
+            -forwardX,
+            1 - 2 * t,
+            -forwardZ,
+            (0.05 + scatter(seed + 3) * 0.05) * (1 - t * 0.5),
+            0.13,
+            soil ? (i % 3 ? '#7d5530' : '#d9b56a') : i % 3 ? '#8d8a86' : '#cfc8ba',
+            true,
+          );
+        }
       const trail = calm || thin < 1 ? 3 : 7;
       for (let i = 0; i < trail; i++) {
         const t = (now / 34 + i / trail) % 1,
@@ -808,7 +1060,9 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             (0.2 + scatter(i * 3 + v.id) * 0.13) *
             Math.sin(Math.min(1, t * 1.15 + 0.08) * Math.PI) *
             power,
-          sim.arena.kind === 'barn' ? '#f3dfb6' : '#efebdc',
+          soil ? '#d9b374' : '#c9bca4',
+          t,
+          i * 3 + v.id,
         );
       }
     }

@@ -31,10 +31,13 @@ function useBatches(limit: number, coarse: boolean) {
     const balloons: BalloonDrawer = coarse ? new BalloonSprites(limit) : new BalloonBatch(limit);
     const made = {
       balloons,
-      floor: new SpriteBatch(limit * 2, 1),
+      floor: new SpriteBatch(limit * 2 + 60, 1),
       air: new SpriteBatch(limit * 3, 3),
     };
-    if (coarse) clearOfVehicles(made.air.mesh);
+    if (coarse) {
+      clearOfVehicles(made.air.mesh);
+      clearOfVehicles(made.floor.mesh);
+    }
     return made;
   }, [limit, coarse]);
   useEffect(
@@ -70,13 +73,14 @@ function marks(
   floor.add(
     SHAPE.shadow,
     LAY.floor,
-    x,
+    // Away from the sun, by as much as it floats: that is how the eye tells its height.
+    x + (y - ground) * 0.34,
     ground + 0.085,
-    z,
+    z - (y - ground) * 0.27,
     spread,
     spread,
     SHADE,
-    0.2 + 0.36 * Math.exp(-bottom * 0.42),
+    0.38 + 0.4 * Math.exp(-bottom * 0.42),
   );
   if (unreachable > 0.02) {
     const ring = Math.max(width, height) * 1.68 * (1.35 - 0.35 * unreachable);
@@ -220,7 +224,7 @@ export function BalloonInstances({
         outline: chosen >= 0 && mine ? 1 : 0,
         tight: overview ? smooth(0.7, 3.4, crowd.near[i]) : 0,
         // Two that happen to meet stay whole; it takes a crowd to make a mass.
-        shade: overview && !crowd.front[i] ? smooth(0.7, 1.5, crowd.near[i]) : 0,
+        shade: overview && !crowd.front[i] ? smooth(0.7, 1.5, crowd.near[i]) * 0.7 : 0,
         lift: overview ? crowd.lift[i] : 0,
       };
       let mark = eased.current.get(b.id);
@@ -289,6 +293,25 @@ export function BalloonInstances({
           : 0,
         time,
       );
+      if (overview && b.kind === 'carrier') {
+        // The one that brings the hay comes with its own light and a slow crown of rays.
+        const halo = Math.max(width, height) * 1.75;
+        floor.add(SHAPE.glow, LAY.face, x, y, z, halo * 1.25, halo * 1.25, '#ffcf3d', 0.9, 0, 0.4);
+        for (let i = 0; i < 2; i++)
+          floor.add(
+            SHAPE.burst,
+            LAY.face,
+            x,
+            y,
+            z,
+            halo * (0.9 - i * 0.12),
+            halo * (0.9 - i * 0.12),
+            i ? '#fff3b0' : '#ffb01f',
+            i ? 0.5 : 0.55,
+            time * (i ? -0.12 : 0.1),
+            0.3,
+          );
+      }
       const left = b.lowerUntil - sim.tick - alpha;
       if (!overview || left <= 0) return;
       if (mark.lowered !== b.lowerUntil) {

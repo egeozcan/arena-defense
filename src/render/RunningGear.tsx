@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
+  type BufferGeometry,
   CanvasTexture,
   type Group,
   type InstancedMesh,
+  type Mesh,
   Object3D,
   Sphere,
   SRGBColorSpace,
@@ -13,13 +15,25 @@ import type { VehicleKind } from '../sim/data';
 import type { SimVehicle } from '../sim/engine';
 import { wheelSteering } from '../sim/vehicle-motion';
 import { UPGRADE_COLORS } from './vehicle-appearance';
-import { TRACK_HALF_LENGTH, TRACK_LINK_COUNT, trackLinkPose } from './running-gear';
+import { shadeFirst } from './parcels';
+import {
+  SPROCKET_PHASE,
+  TRACK_HALF_LENGTH,
+  TRACK_LINK_COUNT,
+  TRACK_RADIUS,
+  trackLinkPose,
+} from './running-gear';
 import {
   carrierGeometry,
   hubGeometry,
+  type RimStyle,
   rollerGeometry,
+  sprocketGeometry,
+  TIRE_BODY,
   tireGeometry,
+  TRACK_WHEELS,
   trackShoeGeometry,
+  type TrackStyle,
   wheelGeometry,
 } from './gear-geometry';
 
@@ -31,10 +45,10 @@ function rubberMap() {
   g.translate(256, 256);
   const compound = g.createRadialGradient(0, 0, 0, 0, 0, 256);
   compound.addColorStop(0.48, '#ffffff');
-  compound.addColorStop(0.5, '#14191f');
-  compound.addColorStop(0.64, '#30383f');
-  compound.addColorStop(0.8, '#262f36');
-  compound.addColorStop(0.91, '#141e26');
+  compound.addColorStop(0.5, '#171412');
+  compound.addColorStop(0.64, '#3a3532');
+  compound.addColorStop(0.8, '#2e2a27');
+  compound.addColorStop(0.91, '#1d1916');
   g.fillStyle = compound;
   g.fillRect(-256, -256, 512, 512);
 
@@ -45,13 +59,13 @@ function rubberMap() {
     g.lineWidth = width;
     g.stroke();
   }
-  rib(151, 3, '#4d5354');
-  rib(160, 4, '#192127');
-  rib(163, 2, '#4c5556');
-  rib(207, 3, '#131c23');
-  rib(210, 2, '#515956');
+  rib(151, 3, '#56504a');
+  rib(160, 4, '#1b1816');
+  rib(163, 2, '#575049');
+  rib(207, 3, '#171412');
+  rib(210, 2, '#5b544c');
   g.setLineDash([3, 10.5]);
-  rib(215, 8, '#3c4448');
+  rib(215, 8, '#443f3a');
   g.setLineDash([]);
   for (const word of ['TERRA', 'GRIP']) {
     g.font = '900 30px sans-serif';
@@ -69,7 +83,7 @@ function rubberMap() {
       g.save();
       g.rotate(Math.PI / 2 + i * 0.12);
       g.transform(1, 0, -0.37, 1, -69, 0);
-      g.fillStyle = i === 4 ? '#db903a' : '#465056';
+      g.fillStyle = i === 4 ? '#db903a' : '#4c4640';
       g.fillRect(-5, -196, 10, 21);
       g.restore();
     }
@@ -90,17 +104,21 @@ function rubberMap() {
   return map;
 }
 
+const RIMS: Partial<Record<VehicleKind, RimStyle>> = {
+  harvester: 'spoke',
+  sprayer: 'dish',
+  baler: 'star',
+  blower: 'swept',
+  mixer: 'truck',
+};
 // Fixed set of shared shapes; tintable hub caps keep the cache independent of paint combinations.
-const hub = hubGeometry();
-function wheelSet(radius: number) {
-  return {
-    tire: tireGeometry(radius),
-    rim: wheelGeometry(radius, false),
-    cleated: wheelGeometry(radius, true),
-  };
+const tires = { big: tireGeometry(0.58), small: tireGeometry(0.43) };
+const made = new Map<string, BufferGeometry>();
+function shared(key: string, make: () => BufferGeometry) {
+  let geometry = made.get(key);
+  if (!geometry) made.set(key, (geometry = make()));
+  return geometry;
 }
-const front = wheelSet(0.58);
-const back = wheelSet(0.43);
 let rubber: CanvasTexture | undefined;
 
 interface RunningGearProps {
@@ -123,7 +141,7 @@ export function Wheel({
   x,
   z,
   big = false,
-  tireScale = 1,
+  r = big ? 0.58 : 0.43,
   traction = 0,
   steering = false,
   rear = false,
@@ -134,15 +152,16 @@ export function Wheel({
 }: RunningGearProps & {
   z: number;
   big?: boolean;
-  tireScale?: number;
+  r?: number;
   steering?: boolean;
   rear?: boolean;
 }) {
   const knuckle = useRef<Group>(null),
     rotor = useRef<Group>(null);
   const radius = big ? 0.58 : 0.43;
-  const r = radius * tireScale;
-  const shape = big ? front : back;
+  const scale = r / radius;
+  const style = RIMS[kind] ?? 'spoke',
+    chains = traction >= 2;
   useFrame(() => {
     const alpha = interpolation?.current ?? 1;
     const steer = vehicle ? vehicle.psteer + (vehicle.steer - vehicle.psteer) * alpha : 0;
@@ -152,16 +171,25 @@ export function Wheel({
   });
   return (
     <group position={[x, r, z]} ref={knuckle} name={kind + '-wheel'}>
-      <group rotation={[0, 0, Math.PI / 2]} scale={[tireScale, 1, tireScale]}>
+      <group rotation={[0, 0, Math.PI / 2]} scale={[scale, 1, scale]}>
         <group ref={rotor}>
-          <mesh geometry={shape.tire} castShadow receiveShadow>
+          <mesh geometry={big ? tires.big : tires.small} castShadow {...tireShade} receiveShadow>
             <meshStandardMaterial map={(rubber ??= rubberMap())} vertexColors roughness={0.88} />
           </mesh>
           <group scale={[1, x > 0 ? -1 : 1, 1]}>
-            <mesh geometry={traction >= 2 ? shape.cleated : shape.rim} receiveShadow>
+            <mesh
+              geometry={shared(`${style}${radius}${chains}`, () =>
+                wheelGeometry(radius, chains, style),
+              )}
+              receiveShadow
+            >
               <meshStandardMaterial vertexColors metalness={0.38} roughness={0.42} />
             </mesh>
-            <mesh geometry={hub} scale={[radius, 1, radius]} receiveShadow>
+            <mesh
+              geometry={shared(`hub${style}`, () => hubGeometry(style))}
+              scale={[radius, 1, radius]}
+              receiveShadow
+            >
               <meshStandardMaterial
                 vertexColors
                 color={traction >= 1 ? UPGRADE_COLORS.traction : paint}
@@ -176,17 +204,26 @@ export function Wheel({
   );
 }
 
-const rollers = rollerGeometry();
+const TRACKS: Partial<Record<VehicleKind, TrackStyle>> = { crane: 'girder', bulldozer: 'plated' };
 const shoes = trackShoeGeometry(false);
 const wideShoes = trackShoeGeometry(true);
+const clawedShoes = trackShoeGeometry(true, true);
+/** Of a shoe only its plate and its cleat throw a shadow: two boxes. */
+const shoeShade = shadeFirst(72);
+const tireShade = shadeFirst(TIRE_BODY);
 const beltBounds = new Sphere(new Vector3(0, 0.39, 0), 1.5);
 
 export function Track({ x, vehicle, interpolation, traction = 0, paint, kind }: RunningGearProps) {
   const color = traction >= 1 ? UPGRADE_COLORS.traction : paint;
-  const carrier = useMemo(() => carrierGeometry(color), [color]);
+  const style = TRACKS[kind] ?? 'wheels',
+    stand = TRACK_WHEELS[style];
+  const carrier = useMemo(() => carrierGeometry(color, style), [color, style]);
   useEffect(() => () => carrier.dispose(), [carrier]);
+  const sprocket = useMemo(() => sprocketGeometry(color), [color]);
+  useEffect(() => () => sprocket.dispose(), [sprocket]);
   const links = useRef<InstancedMesh>(null),
-    wheels = useRef<InstancedMesh>(null);
+    wheels = useRef<InstancedMesh>(null),
+    drive = useRef<Mesh>(null);
   const object = useMemo(() => new Object3D(), []);
   const pose = useMemo(() => ({ y: 0, z: 0, tilt: 0 }), []);
   const lastTravel = useRef<number | null>(null);
@@ -201,14 +238,14 @@ export function Track({ x, vehicle, interpolation, traction = 0, paint, kind }: 
       object.updateMatrix();
       links.current.setMatrixAt(i, object.matrix);
     }
-    for (let i = 0; i < 4; i++) {
-      const radius = i === 0 || i === 3 ? 0.292 : 0.249;
-      object.position.set(0, 0.098 + radius, TRACK_HALF_LENGTH * (i / 1.5 - 1));
-      object.scale.set(1, radius, radius);
-      object.rotation.x = travel / radius;
+    for (const [i, { z, r }] of stand.entries()) {
+      object.position.set(0, 0.098 + r, TRACK_HALF_LENGTH * z);
+      object.scale.set(1, r, r);
+      object.rotation.x = travel / r;
       object.updateMatrix();
       wheels.current.setMatrixAt(i, object.matrix);
     }
+    if (drive.current) drive.current.rotation.x = SPROCKET_PHASE + travel / TRACK_RADIUS;
     links.current.instanceMatrix.needsUpdate = wheels.current.instanceMatrix.needsUpdate = true;
     lastTravel.current = travel;
   });
@@ -217,9 +254,18 @@ export function Track({ x, vehicle, interpolation, traction = 0, paint, kind }: 
       <mesh geometry={carrier} receiveShadow>
         <meshStandardMaterial vertexColors metalness={0.28} roughness={0.43} />
       </mesh>
+      <mesh
+        ref={drive}
+        geometry={sprocket}
+        position={[0, 0.39, -TRACK_HALF_LENGTH]}
+        rotation={[SPROCKET_PHASE, 0, 0]}
+        receiveShadow
+      >
+        <meshStandardMaterial vertexColors metalness={0.35} roughness={0.42} />
+      </mesh>
       <instancedMesh
         ref={wheels}
-        args={[rollers, undefined, 4]}
+        args={[shared(`roller${style}`, () => rollerGeometry(style)), undefined, stand.length]}
         boundingSphere={beltBounds}
         receiveShadow
       >
@@ -228,9 +274,10 @@ export function Track({ x, vehicle, interpolation, traction = 0, paint, kind }: 
       <instancedMesh
         ref={links}
         args={[undefined, undefined, TRACK_LINK_COUNT]}
-        geometry={traction >= 2 ? wideShoes : shoes}
+        geometry={traction >= 4 ? clawedShoes : traction >= 2 ? wideShoes : shoes}
         boundingSphere={beltBounds}
         castShadow
+        {...shoeShade}
         receiveShadow
       >
         <meshStandardMaterial vertexColors metalness={0.29} roughness={0.66} />

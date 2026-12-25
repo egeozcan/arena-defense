@@ -55,11 +55,103 @@ export function region(name: RegionName): Region {
   ];
 }
 
+/** The part of a picture that is seen through one pane of a window, counted from the top left. */
+export function pane(name: RegionName, column: number, columns: number, row = 0, rows = 1): Region {
+  const [u0, v0, u1, v1] = region(name),
+    [du, dv] = [(u1 - u0) / columns, (v1 - v0) / rows];
+  return [u0 + column * du, v1 - (row + 1) * dv, u0 + (column + 1) * du, v1 - row * dv];
+}
+
 const FONT = "'Lilita One', 'Arial Rounded MT Bold', 'Arial Black', sans-serif";
 const CREAM = '#f3e6c6',
   GOLD = '#f0b533',
   NAVY = '#1d2a4d',
   INK = '#171c30';
+
+/** Blue above, gold below, and clouds that the sun has just reached: [x, foot, size]. */
+function evening(ctx: Draw, w: number, h: number, clouds: [number, number, number][]) {
+  const sky = ctx.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, '#5f97c4');
+  sky.addColorStop(0.42, '#a8c4cc');
+  sky.addColorStop(0.7, '#f1cf94');
+  sky.addColorStop(1, '#f2b264');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+  for (const [x, foot, size] of clouds)
+    for (const [color, dx, dy, grow] of [
+      ['#b99fa6', 0, 0, 1],
+      ['#e7c4a8', -0.03, -0.05, 0.92],
+      ['#fff0cf', -0.07, -0.12, 0.76],
+    ] as const) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (const [u, v, r] of [
+        [-0.62, -0.12, 0.2],
+        [-0.3, -0.34, 0.32],
+        [0.1, -0.46, 0.38],
+        [0.45, -0.26, 0.28],
+        [0.74, -0.1, 0.16],
+      ]) {
+        const [cx, cy, cr] = [
+          x * w + (u + dx) * size * h,
+          foot * h + (v + dy) * size * h,
+          r * grow * size * h,
+        ];
+        ctx.moveTo(cx + cr, cy);
+        ctx.arc(cx, cy, cr, 0, Math.PI * 2);
+      }
+      ctx.fill();
+    }
+}
+
+/** A line of hills across a painted view. */
+function hill(ctx: Draw, w: number, h: number, y: number, high: number, color: string, turn = 0) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, h);
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24;
+    ctx.lineTo(t * w, h * (y - high * (Math.sin(t * 7 + turn) + 0.5 * Math.sin(t * 15 + turn))));
+  }
+  ctx.lineTo(w, h);
+  ctx.fill();
+}
+
+/** A treetop with the sun on one shoulder. */
+function crown(ctx: Draw, x: number, y: number, r: number) {
+  for (const [color, d, grow] of [
+    ['#3c5c3c', 0, 1],
+    ['#5f8743', -0.2, 0.74],
+    ['#a3b45a', -0.38, 0.42],
+  ] as const) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x + d * r, y + d * r, r * grow, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/** What dusty glass adds to a view: a slanting shine, and dirt along the sill. */
+function glare(ctx: Draw, w: number, h: number) {
+  ctx.fillStyle = 'rgba(255,246,224,.2)';
+  for (const [x, wide] of [
+    [0.16, 0.1],
+    [0.3, 0.03],
+    [0.72, 0.08],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(w * x, 0);
+    ctx.lineTo(w * (x + wide), 0);
+    ctx.lineTo(w * (x + wide - 0.12), h);
+    ctx.lineTo(w * (x - 0.12), h);
+    ctx.fill();
+  }
+  const dust = ctx.createLinearGradient(0, h * 0.72, 0, h);
+  dust.addColorStop(0, 'rgba(120,80,50,0)');
+  dust.addColorStop(1, 'rgba(120,80,50,.4)');
+  ctx.fillStyle = dust;
+  ctx.fillRect(0, 0, w, h);
+}
 
 function canvasOf(width: number, height: number) {
   const canvas = document.createElement('canvas');
@@ -319,57 +411,54 @@ const PICTURES: Record<RegionName, (ctx: Draw, w: number, h: number, rng: Random
     wear(ctx, rng, w, h, 60);
   },
   window(ctx, w, h) {
-    // Late sun through dusty panes.
-    const sky = ctx.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, '#ffd488');
-    sky.addColorStop(0.55, '#ffe6ac');
-    sky.addColorStop(1, '#ffc06a');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(214,136,62,.55)';
-    for (let i = 0; i < 7; i++) {
-      ctx.beginPath();
-      ctx.arc(i * 66 - 6, h * 0.98, 38 + ((i * 37) % 24), 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = 'rgba(255,255,255,.35)';
+    // Over the yard to the farm: hills, a barn and its trees against a low sun.
+    evening(ctx, w, h, [
+      [0.13, 0.36, 0.15],
+      [0.62, 0.24, 0.2],
+    ]);
+    hill(ctx, w, h, 0.62, 0.05, '#7f9a86');
+    hill(ctx, w, h, 0.72, 0.045, '#5f8656', 1.9);
+    ctx.fillStyle = '#8e3a2c';
+    ctx.fillRect(w * 0.33, h * 0.56, w * 0.13, h * 0.2);
+    ctx.fillStyle = '#4d5a70';
     ctx.beginPath();
-    ctx.moveTo(w * 0.2, 0);
-    ctx.lineTo(w * 0.42, 0);
-    ctx.lineTo(w * 0.24, h);
-    ctx.lineTo(w * 0.02, h);
+    for (const [x, y] of [
+      [0.315, 0.58],
+      [0.345, 0.47],
+      [0.395, 0.42],
+      [0.445, 0.47],
+      [0.475, 0.58],
+    ])
+      ctx.lineTo(w * x, h * y);
     ctx.fill();
-    const dust = ctx.createLinearGradient(0, h * 0.7, 0, h);
-    dust.addColorStop(0, 'rgba(120,70,30,0)');
-    dust.addColorStop(1, 'rgba(120,70,30,.45)');
-    ctx.fillStyle = dust;
-    ctx.fillRect(0, 0, w, h);
+    for (const [x, y, r] of [
+      [0.05, 0.68, 0.085],
+      [0.11, 0.64, 0.1],
+      [0.56, 0.68, 0.075],
+      [0.61, 0.66, 0.09],
+      [0.86, 0.62, 0.12],
+      [0.94, 0.66, 0.11],
+    ])
+      crown(ctx, w * x, h * y, h * r);
+    ctx.fillStyle = '#54753f';
+    ctx.fillRect(0, h * 0.8, w, h * 0.2);
+    glare(ctx, w, h);
   },
   night(ctx, w, h) {
-    const sky = ctx.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, '#5d8fc9');
-    sky.addColorStop(1, '#a9cde6');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(255,255,255,.4)';
-    for (const [x, y, r] of [
-      [90, 170, 34],
-      [130, 158, 44],
-      [178, 172, 32],
-      [300, 90, 24],
-      [330, 84, 30],
-    ]) {
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = 'rgba(255,255,255,.2)';
-    ctx.beginPath();
-    ctx.moveTo(w * 0.6, 0);
-    ctx.lineTo(w * 0.78, 0);
-    ctx.lineTo(w * 0.56, h);
-    ctx.lineTo(w * 0.38, h);
-    ctx.fill();
+    // The same evening, seen higher up: clouds, and the tips of the poplars.
+    evening(ctx, w, h, [
+      [0.2, 0.62, 0.3],
+      [0.7, 0.42, 0.24],
+      [0.93, 0.74, 0.22],
+    ]);
+    for (const [x, y] of [
+      [0.42, 0.7],
+      [0.47, 0.6],
+      [0.52, 0.76],
+    ])
+      for (let i = 0; i < 9; i++)
+        crown(ctx, w * (x + (i % 2 ? 0.006 : -0.006)), h * (y + i * 0.05), h * (0.03 + i * 0.006));
+    glare(ctx, w, h);
   },
   clock(ctx, w) {
     ctx.fillStyle = '#efe3c8';
@@ -610,15 +699,22 @@ const PICTURES: Record<RegionName, (ctx: Draw, w: number, h: number, rng: Random
   slats(ctx, w, h, rng) {
     ctx.fillStyle = '#e9e9ec';
     ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 34; i++) {
+    // Enamel over tin: grey toward the lower lip, a little rust out of the seams.
+    const lip = ctx.createLinearGradient(0, 0, 0, h);
+    lip.addColorStop(0, 'rgba(255,255,255,.5)');
+    lip.addColorStop(0.4, 'rgba(255,255,255,0)');
+    lip.addColorStop(1, 'rgba(70,76,100,.34)');
+    ctx.fillStyle = lip;
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 9; i++) {
       const x = rng.next() * w;
       const drip = ctx.createLinearGradient(0, 0, 0, h);
-      drip.addColorStop(0, 'rgba(96,58,30,.2)');
+      drip.addColorStop(0, 'rgba(96,58,30,.16)');
       drip.addColorStop(1, 'rgba(96,58,30,0)');
       ctx.fillStyle = drip;
-      ctx.fillRect(x, 0, 1 + rng.next() * 5, h * rng.next());
+      ctx.fillRect(x, 0, 1 + rng.next() * 2, h * rng.next());
     }
-    wear(ctx, rng, w, h, 50);
+    wear(ctx, rng, w, h, 7);
   },
 };
 
@@ -1036,7 +1132,7 @@ export function floorArt(gl: WebGLRenderer, footprints: readonly Rect[]) {
   return new PaintedTexture(gl, 2048, 1536, [{ area: [0, 0, 2048, 1536], paint, rows: 96 }]);
 }
 
-/** Chequer plate with a worn gold ring, for the turning part of the stand. */
+/** Dark plate with a worn gold ring, for the turning part of the stand. Its treads are not drawn here. */
 export function plateTexture(gl: WebGLRenderer) {
   const size: Rect = [0, 0, 1024, 1024];
   return new PaintedTexture(gl, 1024, 1024, [{ area: size, paint: paintPlate, rows: 256 }]);
@@ -1045,27 +1141,10 @@ export function plateTexture(gl: WebGLRenderer) {
 function paintPlate(ctx: Draw) {
   const rng = new Random(31);
   const TAU = Math.PI * 2;
-  ctx.fillStyle = '#a6abb6';
+  // Pale enough that whatever stands on it throws a shadow one can see.
+  ctx.fillStyle = '#93949e';
   ctx.fillRect(0, 0, 1024, 1024);
   ctx.lineCap = 'round';
-  for (let row = 0; row < 44; row++)
-    for (let column = 0; column < 44 && inStrip(row * 24 - 8, 32); column++) {
-      const x = column * 24 + 6,
-        y = row * 24 + 6;
-      const lean = (row + column) % 2 ? 6 : -6;
-      ctx.lineWidth = 6;
-      ctx.strokeStyle = 'rgba(38,42,62,.55)';
-      ctx.beginPath();
-      ctx.moveTo(x - 6, y + lean + 2);
-      ctx.lineTo(x + 6, y - lean + 2);
-      ctx.stroke();
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(224,228,238,.85)';
-      ctx.beginPath();
-      ctx.moveTo(x - 6, y + lean);
-      ctx.lineTo(x + 6, y - lean);
-      ctx.stroke();
-    }
   const ring = (radius: number, width: number, color: string) => {
     ctx.lineWidth = width;
     ctx.strokeStyle = color;
@@ -1073,14 +1152,14 @@ function paintPlate(ctx: Draw) {
     ctx.arc(512, 512, radius, 0, TAU);
     ctx.stroke();
   };
-  ring(486, 52, '#5a6072');
-  ring(462, 4, 'rgba(255,255,255,.35)');
-  ring(436, 18, '#e6ab30');
+  ring(486, 52, '#3d4358');
+  ring(462, 4, 'rgba(255,255,255,.2)');
+  ring(436, 14, '#c98f2c');
   for (let i = 0; i < 72; i++) {
     const a = (i / 72) * TAU;
     const long = i % 6 === 0;
     ctx.lineWidth = long ? 9 : 4;
-    ctx.strokeStyle = long ? '#f1e4c4' : 'rgba(241,228,196,.7)';
+    ctx.strokeStyle = long ? '#cfc3a8' : 'rgba(207,195,168,.5)';
     ctx.beginPath();
     ctx.moveTo(512 + Math.cos(a) * 474, 512 + Math.sin(a) * 474);
     ctx.lineTo(512 + Math.cos(a) * (long ? 498 : 490), 512 + Math.sin(a) * (long ? 498 : 490));
@@ -1099,14 +1178,18 @@ function paintPlate(ctx: Draw) {
       ctx.stroke();
     }
   ctx.setLineDash([]);
-  for (let i = 0; i < 130; i++) {
+  // Rubbed spots where the paint of the treads has gone, and old oil in the corners.
+  for (let i = 0; i < 46; i++) {
     const a = rng.next() * TAU,
-      r = rng.next() * 440;
-    ctx.lineWidth = 1 + rng.next() * 1.6;
-    ctx.strokeStyle = `rgba(${rng.next() < 0.6 ? '255,255,255' : '30,30,46'},.3)`;
-    ctx.beginPath();
-    ctx.arc(512, 512, r, a, a + 0.05 + rng.next() * 0.3);
-    ctx.stroke();
+      r = Math.sqrt(rng.next()) * 430,
+      wide = 16 + rng.next() * 46;
+    const [x, y] = [512 + Math.cos(a) * r, 512 + Math.sin(a) * r];
+    const spot = ctx.createRadialGradient(x, y, 0, x, y, wide);
+    const tone = i % 3 ? '22,22,36' : '168,166,176';
+    spot.addColorStop(0, `rgba(${tone},.2)`);
+    spot.addColorStop(1, `rgba(${tone},0)`);
+    ctx.fillStyle = spot;
+    ctx.fillRect(x - wide, y - wide, wide * 2, wide * 2);
   }
   const shade = ctx.createRadialGradient(512, 512, 120, 512, 512, 512);
   shade.addColorStop(0, 'rgba(20,22,40,.1)');

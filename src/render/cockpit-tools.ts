@@ -7,7 +7,7 @@ import {
   Quaternion,
   Vector3,
 } from 'three';
-import type { VehicleKind } from '../sim/data';
+import { Random, type VehicleKind } from '../sim/data';
 import { toolExtension } from '../sim/projectiles';
 import {
   CHROME,
@@ -265,57 +265,42 @@ function harvester(paint: string, tiers: VehicleUpgrades): CockpitTool {
   const R = 0.3,
     half = 1.47;
   reelKit.bar([-half, 0, 0], [half, 0, 0], 0.055, INK, GLOSS);
-  const arms = 5;
+  const arms = 5,
+    across: Vec = [0, Math.PI / 2, 0];
   for (const x of [-1.38, -0.46, 0.46, 1.38]) {
-    const star: [number, number][] = [];
+    // A hoop on flat spokes, clamped to the shaft.
+    reelKit.ring(R * 0.98, 0.02, [x, 0, 0], GOLD, { rot: across });
     for (let i = 0; i < arms; i++) {
-      const a = (i / arms) * Math.PI * 2,
-        w = 0.026;
-      const point = (r: number, off: number): [number, number] => [
-        Math.cos(a) * r - Math.sin(a) * off,
-        Math.sin(a) * r + Math.cos(a) * off,
-      ];
-      star.push(
-        point(0.1, -w * 1.5),
-        point(R, -w),
-        point(R + 0.012, 0),
-        point(R, w),
-        point(0.1, w * 1.5),
-      );
+      const a = (i / arms) * Math.PI * 2;
+      reelKit.at([x, 0, 0], [a, 0, 0], () => {
+        reelKit.block([0.022, R - 0.09, 0.062], [0, (R + 0.07) / 2, 0], GOLD, {}, 0.008);
+        reelKit.ball(0.011, [0, 0.13, 0], SILVER, { finish: CHROME }, [1.5, 1, 1]);
+      });
     }
-    reelKit.plate(star, 0.05, [x, 0, 0], GOLD, { rot: [0, Math.PI / 2, 0] }, 0.012);
-    reelKit.bar([x - 0.05, 0, 0], [x + 0.05, 0, 0], 0.095, GOLD, GLOSS);
-    reelKit.bar([x - 0.062, 0, 0], [x + 0.062, 0, 0], 0.04, SILVER, CHROME);
+    reelKit.bar([x - 0.03, 0, 0], [x + 0.03, 0, 0], 0.105, GOLD, GLOSS);
+    reelKit.bar([x - 0.044, 0, 0], [x + 0.044, 0, 0], 0.075, GREY, STEEL);
   }
-  for (let i = 0; i < arms; i++) {
-    const a = (i / arms) * Math.PI * 2;
-    // The plate's x axis became -z when it was turned.
-    const [y, z] = [Math.sin(a) * R, -Math.cos(a) * R];
-    reelKit.bar([-half, y, z], [half, y, z], 0.027, i % 2 ? '#8ea4b0' : '#a9bcc6', STEEL);
-    for (const s of sides) reelKit.ball(0.034, [s * half, y, z], RED);
-    for (let n = 0; n < 12; n++) {
-      const x = (n - 5.5) * 0.243;
-      const [dy, dz] = [Math.sin(a - 0.42), -Math.cos(a - 0.42)];
-      reelKit.bar(
-        [x, y, z],
-        [x, y + dy * 0.085, z + dz * 0.085],
-        0.0165,
-        SILVER,
-        GLOSS,
-        0.0135,
-        10,
-      );
-      reelKit.bar(
-        [x, y + dy * 0.08, z + dz * 0.08],
-        [x, y + dy * 0.148, z + dz * 0.148],
-        0.0145,
-        tinted(GOLD, tiers.attack, CORAL),
-        GLOSS,
-        0.009,
-        10,
-      );
-    }
-  }
+  for (let i = 0; i < arms; i++)
+    reelKit.at([0, 0, 0], [(i / arms) * Math.PI * 2, 0, 0], () => {
+      reelKit.bar([-half, R, 0], [half, R, 0], 0.025, '#c3d0d6', STEEL);
+      for (const s of sides) reelKit.ball(0.03, [s * half, R, 0], INK, { finish: SATIN });
+      for (let n = 0; n < 13; n++) {
+        const x = (n - 6) * 0.225;
+        // Each finger of spring steel in its rubber collar, bent back at the tip.
+        reelKit.bar([x - 0.019, R, 0], [x + 0.019, R, 0], 0.035, INK, SATIN, 0.035, 12);
+        reelKit.pipe(
+          [
+            [x, R + 0.02, 0],
+            [x, R + 0.085, 0.014],
+            [x, R + 0.142, 0.046],
+            [x, R + 0.172, 0.088],
+          ],
+          0.0095,
+          tinted('#e3ebec', tiers.attack, CORAL),
+          CHROME,
+        );
+      }
+    });
   const reel = part(head, reelKit, [0, 0.36, 0.4], true);
 
   const teeth = new CockpitKit(kind);
@@ -355,10 +340,89 @@ function harvester(paint: string, tiers: VehicleUpgrades): CockpitTool {
   };
 }
 
+/** What years of pushing leave on the back of a blade, where the driver has it in view all day. */
+function bladeWear(kit: CockpitKit, back: (y: number) => Vec, paint: string) {
+  const rng = new Random(77);
+  // The top edge is scraped to the metal, in stretches.
+  for (const [from, to] of [
+    [-1.3, -0.86],
+    [-0.8, -0.22],
+    [0.2, 0.52],
+    [0.58, 1.02],
+    [1.1, 1.31],
+  ])
+    kit.bar([from, 0.632, 0.077], [to, 0.632, 0.077], 0.0275, SILVER, STEEL, 0.0275, 10);
+  // A patch over an old tear, welded all round.
+  const [lean, y, z] = back(0.27);
+  kit.at([1.2, y, z - 0.004], [lean, 0, 0.09], () => {
+    kit.block([0.24, 0.26, 0.022], [0, 0, 0], '#8f7a2c', { finish: SATIN }, 0.008);
+    kit.block([0.2, 0.22, 0.026], [0, 0, 0], paint, {}, 0.008);
+    for (const x of [-0.08, 0.08])
+      for (const h of [-0.085, 0.085]) kit.ball(0.014, [x, h, -0.012], SILVER, { finish: STEEL });
+  });
+  // Earth that never quite falls off: along the edge, in the corners and at the foot of the ribs.
+  const mud = ['#6d4527', '#7d5230', '#573620'];
+  const clod = (x: number, h: number, ahead: number, r: number) =>
+    kit.clod(r, [x, h, ahead], mud[Math.floor(rng.next() * 3)], rng);
+  // It has dried on in cakes, thick in the middle and crumbling at both ends.
+  for (const [at, long, high] of [
+    [-0.62, 0.42, 0.05],
+    [0.98, 0.26, 0.058],
+  ]) {
+    const heap = (t: number) => high * 1.25 * (1 - t * t) ** 0.6 * (0.7 + rng.next() * 0.5);
+    // Lump beside lump, large ones first and crumbs on top.
+    for (let i = 0; i < 44; i++) {
+      const t = ((i + 0.5) / 44) * 2 - 1,
+        r = (0.009 + 0.015 * (1 - t * t)) * (0.75 + rng.next() * 0.5);
+      clod(at + t * long, 0.628 + heap(t) * 0.34, 0.07 + (rng.next() - 0.5) * 0.05, r);
+    }
+    for (let i = 0; i < 11; i++) {
+      const t = rng.next() * 2 - 1;
+      clod(
+        at + t * long * 1.12,
+        0.636 + heap(t) * 0.7 * rng.next(),
+        0.045 + rng.next() * 0.05,
+        0.009 + rng.next() ** 2 * 0.02,
+      );
+    }
+  }
+  for (const x of [-1.05, -0.42, 0.42, 1.05])
+    for (let i = 0; i < 6; i++) {
+      const h = 0.16 + rng.next() ** 2 * 0.16,
+        [, , deep] = back(h);
+      clod(
+        x + (rng.next() < 0.5 ? -1 : 1) * (0.05 + rng.next() * 0.05),
+        h,
+        deep,
+        0.02 + rng.next() * 0.025,
+      );
+    }
+  // A length of chain with a hook at its end, hung into the left eye until somebody needs it.
+  const LINKS = 5;
+  for (let i = 0; i < LINKS; i++)
+    kit.ring(
+      0.027,
+      0.0085,
+      [0.735 + Math.sin(i * 1.3) * 0.004, 0.6 - i * 0.036, -0.03 - i * 0.004],
+      SILVER,
+      { rot: [0, i % 2 ? Math.PI / 2 : 0, 0], finish: STEEL },
+    );
+  const foot = 0.6 - LINKS * 0.036;
+  kit.bar([0.735, foot + 0.012, -0.05], [0.735, foot - 0.022, -0.05], 0.017, GOLD, STEEL);
+  kit.ring(
+    0.032,
+    0.0125,
+    [0.735, foot - 0.052, -0.05],
+    GOLD,
+    { rot: [0, 0, -Math.PI * 0.95], finish: STEEL },
+    Math.PI * 1.45,
+  );
+}
+
 function bulldozer(paint: string, tiers: VehicleUpgrades): CockpitTool {
   const kind = 'bulldozer';
   const root = new Group(),
-    height = tiers.unique >= 4 ? 0.98 : 0.93;
+    height = tiers.unique >= 4 ? 0.7 : 0.64;
   const blade = new Group();
   blade.position.set(0, height, 1.5);
   blade.scale.x = vehicleAppearance(kind, tiers).toolWidth;
@@ -373,7 +437,7 @@ function bulldozer(paint: string, tiers: VehicleUpgrades): CockpitTool {
       return [0.62 - Math.cos(a) * r, 0.02 + Math.sin(a) * r * 0.86];
     });
   const face = [...curve(0), ...curve(0.075).reverse()];
-  kit.shade = [-0.5, 0.45, 0.4];
+  kit.shade = [-0.4, 0.56, 0.58];
   kit.plate(
     face.map(([z, y]): [number, number] => [-z, y]),
     2.66,
@@ -400,6 +464,72 @@ function bulldozer(paint: string, tiers: VehicleUpgrades): CockpitTool {
     );
   kit.shade = null;
   kit.block([2.5, 0.15, 0.13], [0, 0.03, -0.27], GREY, { finish: STEEL }, 0.045);
+  // What shows of the back over the dash: a bolted seam, weld beads, a warning and lifting eyes.
+  const back = (y: number): Vec => {
+    const up = Math.asin((y - 0.02) / 0.7);
+    return [up, y, 0.62 - Math.cos(up) * 0.815];
+  };
+  // Between the ribs the sheet is lined with steel plates, scraped bright along the lower edge.
+  for (const [x, wide] of [
+    [-0.735, 0.5],
+    [0, 0.7],
+    [0.735, 0.5],
+  ]) {
+    const [lean, y, z] = back(0.3);
+    const flat = { rot: [lean, 0, 0] as Vec };
+    kit.block([wide, 0.33, 0.026], [x, y, z + 0.006], INK, { ...flat, finish: SATIN }, 0.012);
+    kit.block([wide - 0.05, 0.28, 0.03], [x, y, z], '#7f8c94', { ...flat, finish: STEEL }, 0.012);
+    kit.block([wide - 0.05, 0.05, 0.034], [x, y + 0.075, z], paint, flat, 0.01);
+  }
+  for (let i = -6; i <= 6; i++) {
+    if (i === 0) continue;
+    const [lean, y, z] = back(0.415);
+    kit.turned(
+      [
+        [0, 0.007],
+        [0.047, 0.006],
+        [0.05, 0],
+        [0, 0],
+      ],
+      [i * 0.2 - Math.sign(i) * 0.02, y, z + 0.001],
+      NIGHT,
+      { rot: [-Math.PI / 2 + lean, 0, 0], finish: RUBBER },
+      18,
+    );
+    kit.turned(
+      [
+        [0, 0.024],
+        [0.019, 0.022],
+        [0.023, 0.008],
+        [0.034, 0.006],
+        [0.034, 0],
+        [0, 0],
+      ],
+      [i * 0.2 - Math.sign(i) * 0.02, y, z],
+      SILVER,
+      { rot: [-Math.PI / 2 + lean, 0, 0], finish: STEEL },
+      12,
+    );
+  }
+  for (const x of [-1.05, -0.42, 0.42, 1.05])
+    for (const e of [-0.05, 0.05])
+      kit.pipe(
+        [0.44, 0.36, 0.28].map((y): Vec => {
+          const [, h, z] = back(y);
+          return [x + e, h, z - 0.004];
+        }),
+        0.014,
+        SILVER,
+        STEEL,
+      );
+  {
+    const [lean, y, z] = back(0.33);
+    kit.decal('caution', 0.32, 0.16, [0.735, y, z - 0.012], { rot: [lean, 0, 0] });
+    kit.block([0.42, 0.17, 0.03], [-0.735, y, z], INK, { rot: [lean, 0, 0], finish: SATIN }, 0.012);
+    kit.decal('grille', 0.38, 0.13, [-0.735, y + 0.008, z - 0.017], { rot: [lean, 0, 0] });
+  }
+  for (const x of [-0.735, 0.735]) kit.ring(0.06, 0.02, [x, 0.655, 0.12], CREAM);
+  bladeWear(kit, back, paint);
   // Rolled top edge with warning tape on the driver's side.
   kit.bar([-1.36, 0.57, 0.12], [1.36, 0.57, 0.12], 0.085, paint);
   kit.block([2.4, 0.17, 0.05], [0, 0.53, 0.025], INK, { finish: SATIN }, 0.02);
@@ -1440,10 +1570,10 @@ function crane(paint: string, tiers: VehicleUpgrades): CockpitTool {
 function excavator(paint: string, tiers: VehicleUpgrades): CockpitTool {
   const kind = 'excavator',
     root = new Group();
-  const L1 = 1.12,
-    L2 = 0.8;
-  const shoulder = new Vector3(...seen(0.17, 1.06, 0.95)),
-    rest = new Vector3(...seen(0.415, 0.665, 2.15));
+  const L1 = 1.06,
+    L2 = 0.78;
+  const shoulder = new Vector3(...seen(0.185, 0.93, 1.02)),
+    rest = new Vector3(...seen(0.385, 0.62, 2.05));
   // Boom and stick are built along z from their lower joint.
   const girder = (
     kit: CockpitKit,
@@ -1466,21 +1596,62 @@ function excavator(paint: string, tiers: VehicleUpgrades): CockpitTool {
             c = Math.cos(a),
             s = Math.sin(a);
           return [
-            Math.sign(c) * Math.abs(c) ** 0.42 * w,
-            Math.sign(s) * Math.abs(s) ** 0.42 * h + lift,
+            Math.sign(c) * Math.abs(c) ** 0.26 * w,
+            Math.sign(s) * Math.abs(s) ** 0.26 * h + lift,
             t * length,
           ];
         }),
       );
     }
     kit.skin(rows, hue, GLOSS);
+    // Four plates make a box: along each corner runs the weld that holds two of them together.
+    const edge = (i: number, sx: number, sy: number): Vec => {
+      const t = i / 14,
+        h = big + (small - big) * t + hump * Math.sin(t * Math.PI);
+      return [sx * h * 0.6, sy * h * 0.97 + hump * 1.3 * Math.sin(t * Math.PI), t * length];
+    };
+    for (const sx of sides)
+      for (const sy of sides)
+        kit.pipe(
+          Array.from({ length: 8 }, (_, i) => edge(i * 2, sx, sy)),
+          big * 0.075,
+          hue,
+          GLOSS,
+        );
+  };
+  /** A boss where a pin goes through: a plate, a cap and the head of the pin. */
+  const boss = (kit: CockpitKit, x: number, y: number, z: number, r: number) => {
+    for (const s of sides) {
+      const at = (d: number): Vec => [s * (x + d), y, z];
+      kit.bar(at(-0.02), at(0.012), r * 1.35, INK, SATIN);
+      kit.bar(at(0), at(0.026), r, GOLD, GLOSS);
+      kit.bar(at(0.01), at(0.036), r * 0.52, SILVER, CHROME, r * 0.52, 6);
+    }
   };
   const boomKit = new CockpitKit(kind);
   girder(boomKit, L1, paint, 0.12, 0.085, 0.045);
-  boomKit.bar([-0.14, 0, 0], [0.14, 0, 0], 0.15, INK, SATIN);
+  boomKit.bar([-0.1, 0, 0], [0.1, 0, 0], 0.13, paint, GLOSS);
+  // Where the lifting rams take hold, and a plate bolted over the joint of two sheets.
+  boss(boomKit, 0.1, 0.055, L1 * 0.44, 0.042);
+  // Collars where the sheets of the box are doubled.
+  for (const [t, w, h, lift] of [
+    [0.34, 0.2, 0.312, 0.052],
+    [0.89, 0.15, 0.226, 0.02],
+  ])
+    boomKit.block([w, h, 0.034], [0, lift, L1 * t], INK, { finish: SATIN }, 0.022);
   for (const s of sides) {
-    boomKit.at([s * 0.108, 0.055, L1 * 0.5], [0, -s * Math.PI * 0.5, 0], () =>
-      boomKit.decal('stripes', 0.4, 0.07, [0, 0, 0]),
+    boomKit.block([0.012, 0.15, 0.13], [s * 0.093, 0.045, L1 * 0.23], paint, {}, 0.005);
+    for (const [y, z] of [
+      [-0.05, -0.045],
+      [0.05, -0.045],
+      [-0.05, 0.045],
+      [0.05, 0.045],
+    ])
+      boomKit.ball(0.0085, [s * 0.1, 0.045 + y, L1 * 0.23 + z], SILVER, { finish: CHROME });
+  }
+  for (const s of sides) {
+    boomKit.at([s * 0.1, 0.045, L1 * 0.7], [0, -s * Math.PI * 0.5, 0], () =>
+      boomKit.decal('stripes', 0.26, 0.075, [0, 0, 0]),
     );
     boomKit.pipe(
       [
@@ -1501,8 +1672,40 @@ function excavator(paint: string, tiers: VehicleUpgrades): CockpitTool {
     tinted(INK, tiers.unique, AQUA),
   );
   const boom = part(root, boomKit, undefined, true);
+  // It turns between two cheeks that stand on the deck, and two rams below push it up.
+  const seatKit = new CockpitKit(kind);
+  for (const s of sides) {
+    seatKit.plate(
+      [
+        [-0.3, -0.42],
+        [-0.17, 0.02],
+        [-0.1, 0.12],
+        [0.02, 0.15],
+        [0.13, 0.09],
+        [0.2, -0.06],
+        [0.36, -0.42],
+      ],
+      0.036,
+      [s * 0.15, 0, 0],
+      INK,
+      { rot: [0, -Math.PI / 2, 0], finish: SATIN },
+      0.01,
+    );
+    seatKit.bar([s * 0.15, 0, 0], [s * 0.19, 0, 0], 0.075, GOLD);
+    seatKit.bar([s * 0.17, 0, 0], [s * 0.205, 0, 0], 0.04, SILVER, CHROME, 0.04, 6);
+  }
+  const seat = part(root, seatKit, shoulder.toArray(), true);
+  const RAM = 0.46;
+  const stand = new Vector3(0, -0.24, 0.3),
+    grip = new Vector3();
+  const rams = sides.map((s) => {
+    const kit = new CockpitKit(kind);
+    hydraulic(kit, [0, 0, 0], [0, 0, RAM], 0.036, tinted(INK, tiers.unique, AQUA));
+    kit.bar([-0.03, 0, RAM], [0.03, 0, RAM], 0.036, SILVER, CHROME);
+    return { mesh: part(root, kit, undefined, true), side: s * 0.128 };
+  });
   const stickKit = new CockpitKit(kind);
-  girder(stickKit, L2, '#ffd050', 0.09, 0.058, 0.014);
+  girder(stickKit, L2, paint, 0.09, 0.058, 0.014);
   stickKit.bar([-0.125, 0, 0], [0.125, 0, 0], 0.115, INK, SATIN);
   stickKit.bar([-0.14, 0, 0], [0.14, 0, 0], 0.062, GOLD);
   stickKit.bar([-0.15, 0, 0], [0.15, 0, 0], 0.03, SILVER, CHROME);
@@ -1572,6 +1775,7 @@ function excavator(paint: string, tiers: VehicleUpgrades): CockpitTool {
   scoop.bar([-w * 0.62, 0, 0], [w * 0.62, 0, 0], 0.07, GOLD);
   scoop.bar([-w * 0.7, 0, 0], [w * 0.7, 0, 0], 0.034, SILVER, CHROME);
   const bucket = part(root, scoop, undefined, true);
+  bucket.scale.setScalar(1.3);
   const muzzle = muzzleAt(bucket as unknown as Group, [0, -0.35, -0.3]);
 
   const pin = rest.clone(),
@@ -1582,7 +1786,8 @@ function excavator(paint: string, tiers: VehicleUpgrades): CockpitTool {
     x = new Vector3(),
     y = new Vector3(),
     z = new Vector3(),
-    basis = new Matrix4();
+    basis = new Matrix4(),
+    base = new Vector3();
   const span = (mesh: Mesh, from: Vector3, to: Vector3, built: number) => {
     z.copy(to).sub(from);
     const length = z.length();
@@ -1625,6 +1830,13 @@ function excavator(paint: string, tiers: VehicleUpgrades): CockpitTool {
       bow.copy(AXIS_Y).addScaledVector(reach, -reach.y).normalize();
       elbow.copy(shoulder).addScaledVector(reach, foot).addScaledVector(bow, high);
       span(boom, shoulder, elbow, L1);
+      seat.rotation.y = Math.atan2(reach.x, reach.z);
+      for (const { mesh, side } of rams) {
+        grip.set(side, 0.055, L1 * 0.44).multiply(boom.scale);
+        grip.applyQuaternion(boom.quaternion).add(boom.position);
+        base.set(side, stand.y, stand.z).applyQuaternion(seat.quaternion).add(shoulder);
+        span(mesh, base, grip, RAM);
+      }
       span(stick, elbow, pin, L2);
       bucket.position.copy(pin);
       bucket.rotation.set(curl, Math.atan2(reach.x, reach.z) * 0.6 + side * 0.9, side * 0.5, 'YXZ');

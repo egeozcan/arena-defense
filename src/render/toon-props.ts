@@ -13,7 +13,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rgb } from './sprites';
 
-// Small painted parts (straps, crates, shreds, dust) share one inexpensive shader:
+// Small painted parts (straps, crates, shreds) share one inexpensive shader:
 // vertex colour times instance tint, wrapped light from the sun side and a sky rim.
 const vertexShader = /* glsl */ `
   attribute vec3 aPaint;

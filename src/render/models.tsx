@@ -4,7 +4,6 @@ import {
   type BufferGeometry,
   InstancedMesh,
   Mesh,
-  MeshLambertMaterial,
   MeshStandardMaterial,
   Vector3,
   type Group,
@@ -15,6 +14,8 @@ import type { SimVehicle } from '../sim/engine';
 import type { SimView } from '../ui/sim-client';
 import { angleDifference } from '../sim/vehicle-motion';
 import { Box, Paint } from './vehicle-parts';
+import { Rod } from './construction-parts';
+import { gun } from './equipment';
 export { Box } from './vehicle-parts';
 import { STOCK_UPGRADES, vehicleAppearance, type VehicleUpgrades } from './vehicle-appearance';
 import { ChassisUpgrades, TractionUpgrades } from './vehicle-upgrades';
@@ -22,11 +23,13 @@ import { Wheel, Track } from './RunningGear';
 import { VehicleCab } from './VehicleCab';
 import { groundTexture, vehicleReflections } from './vehicle-finishes';
 import { StaticBatch } from './StaticBatch';
-import { ConstructionTools } from './construction-tools';
+import { ConstructionTools, PARKED_BOOM } from './construction-tools';
 import { FarmTools } from './farm-tools';
 import { EngineDeck, Frame } from './VehicleBody';
 import { bale } from './dressing';
+import { useQuality } from './motion';
 import { PropKit } from './prop-kit';
+import { propPaint } from './surface-paint';
 const MIN_SHADOW_RADIUS = 0.15;
 export const VehicleModel = memo(function VehicleModel({
   kind,
@@ -38,6 +41,7 @@ export const VehicleModel = memo(function VehicleModel({
   interpolation,
   upgrades,
   cockpit = false,
+  onShow = !vehicle,
 }: {
   kind: VehicleKind;
   upgrades?: VehicleUpgrades;
@@ -48,6 +52,8 @@ export const VehicleModel = memo(function VehicleModel({
   sim?: SimView;
   interpolation?: { current: number };
   cockpit?: boolean;
+  /** It stands still to be looked at. Without a vehicle in play that is what it is for. */
+  onShow?: boolean;
 }) {
   const lastTime = useRef<number | null>(null);
   const rotor = useRef({ speed: 0, angle: 0 });
@@ -76,6 +82,7 @@ export const VehicleModel = memo(function VehicleModel({
     vehicle,
     interpolation,
     working,
+    onShow,
   };
   const deps = [kind, cockpit, tiers.attack, tiers.speed, tiers.traction, tiers.unique];
   // Shadows of bolts, lamps and trim are a few pixels wide but each one is an
@@ -138,7 +145,8 @@ export const VehicleModel = memo(function VehicleModel({
         tool.current.position.z = -kick * 0.18 - (vehicle?.pressRetraction ?? 0) * returnTime;
       } else if (kind === 'mixer') tool.current.position.z = -kick * 0.18;
       else if (kind === 'excavator') tool.current.rotation.x = kick * 0.24;
-      else if (kind === 'crane') tool.current.rotation.x = -kick * 0.17;
+      else if (kind === 'crane')
+        tool.current.rotation.x = -kick * 0.17 + (vehicle ? 0 : PARKED_BOOM);
       else if (kind === 'bulldozer') tool.current.rotation.x = kick * 0.16;
       else tool.current.rotation.x = -kick * 0.12;
     }
@@ -187,7 +195,7 @@ export const VehicleModel = memo(function VehicleModel({
                 x={x}
                 z={0.75}
                 big
-                tireScale={appearance.tireScale}
+                r={appearance.wheels.front}
                 traction={tiers.traction}
                 steering={kind !== 'harvester'}
                 vehicle={vehicle}
@@ -198,7 +206,7 @@ export const VehicleModel = memo(function VehicleModel({
                 kind={kind}
                 x={x}
                 z={-0.72}
-                tireScale={appearance.tireScale}
+                r={appearance.wheels.rear}
                 traction={tiers.traction}
                 steering={kind === 'harvester'}
                 rear
@@ -219,28 +227,43 @@ export const VehicleModel = memo(function VehicleModel({
             />
           ))}
       <StaticBatch deps={deps} articulated>
-        <TractionUpgrades kind={kind} tier={tiers.traction} />
+        <TractionUpgrades kind={kind} tier={tiers.traction} paint={c} />
         {kind === 'crane' && tiers.unique >= 5 && (
           <group userData={{ dynamic: true }} ref={outriggers} name="specialist-tower-outriggers">
             {[-1, 1].map((side) => (
               <group key={side}>
-                <Paint position={[side * 1.3, 0.55, 0]} size={[1.4, 0.2, 0.25]} color="#56cadd" />
-                <Box position={[side * 1.9, 0.28, 0]} size={[0.17, 0.55, 0.17]} color="#304553" />
-                <Paint position={[side * 1.9, 0.08, 0]} size={[0.55, 0.15, 0.65]} color="#56cadd" />
+                <Paint position={[side * 1.0, 0.55, 0]} size={[0.8, 0.26, 0.32]} color={gun} />
+                <Paint position={[side * 1.5, 0.55, 0]} size={[0.9, 0.17, 0.22]} color={c} />
+                <Paint position={[side * 1.42, 0.55, 0]} size={[0.09, 0.3, 0.36]} color="#56cadd" />
+                <Rod
+                  from={[side * 1.9, 0.72, 0]}
+                  to={[side * 1.9, 0.38, 0]}
+                  radius={0.1}
+                  color={gun}
+                />
+                <Rod
+                  from={[side * 1.9, 0.4, 0]}
+                  to={[side * 1.9, 0.12, 0]}
+                  radius={0.06}
+                  color="#d3dce0"
+                />
+                <Paint position={[side * 1.9, 0.07, 0]} size={[0.5, 0.09, 0.56]} color={gun} />
+                <Paint position={[side * 1.9, 0.12, 0]} size={[0.24, 0.06, 0.26]} color="#56cadd" />
               </group>
             ))}
           </group>
         )}
         <group ref={chassis} userData={{ dynamic: true }}>
           <Frame
+            kind={kind}
             vehicle={vehicle}
             sim={sim}
             farm={farm}
             paint={c}
-            tireScale={appearance.tireScale}
+            wheels={appearance.wheels}
           />
           <group ref={slew ? upper : undefined} userData={{ dynamic: slew }}>
-            <ChassisUpgrades kind={kind} upgrades={tiers} />
+            <ChassisUpgrades kind={kind} upgrades={tiers} paint={c} />
             <EngineDeck kind={kind} paint={c} speedTier={tiers.speed} vehicle={vehicle} sim={sim} />
             {!cockpit && <VehicleCab kind={kind} paint={c} sim={sim} vehicle={vehicle} />}
             <FarmTools {...toolProps} />
@@ -263,13 +286,8 @@ function baleGeometry() {
   if (baleShape) return baleShape;
   const kit = new PropKit(23);
   bale(kit, 0, 0, 0, 1.4, 0.9, 1);
-  for (let i = 0; i < 9; i++)
-    kit.box((kit.random() - 0.5) * 1.2, 0.1 + i * 0.085, 0.505, 0.34, 0.025, 0.02, {
-      color: i % 2 ? '#e9ca80' : '#b98d3e',
-    });
   return (baleShape = kit.build());
 }
-const baleMaterial = new MeshLambertMaterial({ vertexColors: true });
 export function Hay({
   x,
   z,
@@ -288,7 +306,7 @@ export function Hay({
       position={[x, 0, z]}
       scale={[w / 1.4, h / 0.9, d]}
       geometry={baleGeometry()}
-      material={baleMaterial}
+      material={propPaint(useQuality() === 'high')}
       castShadow
       receiveShadow
     />

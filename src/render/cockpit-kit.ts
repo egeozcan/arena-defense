@@ -7,6 +7,7 @@ import {
   Color,
   Euler,
   ExtrudeGeometry,
+  IcosahedronGeometry,
   LatheGeometry,
   type Material,
   Matrix4,
@@ -21,11 +22,15 @@ import {
   TubeGeometry,
   Vector2,
   Vector3,
+  Vector4,
 } from 'three';
 import { RoundedBoxGeometry } from 'three-stdlib';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Random, VEHICLES, type VehicleKind } from '../sim/data';
+import { leatherTexture } from './leather';
+import { detailTexture } from './surface-paint';
 import { vehicleReflections } from './vehicle-finishes';
+import { bigFirst, shadeFirst } from './parcels';
 import type { Vec } from './vehicle-parts';
 
 // What the driver sees from the seat is modelled apart from the vehicle in the arena: it is
@@ -35,8 +40,10 @@ import type { Vec } from './vehicle-parts';
 export type Finish = readonly [number, number, number];
 export const GLOSS: Finish = [0.3, 0.02, 0],
   SATIN: Finish = [0.52, 0.02, 0],
+  LEATHER: Finish = [0.7, 0, 0],
   RUBBER: Finish = [0.82, 0, 0],
-  CHROME: Finish = [0.2, 0.85, 0],
+  // Not a mirror: what it would show of the dark cab breaks a ring into pieces.
+  CHROME: Finish = [0.27, 0.6, 0],
   STEEL: Finish = [0.36, 0.55, 0],
   LAMP: Finish = [0.35, 0, 0.75],
   MATT: Finish = [0.95, 0, 0];
@@ -86,6 +93,28 @@ const CELL = {
 } as const;
 export type Decal = keyof typeof CELL;
 const SHEET = 1024;
+
+/** What the plates beside the dials say. No two crews agree on what matters. */
+const WARNINGS: Record<VehicleKind, [string, string]> = {
+  harvester: ['MIND', 'THE REEL'],
+  sprayer: ['DO NOT', 'DRINK'],
+  excavator: ['SWINGS', 'WIDE'],
+  crane: ['LOOK', 'UP'],
+  baler: ['KEEP', 'WINGS IN'],
+  blower: ['HOLD', 'YOUR HAT'],
+  bulldozer: ['NO', 'BRAKES'],
+  mixer: ['STILL', 'WET'],
+};
+const CREWS: Record<VehicleKind, string> = {
+  harvester: 'POP PATROL',
+  sprayer: 'GREEN WINGS',
+  excavator: 'DUCKWORTH 30T',
+  crane: 'HIGH FLYERS',
+  baler: 'BALE FORCE ONE',
+  blower: 'BIG BREEZE',
+  bulldozer: 'QUACK FORCE',
+  mixer: 'WET FEET CO.',
+};
 
 function star(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, points = 5) {
   ctx.beginPath();
@@ -154,8 +183,9 @@ function decalSheet(kind: VehicleKind) {
   const known = sheets.get(kind);
   if (known) return known;
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = SHEET;
+  canvas.width = canvas.height = SHEET * 2;
   const ctx = canvas.getContext('2d')!;
+  ctx.scale(2, 2);
   const paint = VEHICLES[kind].color;
   const rng = new Random(77);
   ctx.fillStyle = '#ffffff';
@@ -183,38 +213,45 @@ function decalSheet(kind: VehicleKind) {
       ctx.fill();
     }
   });
-  const face = (name: Decal, zones: [string, number, number][], word: string) =>
+  /** An instrument: zones round the edge, ticks, a number at every fifth, and what it tells. */
+  const face = (name: Decal, zones: [string, number, number][], word: string, top: number) =>
     cell(name, () => {
       ctx.translate(128, 128);
       ctx.fillStyle = '#132537';
       ctx.fillRect(-128, -128, 256, 256);
       const dish = ctx.createRadialGradient(0, -20, 10, 0, 0, 128);
-      dish.addColorStop(0, '#2a4a66');
-      dish.addColorStop(1, '#122233');
+      dish.addColorStop(0, '#1d3448');
+      dish.addColorStop(1, '#0c1925');
       ctx.fillStyle = dish;
       ctx.beginPath();
       ctx.arc(0, 0, 124, 0, 7);
       ctx.fill();
       const from = Math.PI * 0.75,
         sweep = Math.PI * 1.5;
-      ctx.lineWidth = 15;
+      ctx.lineWidth = 13;
       for (const [hue, a, b] of zones) {
         ctx.strokeStyle = hue;
         ctx.beginPath();
-        ctx.arc(0, 0, 100, from + sweep * a, from + sweep * b);
+        ctx.arc(0, 0, 108, from + sweep * a, from + sweep * b);
         ctx.stroke();
       }
       for (let i = 0; i <= 20; i++) {
         ctx.save();
         ctx.rotate(from + (sweep * i) / 20);
         ctx.fillStyle = CREAM;
-        ctx.fillRect(i % 5 ? 74 : 64, -2.5, i % 5 ? 12 : 22, 5);
+        ctx.fillRect(i % 5 ? 88 : 80, i % 5 ? -2 : -3.5, i % 5 ? 11 : 19, i % 5 ? 4 : 7);
         ctx.restore();
       }
       ctx.fillStyle = CREAM;
-      ctx.font = '700 27px "Lilita One", Arial, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(word, 0, 72);
+      ctx.textBaseline = 'middle';
+      ctx.font = '31px "Lilita One", Arial, sans-serif';
+      for (let i = 0; i <= 4; i++) {
+        const a = from + (sweep * i) / 4;
+        ctx.fillText(String((top * i) / 4), Math.cos(a) * 58, Math.sin(a) * 58 + 1);
+      }
+      ctx.font = '36px "Lilita One", Arial, sans-serif';
+      ctx.fillText(word, 0, 87);
     });
   face(
     'dial',
@@ -224,6 +261,7 @@ function decalSheet(kind: VehicleKind) {
       ['#f2553c', 0.77, 1],
     ],
     'km/h',
+    80,
   );
   face(
     'gauge',
@@ -242,6 +280,7 @@ function decalSheet(kind: VehicleKind) {
       bulldozer: 'PUSH',
       mixer: 'MIX',
     }[kind],
+    8,
   );
   cell('badge', () => {
     // Numbers match the deployment hotkeys and the plate on the outside of the vehicle.
@@ -353,8 +392,7 @@ function decalSheet(kind: VehicleKind) {
     ctx.fillRect(56, 86, 12, 11);
     ctx.fillStyle = '#1f2f3c';
     ctx.font = '40px "Lilita One", Arial, sans-serif';
-    ctx.fillText('POP', 134, 60);
-    ctx.fillText('ZONE', 134, 100);
+    WARNINGS[kind].forEach((word, i) => ctx.fillText(word, 126, 60 + i * 40, 122));
   });
   cell('load', () => {
     ctx.fillStyle = CREAM;
@@ -377,12 +415,15 @@ function decalSheet(kind: VehicleKind) {
     }
   });
   cell('label', (w, h) => {
-    ctx.fillStyle = paint;
+    ctx.fillStyle = '#1b3145';
     ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = paint;
+    ctx.fillRect(0, 0, w, 7);
+    ctx.fillRect(0, h - 7, w, 7);
     ctx.fillStyle = CREAM;
     ctx.font = '40px "Lilita One", Arial, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('BALLOON CREW', w / 2, 47, w - 24);
+    ctx.fillText(CREWS[kind], w / 2, 47, w - 24);
   });
   cell('bale', (w, h) => {
     ctx.fillStyle = '#eeb547';
@@ -406,6 +447,70 @@ function decalSheet(kind: VehicleKind) {
   return texture;
 }
 
+/** Which way the sun stands from the seat, and how the world turns into the seat's own space. */
+export const cabinSun = {
+  uCab: { value: new Matrix4() },
+  uSunAt: { value: new Vector3(0, 1, 0) },
+  /** What stands on the dash, as balls: middle and radius. Each takes light from what is by it. */
+  uStands: { value: Array.from({ length: 8 }, () => new Vector4(0, -9, 0, 0)) },
+  /** The driver's arms in the seat's own space, each from its knuckles to its elbow. */
+  uArms: { value: Array.from({ length: 4 }, () => new Vector3(0, -9, 0)) },
+};
+/**
+ * The cab as the sun knows it: a windscreen between two posts, a window on each side, and a roof.
+ * Whatever sits inside is lit only where a ray toward the sun leaves through one of them, so the
+ * shadows of the posts wander over the dash as the vehicle turns.
+ */
+const cabin = /* glsl */ `
+  uniform vec3 uSunAt;
+  uniform vec3 uArms[4];
+  uniform vec4 uStands[8];
+  varying vec3 vCab;
+  /** What the arms take from a place: x of the sky above it, y of the sun. They spare themselves. */
+  vec2 underArms(vec3 p, vec3 n, vec3 toSun) {
+    vec2 left = vec2(1.0);
+    for (int i = 0; i < 2; i++) {
+      vec3 hand = uArms[i * 2], arm = uArms[i * 2 + 1] - hand;
+      float along = clamp(dot(p - hand, arm) / dot(arm, arm), 0.0, 1.0);
+      vec3 over = hand + arm * along - p;
+      float far = length(over), other = smoothstep(0.062, 0.088, far);
+      left.x *= 1.0 - other * 0.85 * min(1.0, 0.0052 / (far * far)) * clamp(dot(n, over / far) + 0.35, 0.0, 1.0);
+      for (int k = 0; k < 4; k++) {
+        vec3 ball = hand + arm * (float(k) * 0.24) - p;
+        float ahead = dot(ball, toSun), off = length(ball - toSun * ahead);
+        left.y = min(left.y, 1.0 - other * step(0.0, ahead) * smoothstep(0.074, 0.046, off));
+      }
+    }
+    return left;
+  }
+  /** Where a dial or a mug meets the dash hardly any light gets in between. */
+  float besideStands(vec3 p, vec3 n) {
+    float left = 1.0;
+    for (int i = 0; i < 8; i++) {
+      vec3 over = uStands[i].xyz - p;
+      float r = uStands[i].w, far = length(over);
+      float other = smoothstep(r * 1.0, r * 1.06, far);
+      left *= 1.0 - other * 0.92 * pow(min(1.0, r / far), 3.2) * clamp(dot(n, over / far) + 0.45, 0.0, 1.0);
+    }
+    return left;
+  }
+  float pane(float v, float low, float high, float blur) {
+    return smoothstep(low - blur, low + blur, v) * smoothstep(high + blur, high - blur, v);
+  }
+  float sunInCab(vec3 p) {
+    // Its rays come in flatter than they are, or the roof would keep nearly all of them out.
+    vec3 toSun = normalize(uSunAt * vec3(1.0, 0.38, 1.0));
+    float ahead = (0.98 - p.z) / max(toSun.z, 0.001);
+    vec3 q = p + toSun * ahead;
+    float blur = 0.006 + 0.045 * min(ahead, 1.0);
+    float front = step(0.001, toSun.z) * pane(q.x, -1.18, 1.18, blur) * pane(q.y, -1.2, 0.68, blur);
+    float far = (1.36 - p.x * sign(toSun.x)) / max(abs(toSun.x), 0.001);
+    q = p + toSun * far;
+    blur = 0.006 + 0.045 * min(far, 1.0);
+    float beside = pane(q.z, -0.3, 0.8, blur) * pane(q.y, -0.62, 0.72, blur);
+    return min(1.0, front + beside);
+  }`;
+
 const materials = new Map<VehicleKind, MeshStandardMaterial>();
 /** One material per cab. Roughness, metal and glow come with each vertex. */
 export function cockpitMaterial(kind: VehicleKind) {
@@ -421,16 +526,125 @@ export function cockpitMaterial(kind: VehicleKind) {
   });
   m.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aSurf; varying vec3 vSurf;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf;');
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute vec3 aSurf; uniform mat4 uCab; varying vec3 vSurf; varying vec3 vPart; varying vec3 vCab;',
+      )
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvSurf = aSurf; vPart = position; vCab = (uCab * modelMatrix * vec4(position, 1.0)).xyz;',
+      );
+    shader.uniforms.uDetail = { value: detailTexture() };
+    shader.uniforms.uLeather = { value: leatherTexture() };
+    Object.assign(shader.uniforms, cabinSun);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vSurf;')
+      .replace(
+        '#include <common>',
+        `#include <common>\nvarying vec3 vSurf; varying vec3 vPart; uniform sampler2D uDetail; uniform sampler2D uLeather; uniform mat3 normalMatrix; uniform mat4 uCab;
+        vec3 slope = vec3(0.0); float soft = 0.0;${cabin}
+        /** Reads a picture from the three sides of a solid, each as far as the surface faces it. */
+        vec3 hide(sampler2D skin, vec3 p, vec3 n, float scale, float strong, inout vec3 slope) {
+          vec3 w = pow(abs(n), vec3(6.0));
+          w /= w.x + w.y + w.z;
+          vec3 x = texture2D(skin, p.zy * scale).rgb, y = texture2D(skin, p.xz * scale).rgb,
+            z = texture2D(skin, p.xy * scale).rgb;
+          slope += strong * (vec3(0.0, x.g - 0.5, x.r - 0.5) * w.x + vec3(y.r - 0.5, 0.0, y.g - 0.5) * w.y
+            + vec3(z.r - 0.5, z.g - 0.5, 0.0) * w.z);
+          return x * w.x + y * w.y + z * w.z;
+        }
+`,
+      )
       // The low sun and the tone curve bleach paint this close to the eye, so it starts richer.
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
         float grey = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
-        diffuseColor.rgb = max(vec3(0.0), mix(vec3(grey), diffuseColor.rgb, 1.16)) * 0.95;`,
+        diffuseColor.rgb = max(vec3(0.0), mix(vec3(grey), diffuseColor.rgb, 1.16)) * 0.95;
+        soft = smoothstep(0.42, 0.52, vSurf.x) * step(vSurf.z, 0.1) * (1.0 - vSurf.y);
+        vec3 faces = normalize(vNormal * normalMatrix);
+        // Moulded plastic is smooth, and only its tone wanders. Leather has a skin of cushions,
+        // and soil, straw and cloth are rough.
+        vec3 tone = hide(uDetail, vPart, faces, 0.7, 0.0, slope);
+        diffuseColor.rgb *= mix(1.0, 0.84 + 0.32 * tone.b, soft);
+        float leather = soft * smoothstep(0.6, 0.66, vSurf.x) * smoothstep(0.75, 0.72, vSurf.x);
+        if (leather > 0.0) {
+          float high = hide(uLeather, vPart, faces, 6.2, 0.7 * leather, slope).b;
+          diffuseColor.rgb *= mix(1.0, 0.88 + 0.14 * high, leather);
+        }
+        float coarse = soft * smoothstep(0.88, 0.94, vSurf.x);
+        if (coarse > 0.0) {
+          vec3 rough = hide(uDetail, vPart, faces, 3.4, 0.0, slope);
+          diffuseColor.rgb *= mix(1.0, 0.62 + 0.72 * rough.b, coarse);
+        }
+        // Paint that has been out to work: rubbed pale along streaks, with dust in the low parts.
+        float paint = (1.0 - smoothstep(0.34, 0.42, vSurf.x)) * (1.0 - step(0.3, vSurf.y)) * step(vSurf.z, 0.1);
+        vec4 old = texture2D(uDetail, vPart.xy * vec2(0.55, 0.8) + vPart.z * 0.37);
+        vec4 close = texture2D(uDetail, vPart.xy * 2.3 + vPart.z);
+        float rub = smoothstep(0.6, 0.78, old.a * 0.62 + close.a * 0.42);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.62 + vec3(0.13, 0.125, 0.11), paint * rub * 0.55);
+        diffuseColor.rgb *= mix(1.0, 0.86 + 0.22 * old.b, paint);`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        {
+          vec3 lean = normalMatrix * slope;
+          normal = normalize(normal - (lean - dot(lean, normal) * normal));
+        }`,
+      )
+      // The roof keeps the sun off the padding; only paint, print and metal catch it whole.
+      .replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+        float within = smoothstep(1.03, 0.97, vCab.z) * step(abs(vCab.x), 1.5) * step(0.05, vCab.z);
+        float sunny = mix(1.0, sunInCab(vCab), within);
+        vec3 aside = normalize(mat3(uCab) * (transpose(mat3(viewMatrix)) * normal));
+        vec2 arms = mix(vec2(1.0), underArms(vCab, aside, normalize(uSunAt * vec3(1.0, 0.6, 1.0))), within);
+        sunny *= arms.y;
+        reflectedLight.directDiffuse *= sunny * (1.0 - 0.3 * soft) * (1.0 + 0.3 * within);
+        reflectedLight.directSpecular *= sunny * (1.0 - 0.72 * soft);
+        reflectedLight.indirectDiffuse *= 1.0 + 0.3 * soft - 0.3 * within;
+        // The windscreen is where the light comes in: down in the footwell little of it is left,
+        // and the eye is led up and out.
+        float deep = within * smoothstep(-0.2, -0.62, -vViewPosition.y / vViewPosition.z);
+        float beside = mix(1.0, besideStands(vCab, aside), within * (1.0 - vSurf.z));
+        reflectedLight.directDiffuse *= 0.35 + 0.65 * beside;
+        float room = arms.x * beside * (1.0 - 0.62 * deep * (1.0 - vSurf.z));
+        reflectedLight.indirectDiffuse *= room;
+        reflectedLight.indirectSpecular *= room;
+        reflectedLight.directDiffuse *= 1.0 - 0.35 * deep;
+        // What faces the driver faces away from a sun ahead. Padding and plumage let it creep over
+        // the edge all the same, so that the patch of light and the shadow of the post show.
+        float tilt = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.82, 0.56) * within * sunny
+          * (1.0 - vSurf.y) * 1.1 * smoothstep(-0.5, 1.0, tilt);
+        // The bright ground outside shines up under the windscreen.
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.1, 0.075, 0.05)
+          * within * smoothstep(0.35, 0.95, vCab.z);
+        // Posts and roof stand against the sky, and it creeps round their edges.
+        float edge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.6);
+        reflectedLight.indirectDiffuse += (diffuseColor.rgb * 0.8 + 0.05) * vec3(0.8, 0.88, 1.0) * edge
+          * within * smoothstep(0.84, 0.96, vCab.z) * smoothstep(-0.35, 0.1, vCab.y);
+        // Bare metal shows the sky over a dark horizon and the warm ground under it, or it would
+        // pass for white plastic.
+        float bare = smoothstep(0.4, 0.55, vSurf.y);
+        if (bare > 0.0) {
+          float up = (transpose(mat3(viewMatrix)) * reflect(-normalize(vViewPosition), normal)).y;
+          vec3 around = mix(vec3(0.05, 0.07, 0.1), vec3(0.5, 0.4, 0.3), smoothstep(-0.95, -0.2, up));
+          around = mix(around, vec3(0.04, 0.055, 0.08), exp(-pow((up - 0.02) * 6.0, 2.0)));
+          around = mix(around, vec3(0.86, 0.94, 1.0), smoothstep(0.1, 0.6, up)) * room;
+          reflectedLight.indirectSpecular =
+            mix(reflectedLight.indirectSpecular, around * diffuseColor.rgb * 0.9, bare);
+          reflectedLight.directDiffuse *= 1.0 - 0.6 * bare;
+          reflectedLight.indirectDiffuse *= 1.0 - 0.6 * bare;
+        }`,
+      )
+      // As on the bodies outside: full light deepens a colour instead of bleaching it.
+      .replace(
+        'vec3 totalSpecular =',
+        `float glare = max(totalDiffuse.r, max(totalDiffuse.g, totalDiffuse.b));
+        if (glare > 0.42) totalDiffuse *= (0.42 + 0.3 * (1.0 - exp((0.42 - glare) / 0.3))) / glare;
+        vec3 totalSpecular =`,
       )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurf.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')
@@ -445,6 +659,9 @@ export function cockpitMaterial(kind: VehicleKind) {
 }
 
 const UP = new Vector3(0, 1, 0);
+
+/** Sides of a round bar: enough that its outline looks round from the seat, and no more. */
+const facets = (r: number) => (r > 0.04 ? 18 : r > 0.018 ? 14 : r > 0.008 ? 10 : 8);
 
 /** Collects rounded, smoothly shaded parts into one mesh. */
 export class CockpitKit {
@@ -471,6 +688,7 @@ export class CockpitKit {
   add(geometry: BufferGeometry, local: Matrix4, hue: string, finish: Finish, decal?: Decal) {
     const part = geometry.index ? geometry.toNonIndexed() : geometry;
     if (part !== geometry) geometry.dispose();
+    const dusk = part.attributes.dusk;
     for (const name of Object.keys(part.attributes))
       if (!['position', 'normal', 'uv'].includes(name)) part.deleteAttribute(name);
     part.clearGroups();
@@ -489,7 +707,15 @@ export class CockpitKit {
         const [low, high, strength] = this.shade;
         light -= strength * (1 - Math.min(1, Math.max(0, (at.getY(i) - low) / (high - low))));
       }
-      colors.set([color.r * light, color.g * light, color.b * light], i * 3);
+      const less = dusk?.getX(i) ?? 0;
+      colors.set(
+        [
+          color.r * light * (1 - 0.56 * less),
+          color.g * light * (1 - 0.66 * less),
+          color.b * light * (1 - 0.7 * less),
+        ],
+        i * 3,
+      );
       surf.set(finish, i * 3);
       map[i * 2] = (cx + (uv ? uv.getX(i) * (cw - 4) + 2 : 0)) / SHEET;
       map[i * 2 + 1] = 1 - (cy + (uv ? (1 - uv.getY(i)) * (ch - 4) + 2 : 0)) / SHEET;
@@ -509,7 +735,7 @@ export class CockpitKit {
     const least = Math.min(...size);
     const radius = Math.min(r ?? least * 0.28, least * 0.49);
     this.add(
-      new RoundedBoxGeometry(...size, radius > 0.012 ? 3 : 1, radius),
+      new RoundedBoxGeometry(...size, radius > 0.03 ? 3 : radius > 0.012 ? 2 : 1, radius),
       this.place(position, rot),
       hue,
       finish,
@@ -538,18 +764,28 @@ export class CockpitKit {
   }
 
   /** A round bar between two points, its ends slightly rounded. The end radius may differ. */
-  bar(from: Vec, to: Vec, r: number, hue: string, finish: Finish = GLOSS, end = r, segments = 18) {
+  bar(
+    from: Vec,
+    to: Vec,
+    r: number,
+    hue: string,
+    finish: Finish = GLOSS,
+    end = r,
+    segments = facets(Math.max(r, end)),
+  ) {
     const a = new Vector3(...from),
       along = new Vector3(...to).sub(a),
       length = along.length();
-    const c = Math.min(r, end, length) * 0.3;
+    const c = Math.min(r, end, length) * 0.3,
+      // Of a thin rod nobody sees more than that its ends are broken.
+      soft = Math.max(r, end) > 0.02;
     const profile: [number, number][] = [
       [0, 0],
       [r - c, 0],
-      [r - c * 0.3, c * 0.3],
+      ...(soft ? [[r - c * 0.3, c * 0.3] satisfies [number, number]] : []),
       [r, c],
       [end, length - c],
-      [end - c * 0.3, length - c * 0.3],
+      ...(soft ? [[end - c * 0.3, length - c * 0.3] satisfies [number, number]] : []),
       [end - c, length],
       [0, length],
     ];
@@ -576,15 +812,72 @@ export class CockpitKit {
       points.map((p) => new Vector3(...p)),
       closed,
     );
-    this.add(new TubeGeometry(curve, points.length * 7, r, 12, closed), new Matrix4(), hue, finish);
+    this.add(
+      new TubeGeometry(curve, points.length * 5, r, r > 0.03 ? 12 : r > 0.01 ? 9 : 6, closed),
+      new Matrix4(),
+      hue,
+      finish,
+    );
     if (!closed)
       for (const p of [points[0], points[points.length - 1]]) this.ball(r, p, hue, { finish });
   }
 
+  /**
+   * A limb through the points: `thick` gives its radius from 0 at the root to 1 at the tip. Where
+   * it has neighbours on both sides of `beside` it is dusky there, so that each stands apart.
+   */
+  limb(
+    points: Vec[],
+    thick: (t: number) => number,
+    hue: string,
+    finish: Finish,
+    beside: Vec = [0, 0, 0],
+  ) {
+    const curve = new CatmullRomCurve3(points.map((p) => new Vector3(...p))),
+      rings = 20,
+      round = 12,
+      tube = new TubeGeometry(curve, rings, 1, round, false);
+    const { position, normal } = tube.attributes,
+      dusk = new Float32Array(position.count);
+    for (let i = 0; i < position.count; i++) {
+      const t = Math.floor(i / (round + 1)) / rings,
+        less = 1 - thick(t),
+        [x, y, z] = beside;
+      dusk[i] = Math.abs(normal.getX(i) * x + normal.getY(i) * y + normal.getZ(i) * z) ** 1.5;
+      position.setXYZ(
+        i,
+        position.getX(i) - normal.getX(i) * less,
+        position.getY(i) - normal.getY(i) * less,
+        position.getZ(i) - normal.getZ(i) * less,
+      );
+    }
+    tube.computeVertexNormals();
+    tube.setAttribute('dusk', new BufferAttribute(dusk, 1));
+    this.add(tube, new Matrix4(), hue, finish);
+    const tip = points[points.length - 1];
+    this.ball(thick(1), tip, hue, { finish });
+  }
+
   ball(r: number, position: Vec, hue: string, { rot, finish = GLOSS }: Placing = {}, scale?: Vec) {
-    const ball = new SphereGeometry(r, r > 0.08 ? 28 : 14, r > 0.08 ? 18 : 10);
+    const round = r > 0.08 ? 26 : r > 0.03 ? 16 : 12,
+      ball = new SphereGeometry(r, round, Math.round(round * 0.62));
     if (scale) ball.scale(...scale);
     this.add(ball, this.place(position, rot), hue, finish);
+  }
+
+  /** A broken lump of soil. */
+  clod(r: number, position: Vec, hue: string, rng: Random) {
+    const lump = new IcosahedronGeometry(r, 1),
+      { position: at } = lump.attributes,
+      seed = rng.next() * 9;
+    for (let i = 0; i < at.count; i++) {
+      // The same corner of two faces has to move the same way.
+      const [x, y, z] = [at.getX(i) / r, at.getY(i) / r, at.getZ(i) / r],
+        out = 0.86 + 0.28 * Math.sin(x * 5.1 + seed) * Math.sin(y * 4.3 + z * 3.7 + seed * 2);
+      at.setXYZ(i, x * r * out * 1.25, y * r * out * 0.85, z * r * out);
+    }
+    lump.computeVertexNormals();
+    this.add(lump, this.place(position, [0, rng.next() * 6, rng.next() - 0.5]), hue, MATT);
   }
 
   /** A ring facing z, or part of one. */
@@ -597,7 +890,13 @@ export class CockpitKit {
     arc = Math.PI * 2,
   ) {
     this.add(
-      new TorusGeometry(r, wire, 12, Math.max(12, Math.round(arc * 8)), arc),
+      new TorusGeometry(
+        r,
+        wire,
+        wire > 0.02 ? 12 : wire > 0.008 ? 8 : 6,
+        Math.max(8, Math.round(arc * (r > 0.08 ? 8 : 5))),
+        arc,
+      ),
       this.place(position, rot),
       hue,
       finish,
@@ -663,10 +962,12 @@ export class CockpitKit {
   }
 
   build({ cast = false, receive = false } = {}) {
-    const geometry = mergeGeometries(this.parts)!;
-    for (const part of this.parts) part.dispose();
+    const [parts, shading] = bigFirst(this.parts),
+      geometry = mergeGeometries(parts)!;
+    for (const part of parts) part.dispose();
     this.parts = [];
     const mesh = new Mesh<BufferGeometry, Material>(geometry, cockpitMaterial(this.kind));
+    if (cast) Object.assign(mesh, shadeFirst(shading));
     mesh.castShadow = cast;
     mesh.receiveShadow = receive;
     mesh.raycast = () => {};

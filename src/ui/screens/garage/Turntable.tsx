@@ -44,6 +44,7 @@ export function Workshop({
             working={working}
             still={reducedMotion(settings)}
             free={free}
+            quality={settings.graphics}
           />
         </Suspense>
       </Room>

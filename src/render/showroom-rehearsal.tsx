@@ -22,6 +22,7 @@ function Tool({ kind }: { kind: VehicleKind }) {
       upper={{ current: null }}
       cockpit={false}
       working={false}
+      onShow
     />
   );
 }
@@ -51,7 +52,7 @@ export const REHEARSAL: readonly ReactNode[] = [
   <Track paint={PAINT} kind="crane" x={0} />,
   <Ground />,
   ...[
-    <Frame farm paint={PAINT} tireScale={1} />,
+    <Frame kind="harvester" farm paint={PAINT} wheels={{ front: 0.58, rear: 0.43 }} />,
     <VehicleCab kind="harvester" paint={PAINT} />,
     <Tool kind="sprayer" />,
     <Tool kind="blower" />,

@@ -1,6 +1,7 @@
 import {
   BufferAttribute,
   BufferGeometry,
+  Color,
   CylinderGeometry,
   Euler,
   ExtrudeGeometry,
@@ -13,10 +14,14 @@ import {
   Sphere,
   SphereGeometry,
   TorusGeometry,
+  UniformsLib,
+  UniformsUtils,
   Vector2,
   Vector3,
+  Vector4,
 } from 'three';
 import { RoundedBoxGeometry } from 'three-stdlib';
+import { bent, type Bend } from './bend';
 import { merge, paint } from './toon-props';
 
 export type Vec = [number, number, number];
@@ -57,6 +62,23 @@ export class Toy {
     part.computeBoundingSphere();
     this.balls.push(part.boundingSphere!.clone());
     this.parts.push(part);
+    return this;
+  }
+
+  /** How many solids there are so far, to bend what comes after. */
+  get count() {
+    return this.parts.length;
+  }
+  /** Bends all solids since `first`, as they lie around the point. */
+  bendFrom(first: number, [x, y, z]: Vec, bend: Bend) {
+    const into = new Matrix4().makeTranslation(-x, -y, -z);
+    for (let i = first; i < this.parts.length; i++) {
+      const straight = this.parts[i];
+      this.parts[i] = bent(straight, bend, into);
+      straight.dispose();
+      this.parts[i].computeBoundingSphere();
+      this.balls[i] = this.parts[i].boundingSphere!.clone();
+    }
     return this;
   }
 
@@ -209,8 +231,35 @@ export class Toy {
     this.add(shape.rotateZ(Math.PI / 2), tyre, at);
     const [x, y, z] = at;
     for (const side of [-1, 1]) {
-      this.rod([x, y, z], [x + side * (w + 0.02), y, z], radius * 0.56, hub, radius * 0.5, 16);
-      this.rod([x, y, z], [x + side * (w + 0.06), y, z], radius * 0.22, '#fff1d6');
+      this.rod(
+        [x, y, z],
+        [x + side * (w + 0.01), y, z],
+        radius * 0.64,
+        '#c9d0da',
+        radius * 0.6,
+        18,
+      );
+      this.rod([x, y, z], [x + side * (w + 0.03), y, z], radius * 0.52, hub, radius * 0.44, 18);
+      this.rod(
+        [x, y, z],
+        [x + side * (w + 0.09), y, z],
+        radius * 0.2,
+        '#fff1d6',
+        radius * 0.16,
+        10,
+      );
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2,
+          [u, v] = [Math.cos(a) * radius * 0.35, Math.sin(a) * radius * 0.35];
+        this.rod(
+          [x, y + u, z + v],
+          [x + side * (w + 0.065), y + u, z + v],
+          0.045,
+          '#27304c',
+          0.045,
+          6,
+        );
+      }
     }
     return this;
   }
@@ -223,6 +272,13 @@ export class Toy {
   }
 }
 
+/** The brightest blasts at the moment: place in the scene and strength, and their colours. */
+const FLASHES = 4;
+export const flashes = {
+  uFlashAt: { value: Array.from({ length: FLASHES }, () => new Vector4()) },
+  uFlashHue: { value: Array.from({ length: FLASHES }, () => new Color()) },
+};
+
 const vertexShader = /* glsl */ `
   attribute vec3 aPaint;
   attribute vec2 aBelt;
@@ -231,6 +287,10 @@ const vertexShader = /* glsl */ `
   varying vec3 vNormalV;
   varying vec2 vBelt;
   varying float vHeight;
+  varying vec3 vPart;
+  varying vec3 vWorld;
+  #include <common>
+  #include <shadowmap_pars_vertex>
   void main() {
     vec4 at = modelMatrix * vec4(position, 1.0);
     vNormalW = mat3(modelMatrix) * normal;
@@ -238,20 +298,45 @@ const vertexShader = /* glsl */ `
     vColor = aPaint;
     vBelt = aBelt;
     vHeight = at.y;
+    vPart = position;
+    vWorld = at.xyz;
+    vec3 transformedNormal = normalize(vNormalV);
+    vec4 worldPosition = at;
+    #include <shadowmap_vertex>
     gl_Position = projectionMatrix * viewMatrix * at;
   }`;
 // The same light as the balloons and props: a hue that deepens in the shade instead of
 // greying, and display colours, so that a vehicle has the paint of its portrait.
 const fragmentShader = /* glsl */ `
   uniform vec2 uTravel;
+  uniform vec4 uFlashAt[${FLASHES}];
+  uniform vec3 uFlashHue[${FLASHES}];
+  varying vec3 vWorld;
   varying vec3 vColor;
   varying vec3 vNormalW;
   varying vec3 vNormalV;
   varying vec2 vBelt;
   varying float vHeight;
+  varying vec3 vPart;
+  #include <common>
+  #include <packing>
+  #include <lights_pars_begin>
+  #include <shadowmap_pars_fragment>
+  #include <shadowmask_pars_fragment>
+  float spot(vec3 p) { return fract(sin(dot(p, vec3(12.7, 78.2, 37.7))) * 43758.5); }
+  float worn(vec3 p) {
+    vec3 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    vec2 o = vec2(0.0, 1.0);
+    return mix(
+      mix(mix(spot(i), spot(i + o.yxx), f.x), mix(spot(i + o.xyx), spot(i + o.yyx), f.x), f.y),
+      mix(mix(spot(i + o.xxy), spot(i + o.yxy), f.x), mix(spot(i + o.xyy), spot(i + o.yyy), f.x), f.y),
+      f.z);
+  }
   void main() {
     vec3 n = normalize(vNormalW);
     vec3 v = normalize(vNormalV);
+    vec3 cameraWay = vec3(viewMatrix[0].z, viewMatrix[1].z, viewMatrix[2].z);
     vec3 base = vColor;
     if (abs(vBelt.x) > 0.5) {
       float at = (vBelt.y - (vBelt.x < 0.0 ? uTravel.x : uTravel.y)) / ${PITCH.toFixed(2)};
@@ -259,27 +344,60 @@ const fragmentShader = /* glsl */ `
       float link = smoothstep(0.25 + soft, 0.25 - soft, abs(fract(at) - 0.5));
       base = mix(base, base * 1.75 + 0.075, link);
     }
-    float sun = dot(n, normalize(vec3(-0.5, 0.78, 0.39)));
-    vec3 deep = pow(base, vec3(1.4)) * vec3(0.74, 0.7, 0.86);
-    vec3 color = mix(deep, base, smoothstep(-0.55, 0.36, sun));
-    color = mix(color, min(base * 1.12 + 0.06, vec3(1.0)), smoothstep(0.5, 0.95, sun) * 0.75);
+    // Dust of the day climbs up from the floor, and lies on whatever is flat.
+    float patchy = worn(vPart * 2.6) * 0.6 + worn(vPart * 7.0) * 0.4;
+    float dust = smoothstep(1.15, 0.1, vHeight + (patchy - 0.5) * 1.3) * 0.34
+      + smoothstep(0.6, 0.85, patchy) * smoothstep(0.7, 1.0, n.y) * 0.13;
+    base = mix(base, vec3(0.76, 0.62, 0.46) * (0.45 + 0.75 * dot(base, vec3(0.3, 0.59, 0.11))), dust);
+    base *= 0.93 + 0.14 * patchy;
+    vec3 way = normalize(vec3(-0.5, 0.78, 0.39));
+    float sun = dot(n, way);
+    // What stands in the shade of its own boom, or of the barn, is darker for it.
+    float open = getShadowMask();
+    float lit = smoothstep(-0.35, 0.95, sun) * mix(0.3, 1.0, open);
+    // The shade is lit by the sky from above and by the warm floor from below.
+    vec3 around = mix(vec3(0.86, 0.72, 0.66), vec3(0.72, 0.8, 1.02), n.y * 0.5 + 0.5);
+    vec3 deep = pow(base, vec3(1.32)) * around * 0.86;
+    vec3 color = mix(deep, base * vec3(1.16, 1.11, 1.01) + 0.015, lit);
+    // Of all that stands here it has the strongest colour.
+    color = max(vec3(0.0), mix(vec3(dot(color, vec3(0.3, 0.59, 0.11))), color, 1.12));
     // Weight: what is near the floor sinks into its own shade.
-    color *= mix(vec3(0.62, 0.6, 0.76), vec3(1.0), smoothstep(0.0, 1.05, vHeight));
-    // Light runs along the rounded edges that turn toward the sky.
-    float edge = smoothstep(0.55, 0.1, v.z) * smoothstep(0.1, 0.7, v.y - v.x * 0.4);
-    color += (vec3(1.0, 0.97, 0.88) - color) * edge * 0.45;
+    color *= mix(vec3(0.6, 0.57, 0.7), vec3(1.0), smoothstep(-0.1, 1.15, vHeight));
+    // Clear coat: a broad sheen and a small hot spot from the sun, the sky on what faces up.
+    vec3 half0 = normalize(way + normalize(cameraWay));
+    float facing = max(dot(n, half0), 0.0);
+    float light = dot(base, vec3(0.3, 0.55, 0.15));
+    float coat = smoothstep(0.02, 0.2, light);
+    color += vec3(1.0, 0.95, 0.84) * (pow(facing, 14.0) * 0.16 + pow(facing, 90.0) * 0.5) * coat * open;
+    color = mix(color, color * vec3(0.95, 0.99, 1.05) + vec3(0.02, 0.035, 0.05), max(0.0, n.y) * 0.4 * coat);
+    // A rim of sky light all along the upper outline lifts the vehicle off the floor.
+    float graze = pow(1.0 - clamp(v.z, 0.0, 1.0), 2.4);
+    color += (vec3(0.96, 0.98, 1.0) - color) * graze * smoothstep(-0.15, 0.6, v.y) * 0.78;
+    // Whatever blows up nearby throws its colour on the side that faces it.
+    for (int i = 0; i < ${FLASHES}; i++) {
+      if (uFlashAt[i].w <= 0.0) continue;
+      vec3 there = uFlashAt[i].xyz - vWorld;
+      float far = length(there);
+      float glow = uFlashAt[i].w * smoothstep(5.0, 0.6, far) * smoothstep(-0.25, 0.9, dot(n, there / max(far, 0.01)));
+      color = mix(color, color * (0.35 + uFlashHue[i]) + uFlashHue[i] * 0.62, min(0.85, glow));
+    }
+    color = min(color, vec3(1.0));
     gl_FragColor = vec4(color, 1.0);
   }`;
 
 /** `mark` is the stencil value of the vehicle's pixels, 0 for none. */
 export function toyMaterial(mark: number) {
-  return new ShaderMaterial({
+  const material = new ShaderMaterial({
     vertexShader,
     fragmentShader,
-    uniforms: { uTravel: { value: new Vector2() } },
+    uniforms: UniformsUtils.merge([UniformsLib.lights, { uTravel: { value: new Vector2() } }]),
+    lights: true,
     toneMapped: false,
     stencilWrite: mark > 0,
     stencilRef: mark,
     stencilZPass: ReplaceStencilOp,
   });
+  // Shared by the whole fleet, where merging would have made a copy.
+  Object.assign(material.uniforms, flashes);
+  return material;
 }

@@ -3,8 +3,10 @@ import {
   DataTexture,
   EquirectangularReflectionMapping,
   HalfFloatType,
+  LinearFilter,
   NoColorSpace,
   DataUtils,
+  RepeatWrapping,
   RGBAFormat,
   SRGBColorSpace,
 } from 'three';
@@ -38,8 +40,8 @@ function finish(
 let sky: DataTexture | undefined;
 export function vehicleReflections() {
   if (sky) return sky;
-  const w = 256,
-    h = 128;
+  const w = 512,
+    h = 256;
   const pixels = new Float32Array(w * h * 4);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -66,6 +68,9 @@ export function vehicleReflections() {
     HalfFloatType,
   );
   sky.mapping = EquirectangularReflectionMapping;
+  // Read smoothly, or bare metal shows the squares it is made of.
+  sky.minFilter = sky.magFilter = LinearFilter;
+  sky.wrapS = RepeatWrapping;
   sky.needsUpdate = true;
   return sky;
 }
@@ -135,34 +140,100 @@ export function enamelRoughness() {
   return map;
 }
 
-// The printed frit around the rim, sun strip and reflected streaks stay legible
-// even on a thumbnail. The glass also reflects the world as the camera moves.
+// Clear enough to see who drives. The printed frit around the rim, the sun strip and the streaks
+// of reflected sky stay legible even on a thumbnail.
+/**
+ * A headlamp from the front. It has to read from afar as a deep silvered bowl: dark under the upper
+ * rim, bright where the light collects below, with the bulb glowing through a few broad flutes.
+ */
+export const lampTexture = () =>
+  finish('lamp', (ctx) => {
+    const TAU = Math.PI * 2;
+    ctx.fillStyle = '#1b2630';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.translate(128, 128);
+    const disc = (r: number, fill: CanvasGradient | string, y = 0) => {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.arc(0, y, r, 0, TAU);
+      ctx.fill();
+    };
+    const bowl = ctx.createLinearGradient(0, -112, 0, 112);
+    bowl.addColorStop(0, '#5b6a78');
+    bowl.addColorStop(0.34, '#a9b4ba');
+    bowl.addColorStop(0.7, '#f3ead2');
+    bowl.addColorStop(1, '#fff9e6');
+    disc(114, bowl);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, 114, 0, TAU);
+    ctx.clip();
+    // Flutes: every one a small cylinder of glass, light on the left and dark on the right.
+    for (let x = -112; x < 112; x += 32) {
+      const flute = ctx.createLinearGradient(x, 0, x + 32, 0);
+      flute.addColorStop(0, 'rgba(255,255,255,0)');
+      flute.addColorStop(0.3, 'rgba(255,255,255,.42)');
+      flute.addColorStop(0.62, 'rgba(255,255,255,0)');
+      flute.addColorStop(0.94, 'rgba(38,52,66,.42)');
+      flute.addColorStop(1, 'rgba(38,52,66,.1)');
+      ctx.fillStyle = flute;
+      ctx.fillRect(x, -120, 32, 240);
+    }
+    const spill = ctx.createRadialGradient(0, 4, 10, 0, 4, 92);
+    spill.addColorStop(0, 'rgba(255,247,214,1)');
+    spill.addColorStop(0.32, 'rgba(255,226,150,.92)');
+    spill.addColorStop(1, 'rgba(255,196,96,0)');
+    ctx.fillStyle = spill;
+    ctx.fillRect(-128, -128, 256, 256);
+    disc(25, '#fffdf2', 4);
+    // The bezel throws its shade into the bowl.
+    ctx.lineWidth = 26;
+    ctx.strokeStyle = 'rgba(16,24,34,.5)';
+    ctx.shadowColor = 'rgba(16,24,34,.8)';
+    ctx.shadowBlur = 18;
+    ctx.beginPath();
+    ctx.arc(0, 10, 126, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  });
+
+// Clear enough to see who drives. The printed frit around the rim, the sun strip and the streaks
+// of reflected sky stay legible even on a thumbnail.
 export const glassTexture = () =>
   finish('glass', (ctx) => {
-    const glass = ctx.createLinearGradient(0, 0, 48, 256);
-    glass.addColorStop(0, '#172d46');
-    glass.addColorStop(0.14, '#25617e');
-    glass.addColorStop(0.15, '#549fbc');
-    glass.addColorStop(0.5, '#327593');
-    glass.addColorStop(0.86, '#16455e');
-    glass.addColorStop(1, '#102f45');
+    const glass = ctx.createLinearGradient(0, 0, 40, 256);
+    glass.addColorStop(0, 'rgba(18,40,66,0.9)');
+    glass.addColorStop(0.07, 'rgba(26,84,118,0.7)');
+    glass.addColorStop(0.14, 'rgba(150,222,244,0.14)');
+    glass.addColorStop(0.55, 'rgba(96,180,214,0.08)');
+    glass.addColorStop(1, 'rgba(28,84,112,0.24)');
     ctx.fillStyle = glass;
     ctx.fillRect(0, 0, 256, 256);
     ctx.transform(1, 0, -0.49, 1, 0, 0);
-    for (const [x, w] of [
-      [85, 48],
-      [140, 10],
-      [315, 22],
+    for (const [x, w, clear] of [
+      [58, 44, 0.42],
+      [112, 9, 0.46],
+      [306, 30, 0.34],
     ]) {
-      ctx.fillStyle = '#cefbff37';
+      const streak = ctx.createLinearGradient(0, 0, 0, 256);
+      streak.addColorStop(0.1, `rgba(222,250,255,${clear})`);
+      streak.addColorStop(0.55, `rgba(222,250,255,${clear * 0.55})`);
+      streak.addColorStop(1, `rgba(222,250,255,${clear * 0.1})`);
+      ctx.fillStyle = streak;
       ctx.fillRect(x, 0, w, 256);
     }
     ctx.resetTransform();
-    ctx.strokeStyle = '#102836a0';
-    ctx.lineWidth = 12;
+    ctx.strokeStyle = 'rgba(13,28,40,0.95)';
+    ctx.lineWidth = 14;
     ctx.strokeRect(0, 0, 256, 256);
-    ctx.fillStyle = '#8edaff60';
-    for (let i = 12; i < 250; i += 5) ctx.fillRect(i, 42, 2, 2);
+    // Dust that the wiper never reaches.
+    for (const x of [0, 256]) {
+      const dust = ctx.createRadialGradient(x, 256, 10, x, 256, 120);
+      dust.addColorStop(0, 'rgba(196,160,112,0.5)');
+      dust.addColorStop(1, 'rgba(196,160,112,0)');
+      ctx.fillStyle = dust;
+      ctx.fillRect(0, 0, 256, 256);
+    }
   });
 
 export const grilleTexture = () =>

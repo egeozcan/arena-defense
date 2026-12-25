@@ -35,21 +35,22 @@ import {
 import { EDGE, StageSet } from './finale-set';
 import { VehicleModel } from './models';
 import { useCalm } from './motion';
+import { Picture, STAGE, type Look } from './Picture';
 import { SkyDome, type SkyMood } from './SkyDome';
 import type { Vec } from './vehicle-parts';
 
 export type Cinematic = 'title' | 'victory';
 
 const AFTERNOON: SkyMood = {
-  zenith: '#2f8fe6',
-  middle: '#86cdf6',
-  horizon: '#ffe6ae',
-  glow: '#fff8e0',
+  zenith: '#2583df',
+  middle: '#6fc0f2',
+  horizon: '#ffdc9c',
+  glow: '#ffefc4',
   sun: [0.3, 0.27, -0.91],
-  halo: 1,
+  halo: 0.72,
   rays: 0,
   cloud: '#ffffff',
-  shade: '#a8c8ee',
+  shade: '#7ea5de',
   warmth: 0.2,
 };
 const GOLDEN: SkyMood = {
@@ -122,6 +123,7 @@ function Parked({
     <group ref={ref} position={spot && [spot.x, spot.y, spot.z]} rotation={[0, spot?.turn ?? 0, 0]}>
       <VehicleModel
         grounded
+        onShow
         kind={vehicle.kind}
         upgrades={vehicle.upgrades}
         vehicle={live}
@@ -160,17 +162,20 @@ function StageLight({
   });
   return (
     <>
-      <hemisphereLight args={finale ? ['#ffd9b0', '#c07a4a', 1.15] : ['#d8e8ff', '#e0a860', 1.1]} />
+      <hemisphereLight
+        args={finale ? ['#ffd9b0', '#c07a4a', 1.15] : ['#cfe2ff', '#d99c58', 0.74]}
+      />
       <directionalLight
         key={reach}
         ref={sun}
         position={[x * 40 + 14, lift * 40, z * 26]}
         color={finale ? '#ffb765' : '#ffdf9e'}
-        intensity={finale ? 4.8 : 5.4}
+        intensity={finale ? 4.8 : 5.9}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-reach}
-        shadow-camera-right={reach}
+        // The bales and the duck stand further out on this side.
+        shadow-camera-right={reach + 8}
         shadow-camera-top={reach}
         shadow-camera-bottom={-reach}
         shadow-camera-near={1}
@@ -182,9 +187,9 @@ function StageLight({
       <directionalLight
         position={[-9, 8, 14]}
         color={finale ? '#ffd3a0' : '#ffe6bd'}
-        intensity={finale ? 2.7 : 1.6}
+        intensity={finale ? 2.7 : 1.2}
       />
-      <directionalLight position={[-14, 5, -9]} color="#9fd4ff" intensity={finale ? 0.7 : 1.5} />
+      <directionalLight position={[-14, 5, -9]} color="#9fd4ff" intensity={finale ? 0.7 : 1.2} />
     </>
   );
 }
@@ -210,7 +215,6 @@ const TITLE_BALLOONS: Placed[] = [
   [0.7, 0.26, 3.6, 0.05, '#ff8a2a'],
   [0.455, 0.42, 3.9, 0.042, '#ffc629'],
   [0.984, 0.44, 2, 0.095, '#ffc629'],
-  [0.425, 0.99, 0.36, 0.2, '#ff4b3e', 0.5],
   [0.965, 0.13, 0.55, 0.25, '#9a5cff', 0.35],
 ];
 
@@ -418,7 +422,8 @@ function TitleAir({ lens, sun }: { lens: Lens; sun: Vec }) {
   );
   return (
     <>
-      <Balloons floaters={floaters} sun={sun} />
+      {/* Their shades would lie about on the ground far from anything that could cast them. */}
+      <Balloons floaters={floaters} sun={sun} shadows={false} />
       <Motes volume={dust} count={46} hue="#ffd98c" />
     </>
   );
@@ -501,9 +506,10 @@ const smooth = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 function StageCamera({ lens, finale, points }: { lens: Lens; finale: boolean; points: Vector3[] }) {
   const calm = useCalm();
   const camera = useMemo(() => new PerspectiveCamera(FOV, 1, 0.1, 420), []);
+  const look = useMemo<Look>(() => ({ ...STAGE, focus: [0, 0.1, 30, 90] }), []);
   // The first frames compile and upload everything, so the move begins after them.
   const start = useRef({ frames: 0, time: 0 });
-  useFrame(({ clock, gl, scene, size }) => {
+  useFrame(({ clock, size }) => {
     const t = calm ? 0 : clock.elapsedTime;
     if (start.current.frames < 4) {
       start.current.frames++;
@@ -529,7 +535,8 @@ function StageCamera({ lens, finale, points }: { lens: Lens; finale: boolean; po
       size.width,
       size.height,
     );
-    gl.render(scene, camera);
-  }, 1);
-  return null;
+    look.focus![2] = now.z + 11;
+    look.focus![3] = now.z + 95;
+  });
+  return <Picture look={() => look} camera={camera} />;
 }

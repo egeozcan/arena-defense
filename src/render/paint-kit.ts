@@ -1,11 +1,35 @@
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { Random } from '../sim/data';
 
+/** Where the left and the right wheels of something run that follows a curve. */
+export function wheelLines(path: number[], gauge: number) {
+  const [x0, z0, x1, z1, x2, z2, x3, z3] = path;
+  const steps = 48;
+  return [-gauge / 2, gauge / 2].map((side) => {
+    const points: [number, number][] = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps,
+        u = 1 - t;
+      const x = u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3;
+      const z = u * u * u * z0 + 3 * u * u * t * z1 + 3 * u * t * t * z2 + t * t * t * z3;
+      let dx = 3 * u * u * (x1 - x0) + 6 * u * t * (x2 - x1) + 3 * t * t * (x3 - x2);
+      let dz = 3 * u * u * (z1 - z0) + 6 * u * t * (z2 - z1) + 3 * t * t * (z3 - z2);
+      const length = Math.hypot(dx, dz) || 1;
+      dx /= length;
+      dz /= length;
+      points.push([x - dz * side, z + dx * side]);
+    }
+    return points;
+  });
+}
+
 /** A canvas measured in metres, with the handful of marks a painted floor is made of. */
 export class Painter {
   readonly canvas = document.createElement('canvas');
   readonly ctx: CanvasRenderingContext2D;
   readonly rng: Random;
+  /** How high the ground lies: whatever presses into the painting also shapes it. */
+  relief: Relief | null = null;
 
   constructor(
     readonly width: number,
@@ -101,30 +125,57 @@ export class Painter {
     path: [number, number, number, number, number, number, number, number],
     color: string,
     alpha: number,
-    { gauge = 1.6, width = 0.34, tread = true } = {},
+    /** `press`: how much of it goes into the ground, which is little where that is hard. */
+    { gauge = 1.6, width = 0.34, tread = true, press = 1 } = {},
   ) {
     const { ctx } = this;
-    const [x0, z0, x1, z1, x2, z2, x3, z3] = path;
-    const steps = 48;
-    for (const side of [-gauge / 2, gauge / 2]) {
-      const points: [number, number][] = [];
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps,
-          u = 1 - t;
-        const x = u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3;
-        const z = u * u * u * z0 + 3 * u * u * t * z1 + 3 * u * t * t * z2 + t * t * t * z3;
-        let dx = 3 * u * u * (x1 - x0) + 6 * u * t * (x2 - x1) + 3 * t * t * (x3 - x2);
-        let dz = 3 * u * u * (z1 - z0) + 6 * u * t * (z2 - z1) + 3 * t * t * (z3 - z2);
-        const length = Math.hypot(dx, dz) || 1;
-        dx /= length;
-        dz /= length;
-        points.push([x - dz * side, z + dx * side]);
-      }
+    for (const line of wheelLines(path, gauge)) {
       ctx.lineCap = 'butt';
-      this.line(points, color, width, alpha * 0.6);
-      if (tread) this.line(points, color, width * 0.92, alpha, [0.09, 0.13]);
+      // No wheel presses evenly: the print comes and goes, and runs out at both ends.
+      const step = 4,
+        phase = this.rng.next() * 9;
+      for (let i = 0; i + 1 < line.length; i += step) {
+        const t = i / (line.length - 1),
+          ends = Math.min(1, t * 7 + 0.25, (1 - t) * 7),
+          firm = 0.62 + 0.38 * Math.sin(i * 0.31 + phase) * Math.sin(i * 0.13 + phase * 2);
+        const bit = line.slice(i, i + step + 1),
+          much = alpha * ends * firm;
+        this.line(bit, color, width, much * 0.55);
+        if (tread) this.lugs(bit, color, width, much);
+      }
       ctx.lineCap = 'round';
+      if (press) this.relief?.rut(line, width, alpha * press, tread);
     }
+  }
+
+  /** The print of a tractor tyre: slanting bars that take turns left and right of the middle. */
+  lugs(line: [number, number][], color: string, width: number, alpha: number) {
+    const { ctx } = this,
+      gap = width * 0.56;
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width * 0.2;
+    ctx.beginPath();
+    let along = 0;
+    for (let i = 1; i < line.length; i++) {
+      const [x0, z0] = line[i - 1],
+        [x1, z1] = line[i];
+      const long = Math.hypot(x1 - x0, z1 - z0) || 1,
+        ux = (x1 - x0) / long,
+        uz = (z1 - z0) / long;
+      for (; along < long; along += gap / 2) {
+        const side = Math.round(along / (gap / 2)) % 2 ? 1 : -1,
+          x = x0 + ux * along,
+          z = z0 + uz * along,
+          out = side * width * 0.5,
+          back = width * 0.36;
+        ctx.moveTo(x - uz * out * 0.06, z + ux * out * 0.06);
+        ctx.lineTo(x - uz * out - ux * back, z + ux * out - uz * back);
+      }
+      along -= long;
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
   }
 
   /** Shade that hugs the foot of a solid block standing on the floor. */
@@ -190,5 +241,63 @@ export class Painter {
     texture.colorSpace = SRGBColorSpace;
     texture.anisotropy = 4;
     return texture;
+  }
+}
+
+/**
+ * The height of a painted ground, drawn along with it. Red is the height, half way up where it is
+ * level; green are cracks, which stay sharp however close one comes; blue is tarmac.
+ */
+export class Relief extends Painter {
+  constructor(width: number, depth: number, scale: number, seed: number) {
+    super(width, depth, scale, seed);
+    this.fill('#800000');
+  }
+
+  private within(mode: GlobalCompositeOperation, draw: () => void) {
+    this.ctx.globalCompositeOperation = mode;
+    draw();
+    this.ctx.globalCompositeOperation = 'source-over';
+  }
+  /** Whatever is drawn in #00ffff sinks in, by as much as it covers. */
+  sink(draw: () => void) {
+    this.within('multiply', draw);
+  }
+  /** Whatever is drawn in red, green or blue is added to height, cracks or tarmac. */
+  add(draw: () => void) {
+    this.within('lighter', draw);
+  }
+
+  /** A wheel presses the ground down and pushes some of it up at both sides. */
+  rut(line: [number, number][], width: number, weight: number, tread: boolean) {
+    // It runs out at both ends: nothing that rolls sets down and lifts off at once.
+    const fade = Math.min(7, line.length >> 2);
+    this.groove(line.slice(fade, line.length - fade), width, weight, tread);
+    for (let i = 0; i < fade; i++) {
+      const thin = weight * ((i + 0.5) / fade),
+        end = line.length - 1 - i;
+      this.groove(line.slice(i, i + 2), width, thin, tread);
+      this.groove(line.slice(end - 1, end + 1), width, thin, tread);
+    }
+  }
+  private groove(line: [number, number][], width: number, weight: number, tread: boolean) {
+    this.ctx.lineCap = 'butt';
+    this.add(() => {
+      for (const [grow, alpha] of [
+        [2.5, 0.12],
+        [1.9, 0.22],
+        [1.5, 0.24],
+      ])
+        this.line(line, '#ff0000', width * grow, Math.min(0.3, weight * alpha));
+    });
+    this.sink(() => {
+      for (const [grow, alpha] of [
+        [1.15, 0.7],
+        [0.85, 0.8],
+      ])
+        this.line(line, '#00ffff', width * grow, Math.min(0.5, weight * alpha));
+      if (tread) this.lugs(line, '#00ffff', width * 0.9, Math.min(0.42, weight * 0.75));
+    });
+    this.ctx.lineCap = 'round';
   }
 }

@@ -1,12 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { PerspectiveCamera } from '@react-three/drei';
-import type { Group, SpotLight } from 'three';
-import type { VehicleKind } from '../sim/data';
+import { Fog, type Group, type SpotLight } from 'three';
+import { type PathName, PATHS, type VehicleKind } from '../sim/data';
 import { VehicleModel } from './models';
+import { QualityContext, type Quality } from './motion';
+import { GARAGE, Picture, type Look } from './Picture';
 import { DustPuff, LightShafts, Motes, Puffs, Vignette } from './showroom-air';
 import { glowTexture } from './showroom-atlas';
 import { CameraRig, measureHull, SWAY, type FreeArea, type Stage } from './showroom-camera';
+import { type Deck, Grounding, newDeck } from './showroom-deck';
 import { FLOOR, Plate, type Room } from './showroom-room';
 import type { VehicleUpgrades } from './vehicle-appearance';
 
@@ -14,14 +17,33 @@ const PITCH = 0.19;
 // The three-quarter view that shows each vehicle's tool best.
 const HERO_ANGLE: Record<VehicleKind, number> = {
   harvester: 0.62,
-  sprayer: 0.62,
+  sprayer: 1.06,
   excavator: 0.95,
-  crane: 0.9,
-  baler: 0.62,
-  blower: 0.62,
+  crane: 0.56,
+  // These two carry their cab behind the tool: from further round one sees who drives.
+  baler: 1.22,
+  blower: 0.98,
   bulldozer: 0.66,
   mixer: 0.7,
 };
+
+/** From where a path shows best, if not from the front: grip from the side, power from behind. */
+function viewOf(kind: VehicleKind, path: PathName | null) {
+  if (path === 'traction') {
+    const side = Math.sign(HERO_ANGLE[kind]);
+    return side * Math.max(Math.abs(HERO_ANGLE[kind]), TRACKED.has(kind) ? 1.16 : 0.92);
+  }
+  return path === 'speed' ? 2.35 : HERO_ANGLE[kind];
+}
+const TRACKED = new Set<VehicleKind>(['excavator', 'crane', 'bulldozer']);
+
+/** The path that is a tier ahead of all the others, if there is one. */
+function foremost(upgrades?: VehicleUpgrades) {
+  if (!upgrades) return null;
+  const order = [...PATHS].sort((a, b) => upgrades[b] - upgrades[a]);
+  // Nobody wants to be greeted by the back of a vehicle.
+  return upgrades[order[0]] > upgrades[order[1]] && order[0] !== 'speed' ? order[0] : null;
+}
 
 const FALL = 0.24;
 const SETTLE = 0.55;
@@ -47,39 +69,62 @@ function VehicleStand({
   stage,
   room,
   glow,
+  deck,
 }: Omit<SceneProps, 'free' | 'shift' | 'rehearsal'> & {
   stage: RefObject<Stage>;
   glow: ReturnType<typeof glowTexture>;
+  deck: Deck;
 }) {
   const turntable = useRef<Group>(null),
     body = useRef<Group>(null);
   const time = useRef({ sway: 0, angle: HERO_ANGLE[kind], drop: 0 });
   const landed = useRef(-1);
+  const latest = useRef(upgrades);
+  latest.current = upgrades;
   // A new vehicle starts from its best side.
   useLayoutEffect(() => {
-    stage.current.base = HERO_ANGLE[kind];
+    const angle = viewOf(kind, foremost(latest.current));
+    stage.current.base = angle;
     stage.current.zoom = 1;
-    time.current.angle = HERO_ANGLE[kind];
+    time.current.angle = angle;
     time.current.sway = 0;
     time.current.drop = drop ? 0 : Infinity;
-    if (turntable.current) turntable.current.rotation.y = HERO_ANGLE[kind];
+    if (turntable.current) turntable.current.rotation.y = angle;
   }, [kind, drop, visit, stage]);
   const invalidate = useThree((state) => state.invalidate);
   const { attack, speed, traction, unique } = upgrades ?? {};
+  // The stand turns to show what has just been bolted on.
+  const before = useRef({ kind, upgrades });
   useLayoutEffect(() => {
-    // Measuring takes a while, so it waits until the vehicle is really shown.
-    stage.current.hull = null;
+    const { kind: was, upgrades: had } = before.current;
+    before.current = { kind, upgrades: latest.current };
+    if (was !== kind || !had || !latest.current) return;
+    const now = latest.current,
+      grown = PATHS.find((path) => now[path] > had[path]);
+    if (grown) stage.current.base = viewOf(kind, grown);
+  }, [kind, attack, speed, traction, unique, stage]);
+  // Measured as it stands there, which is a frame later: booms are parked and ropes hauled in by
+  // the first tick of the clock.
+  const unmeasured = useRef(2);
+  useLayoutEffect(() => {
+    unmeasured.current = 2;
     invalidate();
   }, [kind, attack, speed, traction, unique, stage, invalidate]);
 
   useFrame((_, delta) => {
     if (!turntable.current || !body.current) return;
-    if (!stage.current.hull) {
-      // At rest, whatever the drop is doing to it.
-      body.current.scale.setScalar(1);
-      body.current.position.y = 0;
-      stage.current.hull = measureHull(body.current);
+    if (unmeasured.current) {
+      if (--unmeasured.current) invalidate();
+      else {
+        // At rest, whatever the drop is doing to it.
+        body.current.scale.setScalar(1);
+        body.current.position.y = 0;
+        body.current.visible = true;
+        stage.current.hull = measureHull(body.current);
+      }
     }
+    // Nobody knows yet from where to look at it.
+    body.current.visible = !!stage.current.hull;
     const now = time.current;
     const dt = Math.min(delta, 1 / 30);
     now.sway += dt;
@@ -96,17 +141,21 @@ function VehicleStand({
   return (
     <>
       <group ref={turntable}>
-        <Plate texture={room.plate} />
+        <Plate texture={room.plate} deck={deck} />
         <group ref={body}>
-          <VehicleModel key={kind} kind={kind} upgrades={upgrades} working={working} grounded />
+          <VehicleModel key={kind} kind={kind} upgrades={upgrades} working={working} />
         </group>
       </group>
+      <Grounding deck={deck} vehicle={body} hull={() => stage.current.hull} />
       <DustPuff glow={glow} age={landed} />
     </>
   );
 }
 
-/** One shadow-casting key, a cool rim from the door and a warm kick opposite. */
+/**
+ * One shadow-casting key from high on the left, so that every form turns from light into shade, a
+ * cool rim from the door and a warm kick opposite.
+ */
 function Lights({ stage }: { stage: RefObject<Stage> }) {
   const lights = useRef<Group>(null);
   const lit = useRef<Float32Array>(null);
@@ -122,7 +171,7 @@ function Lights({ stage }: { stage: RefObject<Stage> }) {
       top = Math.max(top, hull[i + 1]);
       side = Math.max(side, Math.hypot(hull[i], hull[i + 2]));
     }
-    const radius = Math.hypot(side, top / 2) * 1.3;
+    const radius = Math.hypot(side, top / 2) * 1.42;
     for (const light of lights.current.children as SpotLight[]) {
       light.target.position.set(0, top / 2, 0);
       light.target.updateMatrixWorld();
@@ -131,14 +180,14 @@ function Lights({ stage }: { stage: RefObject<Stage> }) {
   }, -1);
   return (
     <>
-      <hemisphereLight args={['#d4deff', '#8a6b52', 0.5]} />
+      <hemisphereLight args={['#bccfff', '#c98a62', 0.62]} />
       <group ref={lights}>
         <spotLight
-          position={[8.2, 21, 17]}
-          penumbra={0.7}
+          position={[-13, 17, 12.5]}
+          penumbra={1}
           decay={0}
-          intensity={4.6}
-          color="#fff0d6"
+          intensity={10.4}
+          color="#ffe9c6"
           castShadow
           shadow-mapSize={[2048, 2048]}
           shadow-bias={-0.0002}
@@ -148,18 +197,18 @@ function Lights({ stage }: { stage: RefObject<Stage> }) {
           shadow-camera-far={40}
         />
         <spotLight
-          position={[-9.5, 7, -7.6]}
+          position={[-9.5, 10.5, -10.5]}
           penumbra={0.7}
           decay={0}
-          intensity={5.4}
-          color="#8fc3ff"
+          intensity={33}
+          color="#a5d2ff"
         />
         <spotLight
-          position={[9.5, 6, -6.2]}
+          position={[10.5, 7.5, -8.4]}
           penumbra={0.7}
           decay={0}
-          intensity={2.4}
-          color="#ffb05c"
+          intensity={27}
+          color="#ffd39a"
         />
       </group>
     </>
@@ -178,12 +227,20 @@ export interface SceneProps {
   visit: number;
   shift: number;
   free?: FreeArea;
+  /** Low: drawn without the finishing pass. */
+  quality?: Quality;
   /** Stands in for the vehicle while the garage is prepared. */
   rehearsal?: ReactNode;
 }
 
 /** Everything inside the canvas. It outlives the screen, see `showroom-studio`. */
-export function ShowroomScene({ shift, free, rehearsal, ...vehicle }: SceneProps) {
+export function ShowroomScene({
+  shift,
+  free,
+  rehearsal,
+  quality = 'high',
+  ...vehicle
+}: SceneProps) {
   const { kind, still, visit, room } = vehicle;
   const width = useThree((state) => state.size.width);
   const pad = 32;
@@ -197,14 +254,32 @@ export function ShowroomScene({ shift, free, rehearsal, ...vehicle }: SceneProps
   useLayoutEffect(() => {
     stage.current.pitch = PITCH;
   }, [visit]);
+  const deck = useMemo(newDeck, []);
   const glow = useMemo(glowTexture, []);
   useEffect(() => () => glow.dispose(), [glow]);
+  // The vehicle and the stand are sharp, the far wall a little less.
+  const camera = useThree((state) => state.camera);
+  const scene = useThree((state) => state.scene);
+  const develop = useMemo(() => {
+    const look: Look = { ...GARAGE, focus: [0, 0.1, 1, 2] };
+    return () => {
+      const far = camera.position.length();
+      look.focus![2] = far + 2.8;
+      look.focus![3] = far + 8.6;
+      if (scene.fog instanceof Fog) {
+        // Air gathers behind the stand, never in front of it.
+        scene.fog.near = far + 1.2;
+        scene.fog.far = far + 17;
+      }
+      return look;
+    };
+  }, [camera, scene]);
   return (
-    <>
+    <QualityContext.Provider value={quality}>
       <PerspectiveCamera makeDefault fov={30} position={[0, 3, 12]} near={0.5} far={70} />
       <CameraRig stage={stage} free={area} still={still} />
-      <color attach="background" args={['#141c36']} />
-      <fog attach="fog" args={['#18233f', 14, 48]} />
+      <color attach="background" args={['#2b3450']} />
+      <fog attach="fog" args={['#33405f', 14, 48]} />
       <Lights stage={stage} />
       <group position={[0, FLOOR, 0]}>
         <primitive object={room.set} dispose={null} />
@@ -213,14 +288,15 @@ export function ShowroomScene({ shift, free, rehearsal, ...vehicle }: SceneProps
       </group>
       {rehearsal ? (
         <>
-          <Plate texture={room.plate} />
+          <Plate texture={room.plate} deck={deck} />
           <Puffs glow={glow} />
           {rehearsal}
         </>
       ) : (
-        <VehicleStand {...vehicle} stage={stage} glow={glow} />
+        <VehicleStand {...vehicle} stage={stage} glow={glow} deck={deck} />
       )}
       <Vignette free={area} />
-    </>
+      <Picture look={develop} />
+    </QualityContext.Provider>
   );
 }

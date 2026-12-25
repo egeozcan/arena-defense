@@ -12,12 +12,14 @@ import { Box, Hay, VehicleModel } from './models';
 import { OverviewVehicle } from './OverviewVehicle';
 import { markOf } from './crowd';
 import { Countryside, Hills } from './Countryside';
-import { SkyDome } from './SkyDome';
+import { Debris } from './Debris';
+import { DAY, LATE, SkyDome } from './SkyDome';
 import { cornerAt } from './corner';
 import { HeldVehicle } from './HeldVehicle';
 import { CinematicStage, type Cinematic } from './finale-stage';
 import { ArenaTerrain } from './ArenaTerrain';
 import { SurfacePatches } from './SurfacePatches';
+import { Surroundings } from './Surroundings';
 import { CombatEffects } from './CombatEffects';
 import { Projectiles } from './Projectiles';
 import { ImpactWords } from './ImpactWords';
@@ -29,8 +31,9 @@ import { DriverRig } from './driver-rig';
 import { CabView } from './cab-view';
 import { BalloonInstances, GatePreview } from './Balloons';
 import { Lighting, RushDusk } from './Lighting';
-import { CalmContext, QualityContext, useCalm, type Quality } from './motion';
+import { CalmContext, QualityContext, useCalm, useQuality, type Quality } from './motion';
 import { ContactShadows } from './ContactShadows';
+import { DRIVING, OVERVIEW, Picture, type Look } from './Picture';
 import { ArrivalFx, Dropped } from './ArrivalFx';
 import { Arrivals } from './arrival';
 import { ScreenPoints } from './screen-point';
@@ -45,6 +48,7 @@ import {
 } from './follow-camera';
 import { VehicleScales, type Held } from './vehicle-scale';
 import { FleetOutline, VehicleOutlines } from './VehicleOutlines';
+import './shadow-edges';
 import { FleetTags } from './FleetTags';
 import { AimFx, gustWay, noAim } from './AimFx';
 import { canSwitchDriverSide, driverSide, type DriverInput } from '../sim/vehicle-pilot';
@@ -275,7 +279,7 @@ function Spotlight({ width, depth }: { width: number; depth: number }) {
         fragmentShader={`uniform vec2 extent; varying vec2 at;
           void main() {
             float d = length(max(abs(at) - extent, 0.0));
-            gl_FragColor = vec4(0.02, 0.16, 0.17, smoothstep(3.0, 32.0, d) * 0.34);
+            gl_FragColor = vec4(0.03, 0.12, 0.16, smoothstep(10.0, 44.0, d) * 0.08);
           }`}
       />
     </mesh>
@@ -465,6 +469,7 @@ function Scene(props: Props) {
     [run.arena, run.round, run.seed],
   );
   const overview = props.driverId === null;
+  const rich = useQuality() === 'high';
   const scales = useMemo(() => new VehicleScales(), []);
   const outline = useMemo(() => new FleetOutline(), []);
   const rig = useMemo(() => new DriverRig(), [props.driverId]);
@@ -503,12 +508,28 @@ function Scene(props: Props) {
     const at = e.ray.intersectPlane(FLOOR, new Vector3()) ?? e.point;
     return [at.x + a.width / 2, at.z + a.depth / 2];
   };
+  const look = useMemo<Look>(
+    () => ({ ...(overview ? OVERVIEW : DRIVING), sharp: [a.width / 2, a.depth / 2] }),
+    [overview, a.width, a.depth],
+  );
   return (
     <>
+      <Picture look={look} />
       <color attach="background" args={['#b9d08d']} />
-      {props.driverId !== null && <SkyDome />}
-      <fog attach="fog" args={['#c6d98f', 72, 170]} />
-      <Lighting sim={sim} width={a.width} depth={a.depth} />
+      {!overview && (
+        <group userData={{ still: true }}>
+          <SkyDome mood={a.kind === 'barn' ? DAY : LATE} />
+        </group>
+      )}
+      {!overview && <Surroundings key={a.kind} />}
+      <fog
+        key={`${overview}${a.kind}`}
+        attach="fog"
+        args={
+          overview ? ['#c6d98f', 72, 170] : [a.kind === 'barn' ? '#d5e6dd' : '#e9dcc2', 34, 235]
+        }
+      />
+      <Lighting sim={sim} kind={a.kind} width={a.width} depth={a.depth} driven={!overview} />
       <CameraRig
         rotation={props.rotation}
         zoom={props.zoom}
@@ -532,11 +553,13 @@ function Scene(props: Props) {
         />
       )}
       <group position={[-a.width / 2, 0, -a.depth / 2]}>
-        <Countryside arena={a} close={!overview} />
-        {!overview && <Hills width={a.width} depth={a.depth} />}
-        {!overview && <CockpitScenery arena={a} />}
         {overview && <Spotlight width={a.width} depth={a.depth} />}
-        <ArenaTerrain arena={a} grid={grid && phase === 'setup'} />
+        <group userData={{ still: true }}>
+          <Countryside arena={a} close={!overview} />
+          {!overview && <Hills arena={a} />}
+          <CockpitScenery arena={a} above={overview} />
+          <ArenaTerrain arena={a} grid={grid && phase === 'setup'} />
+        </group>
         <ContactShadows
           sim={live ? sim : null}
           fleet={run.fleet}
@@ -546,9 +569,10 @@ function Scene(props: Props) {
           large={overview}
           held={held}
         />
+        {!overview && rich && <Debris arena={a} />}
         <ScreenPoints arena={a} />
         <ArrivalFx arrivals={arrivals} fleet={run.fleet} placing={phase === 'setup'} />
-        <SurfacePatches patches={a.surfaces ?? []} />
+        <SurfacePatches patches={a.surfaces ?? []} labels={overview} />
         {!(phase === 'round' || phase === 'summary') &&
           a.obstacles
             .filter((o) => o.loose)

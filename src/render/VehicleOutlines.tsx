@@ -19,19 +19,19 @@ import {
   Vector2,
   Vector3,
 } from 'three';
-import type { OwnedVehicle } from '../sim/data';
+import { VEHICLES, type OwnedVehicle, type VehicleKind } from '../sim/data';
 import { FLEET_ORDER, markOf } from './crowd';
 import { FleetMap, surfaceDots } from './fleet-map';
 
 const BONES = 256; // Moving parts of the whole fleet; a vehicle has four to seven.
 // Corners within 1/13 m, a pixel or so, become one, which also rounds the normals.
 const GRAIN = 13;
-/** Two lines of at least a pixel and a half: ink against the vehicle, cream round that. */
+/** One thin line in the deep of the vehicle's own paint; a second only where there is news. */
 const LINES = [
-  { hue: '#141a33', width: 1.9 },
+  { hue: '#141a33', width: 1.15 },
   { hue: '#fff6dc', width: 3.6 },
 ];
-/** What the outer line says about a vehicle instead of its usual cream. */
+/** What an outer line says about a vehicle that the player is dealing with. */
 export interface Tint {
   hue: string;
   /** In CSS pixels, the ink included. */
@@ -114,9 +114,9 @@ interface Ringed {
 }
 
 /**
- * Keeps the fleet readable in the densest crowd: rings every vehicle on its own with ink and
- * cream, also where two of them overlap. The vehicles mark their pixels in the stencil
- * buffer, the rings theirs, and balloons and pops leave both alone. Two draw calls each.
+ * Keeps the fleet readable in the densest crowd: draws a line round every vehicle on its own,
+ * also where two of them overlap. The vehicles mark their pixels in the stencil buffer, the
+ * rings theirs, and balloons and pops leave both alone. Two draw calls each at the most.
  */
 export class FleetOutline {
   readonly group = new Group();
@@ -133,8 +133,10 @@ export class FleetOutline {
     this.texture.minFilter = this.texture.magFilter = NearestFilter;
   }
 
-  private ring(mark: number, line: number, geometry: BufferGeometry) {
+  private ring(mark: number, line: number, geometry: BufferGeometry, kind: VehicleKind) {
     const { hue, width } = LINES[line];
+    const paint = new Color().setStyle(hue, 'srgb-linear');
+    if (!line) paint.lerp(new Color().setStyle(VEHICLES[kind].color, 'srgb-linear'), 0.36);
     const mesh = new Mesh(
       geometry,
       new ShaderMaterial({
@@ -145,7 +147,7 @@ export class FleetOutline {
           uFirst: { value: 0 },
           uScreen: this.screen,
           uWidth: { value: width },
-          uHue: { value: new Color().setStyle(hue, 'srgb-linear') },
+          uHue: { value: paint },
         },
         side: DoubleSide,
         toneMapped: false,
@@ -208,14 +210,16 @@ export class FleetOutline {
       });
       let geometry = this.shapes.get(shape);
       if (!geometry) this.shapes.set(shape, (geometry = silhouette(parts)));
-      const rings = LINES.map((_, line) => this.ring(markOf(id), line, geometry));
+      const rings = LINES.map((_, line) => this.ring(markOf(id), line, geometry, kind));
       this.ringed.set(id, { shape, model, parts, rings });
     }
     for (const [id, { rings }] of this.ringed) {
-      const { hue, width } = this.tints.get(id) ?? LINES[1],
-        { uHue, uWidth } = rings[1].material.uniforms;
-      uHue.value.setStyle(hue, 'srgb-linear');
-      uWidth.value = width;
+      const tint = this.tints.get(id),
+        [line, news] = rings.map((ring) => ring.material.uniforms);
+      news.uWidth.value = tint?.width ?? 0;
+      // Ink where the line has a second one round it, or it would be lost between the two.
+      line.uWidth.value = tint ? 1.9 : LINES[0].width;
+      if (tint) news.uHue.value.setStyle(tint.hue, 'srgb-linear');
     }
     if (!changed) return;
     let row = 0;

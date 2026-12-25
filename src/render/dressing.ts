@@ -1,7 +1,6 @@
-import { Color } from 'three';
 import type { Arena } from '../sim/data';
 import type { PropKit } from './prop-kit';
-import { bushCrown, leafyCrown, pineCrown } from './tree-shapes';
+import type { PlantKind } from './foliage-shapes';
 
 /** What a builder draws with: painted solids, and lamps that shine whatever the sun does. */
 export interface Dress {
@@ -33,26 +32,26 @@ export function along(side: Side, { solid, glow, arena }: Dress, build: (length:
   solid.group(x, 0, z, turn, () => glow.group(x, 0, z, turn, () => build(length)));
 }
 
-// The shaded and the sunlit green of each kind of tree.
-const LEAVES = [
-  ['#2f7443', '#7fbd4c'],
-  ['#2a6b4a', '#62aa4d'],
-  ['#478a3c', '#a9cf50'],
+const LEAVES: [PlantKind, string][] = [
+  ['broad', '#6fae45'],
+  ['round', '#4f9a4c'],
+  ['broad', '#9cc04a'],
+  ['poplar', '#6aa84a'],
+  ['birch', '#a4c653'],
+  ['apple', '#5f9f45'],
 ];
 export function tree(k: PropKit, x: number, z: number, s = 1, kind = 0) {
-  const [shade, color] = LEAVES[kind % 3];
-  k.group(x, LOW, z, k.random() * 6, () => {
-    k.tube(0, 0.8 * s, 0, 0.13 * s, 0.22 * s, 1.7 * s, { color: '#7c5433', sides: 8 });
-    k.leaves(0, 0, 0, 1.22 * s, leafyCrown(2), { color, shade });
+  const [shape, color] = LEAVES[kind % LEAVES.length];
+  k.plant(x, LOW, z, 1.16 * s * (shape === 'poplar' ? 1.25 : 1), shape, {
+    color,
+    ry: k.random() * 6,
   });
 }
 export function pine(k: PropKit, x: number, z: number, s = 1) {
-  k.tube(x, LOW + 0.4 * s, z, 0.14 * s, 0.18 * s, 0.9 * s, { color: '#6a4a30', sides: 7 });
-  k.leaves(x, LOW, z, s, pineCrown(), { color: '#5fa668', shade: '#225a48', ry: x });
+  k.plant(x, LOW, z, 1.12 * s, 'pine', { color: '#4d9460', ry: x });
 }
 export function bush(k: PropKit, x: number, z: number, s = 1, color = '#4f9148') {
-  const shade = `#${new Color(color).multiplyScalar(0.5).getHexString()}`;
-  k.leaves(x, LOW, z, s, bushCrown(), { color, shade, vary: 0.2, ry: k.random() * 6 });
+  k.plant(x, LOW, z, s * 1.05, 'bush', { color, ry: k.random() * 6 });
 }
 export function rock(k: PropKit, x: number, z: number, s = 1, color = '#a5a898') {
   k.ball(x, LOW + 0.12 * s, z, 0.42 * s, { color, flat: 0.62, vary: 0.2, ry: k.random() * 6 });
@@ -69,12 +68,27 @@ export function bale(
   d: number,
   ry = 0,
 ) {
-  k.group(x, y, z, ry, () => {
-    k.box(0, h / 2, 0, w, h, d, { color: '#d8b05a', bevel: 0.07, vary: 0.12 });
-    const wide = w >= d;
+  const wide = w >= d;
+  // Built with its long side along x, and turned if it lies the other way.
+  const [long, deep] = wide ? [w, d] : [d, w];
+  k.group(x, y, z, ry + (wide ? 0 : Math.PI / 2), () => {
+    k.cushion(0, h / 2, 0, long + 0.03, h + 0.02, deep + 0.03, {
+      color: '#dcb45c',
+      made: 'straw',
+      vary: 0.16,
+      round: 0.17,
+      lump: 0.045,
+      ties: [-0.27, 0.27],
+      tuck: 0.07,
+    });
     for (const s of [-0.27, 0.27])
-      if (wide) k.box(s * w, h / 2, 0, 0.07, h + 0.03, d + 0.03, { color: '#9c7434' });
-      else k.box(0, h / 2, s * d, w + 0.03, h + 0.03, 0.07, { color: '#9c7434' });
+      for (const e of [-0.018, 0.018])
+        k.box(s * long + e, h / 2, 0, 0.026, h + 0.05, deep + 0.066, {
+          color: '#c9502f',
+          made: 'plain',
+          bevel: 0.013,
+        });
+    k.stalks(0, h / 2, 0, long, h, deep, 34, 0.14, { color: '#efd48b', vary: 0.2 });
   });
 }
 

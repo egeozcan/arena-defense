@@ -21,6 +21,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Random } from '../sim/data';
+import { SKIN } from './balloon-skin';
 import { LAY, rgb, SHAPE, SpriteBatch } from './sprites';
 import { paint, PropBatch } from './toon-props';
 import { useCalm } from './motion';
@@ -110,7 +111,7 @@ const balloonFragment = /* glsl */ `
   varying vec3 vN;
   varying vec3 vEye;
   varying float vPart;
-  float inside(float d, float blur) { return smoothstep(blur + fwidth(d), -blur - fwidth(d), d); }
+  ${SKIN}
   void main() {
     vec3 base = vHue.rgb;
     float soft = vHue.a;
@@ -139,12 +140,11 @@ const balloonFragment = /* glsl */ `
     color = mix(color, pow(base, vec3(1.5)) * 0.86, smoothstep(0.42, 0.86, edge) * (0.62 - 0.4 * through));
     color = mix(color, mix(base, uWarm, 0.82), smoothstep(0.7, 1.0, edge) * smoothstep(-0.25, 0.75, side) * 0.95);
     color = mix(color, mix(base, vec3(0.75, 0.9, 1.0), 0.6), smoothstep(0.72, 1.0, edge) * smoothstep(0.2, 0.9, -side) * 0.4);
-    // One crisp window highlight and its echo.
-    vec2 h = p - vec2(-0.42, 0.5);
-    h = mat2(0.78, -0.62, 0.62, 0.78) * h;
-    float pane = inside(length(h / vec2(0.21, 0.12)) - 1.0, soft * 0.9);
-    float echo = inside(length((p - vec2(-0.68, 0.12)) / vec2(0.05, 0.075)) - 1.0, soft * 0.9);
-    color = mix(color, vec3(1.0), max(pane * 0.95, echo * 0.75));
+    // The farm and its sky lie in it, and the sun as a window, on each a little differently.
+    float turn = dot(base, vec3(3.1, 5.7, 9.3));
+    float gleam = 0.022 + 0.62 * pow(edge, 2.1);
+    color = mix(color, mirrored(bounced(n, eye), turn), min(gleam, 0.62) * (1.0 - soft * 0.6));
+    color = mix(color, vec3(1.0, 0.995, 0.97), pane(p, soft, (fract(turn) - 0.5) * 0.36));
     if (vPart > 0.5) color = mix(base, deep, 0.35);
     float alpha = soft > 0.0 && vPart < 0.5 ? smoothstep(0.0, 0.16 + soft * 0.62, facing) : 1.0;
     gl_FragColor = vec4(color, alpha);

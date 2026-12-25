@@ -1,6 +1,6 @@
 import { Path, Shape } from 'three';
 import { Random } from '../sim/data';
-import { region, type RegionName } from './showroom-atlas';
+import { pane, region, type RegionName } from './showroom-atlas';
 import { Kit, MATTE, RUBBER, STEEL, type Finish } from './showroom-kit';
 import { CEILING_LAMPS, WALL_LAMPS, type Blocker } from './showroom-light';
 import type { Vec } from './vehicle-parts';
@@ -174,20 +174,17 @@ function gear(teeth: number, radius: number, hole: number) {
 }
 
 function pegboard(k: Kit) {
-  const paint = '#4b3423';
+  const paint = '#5d4330';
   const z = 0.055;
   const shadow = (shape: Shape, x: number, y: number, turn: number, scale: number) =>
     k.at(
       [x, y, z - 0.002],
       [0, 0, turn],
       () => {
-        k.cut(shape, 0.012, [0, 0, 0], C.cream, {
-          bevel: 0.034,
-          finish: MATTE,
-          tex: region('white'),
-        });
-        k.cut(shape, 0.012, [0, 0, 0.0035], paint, {
-          bevel: 0.016,
+        // The place of every tool is painted on the board; what hangs there also throws a shade.
+        k.cut(shape, 0.012, [0, 0, 0], paint, { bevel: 0.02, finish: MATTE, tex: region('white') });
+        k.cut(shape, 0.012, [0.035, -0.05, 0.0035], '#2a1c14', {
+          bevel: 0.012,
           finish: MATTE,
           tex: region('white'),
         });
@@ -892,14 +889,19 @@ function door(k: Kit) {
         finish: STEEL,
       });
     // Slats: ribbed sections with one glazed row.
-    const slat = '#7f8592';
+    const slat = '#8d95a6';
     const row = 0.27;
     for (let i = 0; i < 15; i++) {
       const y = 0.24 + i * row;
       if (y > 2.2 && y < 2.98) continue;
-      k.box([w - 0.2, row - 0.02, 0.12], [0, y, 0.12], i % 2 ? slat : '#777d8b', {
+      k.box([w - 0.2, row - 0.02, 0.12], [0, y, 0.12], i % 2 ? slat : '#848c9e', {
         tex: region('slats'),
         r: 0.045,
+      });
+      // A rolled bead stiffens every slat.
+      k.box([w - 0.24, 0.05, 0.05], [0, y - 0.01, 0.185], '#a3abbb', {
+        tex: region('white'),
+        r: 0.02,
       });
     }
     k.box([w - 0.2, 0.86, 0.08], [0, 2.58, 0.1], slat, { tex: region('slats') });
@@ -907,8 +909,8 @@ function door(k: Kit) {
       k.at([-1.77 + i * 1.18, 2.58, 0.15], 0, () => {
         k.cut(roundedPanel(1.02, 0.7, 0.14), 0.07, [0, 0, -0.01], C.navy);
         k.cut(roundedPanel(0.84, 0.52, 0.08), 0.03, [0, 0, 0.05], '#ffffff', {
-          tex: region('window'),
-          finish: [0.5, 0, 0.95],
+          tex: pane('window', i, 4),
+          finish: [0.4, 0, 0.62],
           bevel: 0.006,
         });
         k.box([0.045, 0.54, 0.05], [0, 0, 0.08], C.navy, { r: 0.01 });
@@ -984,9 +986,11 @@ function sign(k: Kit) {
     k.cut(roundedPanel(w + 0.14, h + 0.14, 0.2), 0.16, [0, 0, -0.1], C.darkWood, {
       tex: region('wood'),
     });
-    k.cut(roundedPanel(w, h, 0.16), 0.12, [0, 0, 0.02], '#d2cac2', {
+    // Lit from within, brightest where the letters are.
+    k.cut(roundedPanel(w, h, 0.16), 0.12, [0, 0, 0.02], '#fff3dd', {
       tex: region('garage'),
       bevel: 0.02,
+      finish: [0.55, 0, 0.62],
     });
     // Marquee bulbs around the rim.
     const bulbs: [number, number][] = [];
@@ -997,7 +1001,7 @@ function sign(k: Kit) {
     for (const y of [-0.26, 0, 0.26]) bulbs.push([-w / 2 - 0.005, y], [w / 2 + 0.005, y]);
     for (const [x, y] of bulbs) {
       k.cylinder(0.036, 0.04, [x, y, 0.12], C.iron, { rot: [Math.PI / 2, 0, 0], segments: 8 });
-      k.sphere(0.04, [x, y, 0.16], '#ffe3a0', { finish: [0.4, 0, 1.15], tex: region('white') });
+      k.sphere(0.036, [x, y, 0.16], '#f3c778', { finish: [0.4, 0, 0.8], tex: region('white') });
     }
     for (const x of [-1.2, 1.2]) k.cylinder(0.02, 0.5, [x, h / 2 + 0.3, 0], C.iron);
   });
@@ -1037,15 +1041,15 @@ function wallDressing(k: Kit) {
     });
   }
 
-  // High windows onto the evening, and an extractor fan.
+  // High windows onto the late afternoon, and an extractor fan.
   for (const x of [-5.4, 0.05])
     k.at([x, 6.5, WALL + 0.04], 0, () => {
       k.box([4.3, 1.72, 0.1], [0, 0, 0], C.navy, { r: 0.04 });
       for (let i = 0; i < 4; i++)
-        for (const y of [-0.39, 0.39])
-          k.box([0.94, 0.7, 0.04], [-1.53 + i * 1.02, y, 0.05], '#516a8c', {
-            tex: region('night'),
-            finish: [0.3, 0, 0.2],
+        for (const row of [0, 1])
+          k.box([0.94, 0.7, 0.04], [-1.53 + i * 1.02, 0.39 - row * 0.78, 0.05], '#e6dfd6', {
+            tex: pane('night', i, 4, row, 2),
+            finish: [0.3, 0, 0.5],
             r: 0,
           });
       k.plank([4.6, 0.12, 0.34], [0, -0.92, 0.12], C.darkWood);

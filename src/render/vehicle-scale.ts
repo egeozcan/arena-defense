@@ -1,7 +1,7 @@
 import { footprint, type Arena, type OwnedVehicle } from '../sim/data';
 
 /** Vehicles are drawn this much larger from above, where they are only a few dozen pixels wide. */
-export const OVERVIEW_SCALE = 1.22;
+export const OVERVIEW_SCALE = 1.32;
 interface Placed {
   id: number;
   x: number;
@@ -20,7 +20,7 @@ export function roomFor(
 ) {
   let room = Infinity;
   for (const o of others)
-    if (o.id !== self.id) room = Math.min(room, Math.hypot(o.x - self.x, o.z - self.z) / 2.65);
+    if (o.id !== self.id) room = Math.min(room, Math.hypot(o.x - self.x, o.z - self.z) / 2.5);
   const gap = Math.min(self.x, self.z, arena.width - self.x, arena.depth - self.z);
   room = Math.min(room, gap / 1.4);
   for (const list of [arena.obstacles, bales])

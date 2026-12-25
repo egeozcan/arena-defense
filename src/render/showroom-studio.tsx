@@ -112,7 +112,8 @@ export class Studio {
       .configure({
         shadows: 'percentage',
         dpr: [1, 1.5],
-        gl: { antialias: true },
+        // Keeps the paint's colour in bright light, where the usual curve turns it pale.
+        gl: { antialias: true, toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 0.92 },
         frameloop: !this.host ? 'never' : this.still ? 'demand' : 'always',
         size: {
           width: area?.width || 1,

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { Group, InstancedMesh, Mesh, Object3D, type Texture, type WebGLRenderer } from 'three';
 import {
   brickTexture,
@@ -10,6 +10,7 @@ import {
   workshopAtlas,
   type Work,
 } from './showroom-atlas';
+import { type Deck, deckMaterial } from './showroom-deck';
 import { Kit, STEEL, workshopMaterial } from './showroom-kit';
 import { lampLight } from './showroom-light';
 import { BLOCKERS, FOOTPRINTS, furnish, shell } from './showroom-props';
@@ -147,8 +148,10 @@ export function* buildRoom(
 }
 
 /** The disc that turns under the vehicle. Its top is y = 0. */
-export function Plate({ texture }: { texture: Texture }) {
+export function Plate({ texture, deck }: { texture: Texture; deck: Deck }) {
   const bolts = useRef<InstancedMesh>(null);
+  const material = useMemo(() => deckMaterial(texture, deck), [texture, deck]);
+  useEffect(() => () => material.dispose(), [material]);
   useLayoutEffect(() => {
     const dummy = new Object3D();
     for (let i = 0; i < 24; i++) {
@@ -161,9 +164,8 @@ export function Plate({ texture }: { texture: Texture }) {
   }, []);
   return (
     <>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} material={material} receiveShadow>
         <circleGeometry args={[PLATE_RADIUS, 72]} />
-        <meshStandardMaterial map={texture} color="#bcb8b4" roughness={0.5} metalness={0.25} />
       </mesh>
       <instancedMesh ref={bolts} args={[undefined, undefined, 24]}>
         <cylinderGeometry args={[0.05, 0.055, 0.03, 6]} />

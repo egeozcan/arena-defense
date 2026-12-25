@@ -15,6 +15,7 @@ import type {
 import type { HostRequest, HostResponse, SimSnapshot } from '../sim/host';
 import { PopRhythm } from '../sim/pop-rush';
 import type { DriverInput } from '../sim/vehicle-pilot';
+import { Traces } from './traces';
 
 // Keep object identity per id: renderers hold a vehicle or balloon reference
 // across frames and read its latest fields.
@@ -47,6 +48,8 @@ export class SimView {
   pops = 0;
   popCash = 0;
   rhythm = new PopRhythm();
+  /** What lies about on the floor. It is only for show. */
+  readonly traces = new Traces();
   driverId: number | null = null;
   abilityReady: SimSnapshot['abilityReady'] = { gust: [], boost: [], pitchfork: [] };
   secondsLeft = 180;
@@ -101,6 +104,7 @@ export class SimView {
     this.pending = s.pending;
     this.canFinishEarly = s.canFinishEarly;
     this.statuses = s.statuses;
+    this.traces.note(s.tick, this.vehicles, s.events);
   }
 
   // Keep rendering between snapshots, without extrapolating past the known tick.

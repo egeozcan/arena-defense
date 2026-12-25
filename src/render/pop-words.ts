@@ -1,6 +1,6 @@
 import type { PopEvent } from '../sim/engine';
 
-export const WORDS = ['POP!', 'BOOM!', 'KAPOW!', 'HAYDAY!', 'WHAM!', 'BANG!'] as const;
+export const WORDS = ['POP!', 'BOOM!', 'KAPOW!', 'YEEHAW!', 'WHAM!', 'BANG!'] as const;
 // How big a multi-pop each word stands for.
 export const WEIGHT = [0, 1, 2, 3, 2, 0];
 export interface PopWord {

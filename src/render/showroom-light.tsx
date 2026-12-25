@@ -12,7 +12,7 @@ interface Lamp {
   size: number;
 }
 
-const WARM = [1, 0.67, 0.34] as const;
+const WARM = [1, 0.76, 0.5] as const;
 const tint = (color: readonly number[], power: number) =>
   color.map((c) => c * power) as unknown as [number, number, number];
 
@@ -22,26 +22,30 @@ export const CEILING_LAMPS = [-3.7, 3.9] as const;
 const LAMPS: Lamp[] = [
   ...WALL_LAMPS.map((x) => ({
     at: [x, 4.28, -5.2] as const,
-    color: tint(WARM, 2.0),
+    color: tint(WARM, 3.4),
     reach: 1.25,
     size: 0.25,
   })),
   ...CEILING_LAMPS.map((x) => ({
     at: [x, 5.7, -1.6] as const,
-    color: tint(WARM, 1.9),
+    color: tint(WARM, 2.6),
     reach: 2.6,
     size: 0.4,
   })),
   { at: [9.4, 5.2, -4.2], color: tint(WARM, 2.4), reach: 1.9, size: 0.3 },
-  // Sun behind the door windows, and dusk in the high window.
+  // The same sun behind the door windows and in the high window.
   { at: [-5.4, 2.6, -5.3], color: tint([1, 0.76, 0.46], 0.9), reach: 1.6, size: 0.5 },
-  { at: [0.2, 6.6, -5.2], color: tint([0.42, 0.66, 1], 1.6), reach: 2.2, size: 0.6 },
+  { at: [0.2, 6.6, -5.2], color: tint([1, 0.86, 0.66], 1.2), reach: 2.2, size: 0.6 },
+  // A lamp nobody sees throws a pool on the wall right behind the stand: the vehicle stands out
+  // against it with its whole outline.
+  { at: [0.4, 2.9, -3.9], color: tint([1, 0.8, 0.56], 1.5), reach: 1.9, size: 0.6 },
   // Open side of the garage.
-  { at: [-9, 7, 8], color: tint([0.62, 0.74, 1], 1.0), reach: 16, size: 1.4 },
-  { at: [6, 7, 11], color: tint([1, 0.86, 0.7], 1.0), reach: 16, size: 1.4 },
+  { at: [-9, 7, 8], color: tint([0.55, 0.72, 1], 0.62), reach: 16, size: 1.4 },
+  { at: [6, 7, 11], color: tint([1, 0.86, 0.7], 0.6), reach: 16, size: 1.4 },
 ];
-const SKY = [0.3, 0.35, 0.5] as const;
-const GROUND = [0.32, 0.27, 0.25] as const;
+// Kept low: the room is a backdrop, and the lamps pick out what is worth a look.
+const SKY = [0.22, 0.275, 0.39] as const;
+const GROUND = [0.29, 0.265, 0.27] as const;
 const BACK_WALL = -6.2;
 
 /** Whether any of the solids lies between a point and the point (dx, dy, dz) further. */

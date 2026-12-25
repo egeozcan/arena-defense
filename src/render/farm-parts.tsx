@@ -1,10 +1,11 @@
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { Random } from '../sim/data';
 import { Box, Enamel, type Vec } from './vehicle-parts';
+import { bentTine, roundness, turned } from './vehicle-shapes';
 
 export const ink = '#203741',
   steel = '#677d83',
-  silver = '#d1dfd7',
+  silver = '#c7d2d8',
   gold = '#ffb737',
   ivory = '#fff0cc';
 const axes: Record<'x' | 'y' | 'z', Vec> = {
@@ -20,7 +21,8 @@ export function Shaft({
   length,
   color,
   end = r,
-  facets = 12,
+  facets = roundness(Math.max(r, end)),
+  cast = true,
 }: {
   at: Vec;
   axis: keyof typeof axes;
@@ -29,10 +31,17 @@ export function Shaft({
   color: string;
   end?: number;
   facets?: number;
+  /** Off for what is barely proud of its ground: a shadow that thin only comes out ragged. */
+  cast?: boolean;
 }) {
   return (
-    <mesh position={at} rotation={axes[axis]} castShadow receiveShadow>
-      <cylinderGeometry args={[end, r, length, facets]} />
+    <mesh
+      geometry={turned(end, r, length, facets, Math.min(0.014, Math.min(r, end) * 0.18))}
+      position={at}
+      rotation={axes[axis]}
+      castShadow={cast}
+      receiveShadow
+    >
       <Enamel color={color} />
     </mesh>
   );
@@ -41,41 +50,69 @@ export function Shaft({
 export function Bead({ at, r, wire, color }: { at: Vec; r: number; wire: number; color: string }) {
   return (
     <mesh position={at} castShadow receiveShadow>
-      <torusGeometry args={[r, wire, 6, r > 0.3 ? 32 : 20]} />
+      <torusGeometry args={[r, wire, 10, r > 0.3 ? 48 : 28]} />
       <Enamel color={color} />
     </mesh>
   );
 }
 
-// Both pickups use a common shaft and offset spiders that carry the tine bars.
-// One parent rotor animates the whole assembly so teeth never separate from their rails.
+/**
+ * Both pickups turn as one: discs on a common shaft carry round bars, and the bars carry fingers of
+ * spring steel, so that no finger ever leaves its rail.
+ */
 export function Pickup({ compact = false }: { compact?: boolean }) {
   const half = compact ? 0.71 : 1.48;
   const r = compact ? 0.17 : 0.29;
   const arms = compact ? 4 : 5;
-  const fingers = compact ? 6 : 12;
+  const fingers = compact ? 8 : 15;
+  const discs = compact ? [-0.62, 0, 0.62] : [-1.42, -0.48, 0.48, 1.42];
+  const turns = Array.from({ length: arms }, (_, i) => (i * Math.PI * 2) / arms);
   return (
     <>
-      <Shaft at={[0, 0, 0]} axis="x" r={0.087} length={2 * half} color={ink} />
-      {Array.from({ length: arms }, (_, i) => (
-        <group key={i} rotation={[(i * Math.PI * 2) / arms, 0, 0]}>
-          <Box
-            position={[0, r, 0]}
-            size={[2 * half, 0.043, 0.052]}
-            color={compact ? ivory : steel}
-          />
-          {(compact ? [-0.61, 0.61] : [-1.4, -0.48, 0.48, 1.4]).map((x) => (
-            <Box key={x} position={[x, r / 2, 0]} size={[0.043, r, 0.064]} color={gold} />
-          ))}
-          {Array.from({ length: fingers }, (_, n) => (
+      <Shaft at={[0, 0, 0]} axis="x" r={compact ? 0.062 : 0.07} length={2 * half} color={ink} />
+      {discs.map((x) => (
+        <group key={x}>
+          <Shaft at={[x, 0, 0]} axis="x" r={r * 0.42} length={0.05} color={gold} facets={20} />
+          <Shaft at={[x, 0, 0]} axis="x" r={r * 0.3} length={0.072} color={steel} facets={20} />
+          <mesh position={[x, 0, 0]} rotation={[0, Math.PI / 2, 0]} castShadow receiveShadow>
+            <torusGeometry args={[r * 0.98, compact ? 0.014 : 0.02, 8, 36]} />
+            <Enamel color={gold} />
+          </mesh>
+          {turns.map((a) => (
             <Box
-              key={n}
-              position={[(n - (fingers - 1) / 2) * 0.23, r + 0.048, -0.021]}
-              size={[0.029, 0.128, 0.026]}
-              rotation={[-0.42, 0, 0]}
-              color={compact ? gold : silver}
+              key={a}
+              position={[x, Math.cos(a) * r * 0.68, Math.sin(a) * r * 0.68]}
+              rotation={[a, 0, 0]}
+              size={[0.024, r * 0.66, compact ? 0.05 : 0.072]}
+              color={gold}
             />
           ))}
+        </group>
+      ))}
+      {turns.map((a) => (
+        <group key={a} rotation={[a, 0, 0]}>
+          <Shaft
+            at={[0, r, 0]}
+            axis="x"
+            r={compact ? 0.02 : 0.026}
+            length={2 * half - 0.04}
+            color={compact ? ivory : silver}
+          />
+          {Array.from({ length: fingers }, (_, n) => {
+            const x = ((n + 0.5) / fingers - 0.5) * (2 * half - 0.12);
+            return (
+              <group key={n} position={[x, r, 0]}>
+                <Shaft at={[0, 0, 0]} axis="x" r={0.034} length={0.034} color={ink} facets={10} />
+                <mesh
+                  geometry={bentTine(0.0105, compact ? 0.12 : 0.17, compact ? 0.05 : 0.075)}
+                  castShadow
+                  receiveShadow
+                >
+                  <Enamel color={compact ? gold : silver} />
+                </mesh>
+              </group>
+            );
+          })}
         </group>
       ))}
     </>
@@ -92,24 +129,39 @@ export function farmTexture(mark: Pattern) {
   const cached = textures.get(mark);
   if (cached) return cached;
   const canvas = document.createElement('canvas');
-  canvas.width = mark === 'tank' ? 1024 : 256;
-  canvas.height = 256;
+  canvas.width = mark === 'tank' ? 1024 : mark === 'straw' ? 512 : 256;
+  canvas.height = mark === 'straw' ? 512 : 256;
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = mark === 'dial' ? ivory : ink;
   ctx.fillRect(0, 0, 256, 256);
   if (mark === 'straw') {
     const random = new Random(111);
-    ctx.fillStyle = '#d69939';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 1900; i++) {
-      ctx.strokeStyle = ['#6743258c', '#ffc64cb0', '#fff3b9a1', '#ffe983ca'][i % 4];
-      ctx.lineWidth = 0.8 + random.next() * 2.5;
-      const x = random.next() * 300 - 44,
-        y = random.next() * 256;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + random.next() * 34 + 8, y + random.next() * 14 - 7);
-      ctx.stroke();
+    ctx.fillStyle = '#9a6424';
+    ctx.fillRect(0, 0, 512, 512);
+    // Stalk over stalk, the deep ones in shade: each has a dark side and a lit back.
+    const COUNT = 1500;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < COUNT; i++) {
+      const up = i / COUNT,
+        long = 60 + random.next() * 90,
+        wide = 4 + random.next() * 5,
+        lean = (random.next() - 0.5) * 0.5,
+        bow = (random.next() - 0.5) * 12;
+      const [x, y] = [random.next() * 560 - 80, random.next() * 512];
+      const [ex, ey] = [x + Math.cos(lean) * long, y + Math.sin(lean) * long];
+      const tone = (light: number) => `hsl(${38 + random.next() * 6} ${66 + up * 14}% ${light}%)`;
+      const stalk = (dy: number, width: number, color: string) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(x, y + dy);
+        ctx.quadraticCurveTo((x + ex) / 2, (y + ey) / 2 + bow + dy, ex, ey + dy);
+        ctx.stroke();
+      };
+      const light = 36 + up * 24 + random.next() * 8;
+      stalk(wide * 0.45, wide, `rgba(94,54,14,${0.35 + up * 0.25})`);
+      stalk(0, wide, tone(light));
+      stalk(-wide * 0.2, wide * 0.36, tone(Math.min(86, light + 14)));
     }
   } else if (mark === 'tank') {
     // The seam follows the underside of the drum. The scale and water drop

@@ -1,7 +1,10 @@
-import { CatmullRomCurve3, Quaternion, Shape, Vector3 } from 'three';
-import { Enamel, type Vec } from './vehicle-parts';
+import { Quaternion, Vector3 } from 'three';
+import { Coat, Enamel, type Vec } from './vehicle-parts';
+import { forged, plate, roundness, tubeAlong, turned } from './vehicle-shapes';
 import { finish } from './construction-finish';
 
+/** Rubber is black with a little brown in it, where painted frames are navy. */
+export const rubber = '#302b28';
 export const ink = '#253844',
   steel = '#617582',
   chrome = '#deebe9',
@@ -23,7 +26,7 @@ export const bucketCheek: [number, number][] = [
 ];
 
 export function Alloy({ color }: { color: string }) {
-  return <meshStandardMaterial color={color} metalness={0.45} roughness={0.36} />;
+  return <Coat color={color} />;
 }
 
 // A fabricated plate across the vehicle, defined by its side elevation (Z,Y).
@@ -40,18 +43,15 @@ export function Plate({
   color: string;
   bevel?: number;
 }) {
-  const shape = new Shape();
-  outline.forEach(([z, y], i) => (i ? shape.lineTo(z, y) : shape.moveTo(z, y)));
-  shape.closePath();
   return (
     <group position={position}>
-      <mesh position={[width / 2, 0, 0]} rotation={[0, -Math.PI / 2, 0]} castShadow receiveShadow>
-        <extrudeGeometry
-          args={[
-            shape,
-            { depth: width, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1 },
-          ]}
-        />
+      <mesh
+        geometry={plate(outline, width, bevel)}
+        position={[width / 2, 0, 0]}
+        rotation={[0, -Math.PI / 2, 0]}
+        castShadow
+        receiveShadow
+      >
         <Enamel color={color} />
       </mesh>
     </group>
@@ -65,7 +65,7 @@ export function Rod({
   to,
   radius,
   color = ink,
-  segments = 10,
+  segments = roundness(radius),
 }: {
   from: Vec;
   to: Vec;
@@ -78,8 +78,13 @@ export function Rod({
   const length = delta.length();
   const orientation = new Quaternion().setFromUnitVectors(up, delta.normalize());
   return (
-    <mesh position={center} quaternion={orientation} castShadow receiveShadow>
-      <cylinderGeometry args={[radius, radius, length, segments]} />
+    <mesh
+      geometry={turned(radius, radius, length, segments, Math.min(0.012, radius * 0.18))}
+      position={center}
+      quaternion={orientation}
+      castShadow
+      receiveShadow
+    >
       <Alloy color={color} />
     </mesh>
   );
@@ -94,11 +99,9 @@ export function Hose({
   radius?: number;
   color?: string;
 }) {
-  const path = new CatmullRomCurve3(points.map((p) => new Vector3(...p)));
   return (
-    <mesh castShadow receiveShadow>
-      <tubeGeometry args={[path, points.length * 3, radius, 6, false]} />
-      <Alloy color={color} />
+    <mesh geometry={tubeAlong(points, radius)} castShadow receiveShadow>
+      <Coat color={color === ink ? rubber : color} finish={color === ink ? 'trim' : undefined} />
     </mesh>
   );
 }
@@ -123,7 +126,7 @@ export function Pin({
         to={[half + 0.024, 0, 0]}
         radius={radius * 0.76}
         color={color}
-        segments={14}
+        segments={24}
       />
       <Rod
         from={[-half - 0.055, 0, 0]}
@@ -183,35 +186,30 @@ export function Hydraulic({
   );
 }
 
+const HOOK: Vec[] = [
+  [0, 0.27, 0],
+  [0, 0.13, 0.015],
+  [0, 0.02, 0.17],
+  [0, -0.13, 0.215],
+  [0, -0.27, 0.12],
+  [0, -0.315, -0.04],
+  [0, -0.24, -0.19],
+  [0, -0.09, -0.255],
+  [0, 0.09, -0.29],
+];
+/** Forged round and thick where it carries, with a sprung latch across the mouth. */
 export function ForgedHook() {
   return (
-    <group rotation={[0, -1.08, 0]}>
-      <Plate
-        width={0.129}
-        bevel={0.024}
-        color={steel}
-        outline={[
-          [-0.079, 0.268],
-          [0.081, 0.268],
-          [0.088, 0.15],
-          [0.256, 0.039],
-          [0.286, -0.147],
-          [0.175, -0.301],
-          [-0.007, -0.355],
-          [-0.187, -0.303],
-          [-0.296, -0.145],
-          [-0.302, 0.083],
-          [-0.263, 0.132],
-          [-0.186, -0.073],
-          [-0.11, -0.152],
-          [0, -0.179],
-          [0.101, -0.129],
-          [0.115, -0.031],
-          [0.044, 0.025],
-          [-0.08, 0.104],
-        ]}
-      />
-      <Rod from={[0, 0.169, 0]} to={[0, 0.049, -0.216]} radius={0.03} color={gold} />
+    <group rotation={[0, 0.62, 0]} scale={1.18}>
+      <mesh
+        geometry={forged(HOOK, [0.085, 0.08, 0.09, 0.105, 0.125, 0.125, 0.105, 0.075, 0.035])}
+        castShadow
+        receiveShadow
+      >
+        <Enamel color="#e2502c" />
+      </mesh>
+      <Rod from={[0, 0.14, 0]} to={[0, 0.03, -0.262]} radius={0.026} color={chrome} />
+      <Rod from={[-0.07, 0.14, 0]} to={[0.07, 0.14, 0]} radius={0.045} color={gold} />
     </group>
   );
 }
