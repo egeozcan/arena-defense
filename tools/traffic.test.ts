@@ -2,7 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   arenaFor,
+  canPlace,
   clearPosition,
+  fitFleet,
+  trafficRadius,
   newRun,
   vehicleRadius,
   type OwnedVehicle,
@@ -35,7 +38,7 @@ function assertClear(sim: Simulation) {
       if (v.id < other.id)
         assert.ok(
           Math.hypot(v.x - other.x, v.z - other.z) >=
-            vehicleRadius(v) + vehicleRadius(other) + 0.019,
+            trafficRadius(v) + trafficRadius(other) + 0.019,
           `vehicles ${v.id} and ${other.id} overlap at tick ${sim.tick}`,
         );
   }
@@ -50,6 +53,46 @@ test('a swept collision blocks tunneling through parked vehicles', () => {
   const parked = { id: 2, x: 15, z: 12, radius: 1 };
   assert.equal(canTravel(a, self, 20, 12, [self, parked]), false);
   assert.equal(canTravel(a, self, 10, 15, [self, parked]), true);
+});
+test('a crane and excavator leave room for their tracks in deployment, routing and steering', () => {
+  const arena = arenaFor('yard');
+  const excavator = vehicle('excavator', 1, 10, 12);
+  const crane = vehicle('crane', 2, 10, 14);
+  assert.equal(canPlace(arena, [crane], excavator, 10, 12), false);
+  assert.equal(canPlace(arena, [crane], excavator, 10, 11), true);
+  const self = { id: 1, x: 11, z: 10, vehicle: excavator, radius: vehicleRadius(excavator) };
+  const parked = { id: 2, x: 11, z: 15.5, vehicle: crane, radius: vehicleRadius(crane) };
+  const bodies = [self, parked];
+  const probe = createTravelProbe(arena, self.radius, bodies);
+  for (const z of [12, 13]) {
+    assert.equal(canTravel(arena, self, 11, z, bodies), z === 12);
+    assert.equal(probe(self, 11, z), z === 12);
+  }
+  assert.ok(trafficCells(arena, self, bodies).has(13 * arena.width + 9));
+});
+test('an overlapping start allows backing out but never passing through the blocker', () => {
+  const self = { id: 1, x: 10, z: 12, radius: 1 };
+  const parked = { id: 2, x: 11.99, z: 12, radius: 1 };
+  const arena = arenaFor('barn');
+  assert.equal(canTravel(arena, self, 9.9, 12, [self, parked]), true);
+  assert.equal(canTravel(arena, self, 15, 12, [self, parked]), false);
+});
+test('a shallow graze between samples cannot cut a corner of a stack or bale', () => {
+  const self = { id: 1, x: 0, z: 0, radius: 1 };
+  const offset = (self.radius + 0.079) / Math.SQRT2;
+  self.x = 9 - offset - 0.06;
+  self.z = 9 - offset + 0.06;
+  for (const loose of [false, true]) {
+    const arena = {
+      ...arenaFor('barn'),
+      obstacles: [{ x: 10, z: 10, w: 2, d: 2, h: 1, kind: 'hay' as const, loose }],
+    };
+    const probe = createTravelProbe(arena, self.radius, [self]);
+    assert.ok(clearPosition(arena, self.x, self.z, self.radius));
+    assert.ok(clearPosition(arena, self.z, self.x, self.radius));
+    assert.equal(canTravel(arena, self, self.z, self.x, [self]), false);
+    assert.equal(probe(self, self.z, self.x), false);
+  }
 });
 test('a steering clearance probe matches full sweeps around scenery, hay, and traffic', () => {
   for (const kind of ['barn', 'yard'] as const) {
@@ -239,8 +282,7 @@ test('a vehicle finishes pulling aside when its last eligible target is popped',
     sim.dispose();
   }
 });
-test('older touching deployments are separated while keeping valid saved placements', async () => {
-  const { fitFleet, canPlace } = await import('../src/sim/data');
+test('older touching deployments are separated while keeping valid saved placements', () => {
   const a = arenaFor('barn');
   const original = [vehicle('harvester', 1, 9, 5), vehicle('harvester', 2, 11, 5)];
   const fitted = fitFleet(a, original);

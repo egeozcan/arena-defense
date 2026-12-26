@@ -11,7 +11,6 @@ import {
   ReplaceStencilOp,
   ShaderMaterial,
   Shape,
-  Sphere,
   SphereGeometry,
   TorusGeometry,
   UniformsLib,
@@ -41,8 +40,6 @@ const PITCH = 0.36;
  */
 export class Toy {
   private readonly parts: BufferGeometry[] = [];
-  /** Every solid as a ball, for whoever has to keep clear of the vehicle. */
-  private readonly balls: Sphere[] = [];
 
   add(source: BufferGeometry, hue: string, at: Vec = [0, 0, 0], turn: Turn = {}) {
     const part = paint(source, hue);
@@ -59,8 +56,6 @@ export class Toy {
         'aBelt',
         new BufferAttribute(new Float32Array(part.attributes.position.count * 2), 2),
       );
-    part.computeBoundingSphere();
-    this.balls.push(part.boundingSphere!.clone());
     this.parts.push(part);
     return this;
   }
@@ -76,8 +71,6 @@ export class Toy {
       const straight = this.parts[i];
       this.parts[i] = bent(straight, bend, into);
       straight.dispose();
-      this.parts[i].computeBoundingSphere();
-      this.balls[i] = this.parts[i].boundingSphere!.clone();
     }
     return this;
   }
@@ -267,7 +260,7 @@ export class Toy {
   build() {
     const geometry = merge(this.parts);
     geometry.computeBoundingSphere();
-    geometry.userData.balls = this.balls;
+    geometry.computeBoundingBox();
     return geometry;
   }
 }

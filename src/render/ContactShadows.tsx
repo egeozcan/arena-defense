@@ -1,11 +1,11 @@
 import { useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { VEHICLES, type Arena, type OwnedVehicle } from '../sim/data';
-import { angleDifference } from '../sim/vehicle-motion';
 import type { SimView } from '../ui/sim-client';
 import { useQuality } from './motion';
+import { FRAME } from './fleet-map';
 import { LAY, SHAPE, SpriteBatch } from './sprites';
-import { parked, type Held, type VehicleScales } from './vehicle-scale';
+import { displayPose, parked, type Held, type VehicleScales } from './vehicle-scale';
 
 const INK = '#17101f';
 
@@ -19,7 +19,7 @@ export function ContactShadows({
   arena,
   interpolation,
   scales,
-  large,
+  driverId,
   held,
 }: {
   sim: SimView | null;
@@ -27,7 +27,7 @@ export function ContactShadows({
   arena: Arena;
   interpolation: { current: number };
   scales: VehicleScales;
-  large: boolean;
+  driverId: number | null;
   /** The vehicle in the player's hand, a little above the floor. */
   held: { current: Held | null };
 }) {
@@ -40,7 +40,13 @@ export function ContactShadows({
     const alpha = interpolation.current;
     const bales = sim ? sim.bales : loose;
     const hand = sim ? null : held.current;
-    scales.update(sim ? sim.vehicles : hand ? [...still, hand] : still, arena, bales, large, delta);
+    const standing = sim
+      ? sim.vehicles.map((v) => displayPose(v, alpha))
+      : hand
+        ? still.filter((v) => v.id !== hand.id)
+        : still;
+    // A blocked preview floats above the board. It cannot displace the real fleet.
+    scales.update(hand?.fits ? [...standing, hand] : standing, arena, bales, driverId, delta);
     batch.begin();
     const under = (id: number, x: number, z: number, angle: number, kind: OwnedVehicle['kind']) => {
       const s = scales.get(id),
@@ -91,16 +97,7 @@ export function ContactShadows({
         angle,
       );
     };
-    if (sim)
-      for (const v of sim.vehicles)
-        under(
-          v.id,
-          v.px + (v.x - v.px) * alpha,
-          v.pz + (v.z - v.pz) * alpha,
-          v.pangle + angleDifference(v.angle, v.pangle) * alpha,
-          v.kind,
-        );
-    else for (const v of still) under(v.id, v.x, v.z, v.angle, v.kind);
+    for (const v of standing) under(v.id, v.x, v.z, v.angle, v.kind);
     for (const b of bales) {
       if (flat)
         batch.add(
@@ -118,6 +115,6 @@ export function ContactShadows({
       batch.add(SHAPE.slab, LAY.floor, b.x, 0.075, b.z, b.w * 0.82, b.d * 0.92, INK, 0.62, 0.55);
     }
     batch.commit();
-  });
+  }, FRAME.clearance);
   return <primitive object={batch.mesh} />;
 }

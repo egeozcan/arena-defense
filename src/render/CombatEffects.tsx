@@ -167,18 +167,20 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
   );
   // From above, what pops throw about stays off the vehicles and under what is still alive.
   useLayoutEffect(() => {
-    if (overview) {
-      clearOfVehicles(batches.air.mesh);
-      clearOfVehicles(drops.current!);
-      for (const { mesh } of [
-        batches.shreds,
-        batches.settled,
-        batches.puffs,
-        batches.coins,
-        batches.flecks,
-      ])
-        underBalloons(mesh);
-    }
+    if (!overview) return;
+    const restore = [clearOfVehicles(batches.air.mesh), clearOfVehicles(drops.current!)];
+    for (const { mesh } of [
+      batches.shreds,
+      batches.settled,
+      batches.puffs,
+      batches.coins,
+      batches.flecks,
+    ])
+      restore.push(underBalloons(mesh));
+    // These meshes live across seat changes. Put depth and stencil state back for the driver.
+    return () => {
+      for (const reset of restore) reset();
+    };
   }, [batches, overview]);
   const ranks = useMemo(
     () => ({

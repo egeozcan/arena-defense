@@ -258,10 +258,12 @@ test('one gate never has more scraps alive than its cap, and gets them back in t
 
 test('vehicles are drawn larger only where there is room', () => {
   const arena = { ...arenaFor('yard'), obstacles: [] };
-  const at = (id: number, x: number, z = 24) => ({ id, x, z });
+  const at = (id: number, x: number, z = 24) => ({ id, x, z, kind: 'excavator' as const });
   assert.equal(roomFor(at(1, 30), [at(1, 30), at(2, 40)], arena), OVERVIEW_SCALE);
-  assert.equal(roomFor(at(1, 30), [at(1, 30), at(2, 32.3)], arena), 1);
-  assert.equal(roomFor(at(1, 1.3), [], arena), 1);
+  const beside = roomFor(at(1, 30), [at(1, 30), at(2, 32.3)], arena);
+  const edge = roomFor(at(1, 1.3), [], arena);
+  assert.ok(beside > 0.5 && beside < 1);
+  assert.ok(edge > beside && edge < 1);
 });
 
 test('a lean is lopsided only by what it cuts off while the other side shows empty land', () => {

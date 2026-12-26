@@ -1,17 +1,23 @@
-import { memo, useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import type { Group, Mesh } from 'three';
 import type { VehicleKind } from '../sim/data';
 import type { SimVehicle } from '../sim/engine';
 import { angleDifference, wheelSteering } from '../sim/vehicle-motion';
 import type { SimView } from '../ui/sim-client';
-import { FLEET_ORDER } from './crowd';
+import { arrivalPose, type Arrivals } from './arrival';
+import { toyRig } from './toy-rig';
+import type { VehicleScales } from './vehicle-scale';
 import { stepRotor, toolPulse } from './tool-motion';
 import { toyParts } from './toy-fleet';
 import { toyMaterial } from './toy-kit';
 import { STOCK_UPGRADES, type VehicleUpgrades } from './vehicle-appearance';
 
-const SIDES = [-1, 1];
+const turning = (kind: VehicleKind) =>
+  kind === 'excavator' ||
+  kind === 'crane' ||
+  kind === 'baler' ||
+  kind === 'blower' ||
+  kind === 'mixer';
 
 /** Angle a tool turns through for a full kick, about x. */
 const KICK: Record<VehicleKind, number> = {
@@ -37,6 +43,9 @@ export const OverviewVehicle = memo(function OverviewVehicle({
   interpolation,
   mark = 0,
   held = false,
+  arrivals,
+  scales,
+  id = vehicle?.id,
 }: {
   kind: VehicleKind;
   upgrades?: VehicleUpgrades;
@@ -47,20 +56,23 @@ export const OverviewVehicle = memo(function OverviewVehicle({
   mark?: number;
   /** In the player's hand, above its place on the floor. It throws no shadow of its own. */
   held?: boolean;
+  arrivals?: Arrivals;
+  scales?: VehicleScales;
+  id?: number;
 }) {
   const { attack, speed, traction, unique } = upgrades ?? vehicle?.upgrades ?? STOCK_UPGRADES;
   const parts = useMemo(
     () => toyParts(kind, { attack, speed, traction, unique }),
     [kind, attack, speed, traction, unique],
   );
-  const chassis = useRef<Group>(null),
-    wheels = useRef<(Mesh | null)[]>([]),
-    upper = useRef<Group>(null),
-    tool = useRef<Group>(null),
-    reel = useRef<Group>(null),
-    load = useRef<Group>(null);
   const motion = useRef({ rotor: { speed: 0, angle: 0 }, last: -1, x: 0, z: 0, vx: 0, vz: 0 });
+  const landing = useMemo(() => arrivalPose(Infinity), []);
   const material = useMemo(() => toyMaterial(mark), [mark]);
+  const rig = useMemo(() => toyRig(kind, parts, material, held), [kind, parts, material, held]);
+  const { chassis, upper, tool, reel, load, wheels } = rig;
+  useLayoutEffect(() => {
+    if (id !== undefined && scales) return scales.register(id, rig);
+  }, [id, scales, rig]);
   useEffect(() => () => material.dispose(), [material]);
 
   useFrame(() => {
@@ -71,6 +83,15 @@ export const OverviewVehicle = memo(function OverviewVehicle({
     const m = motion.current;
     const dt = m.last < 0 ? 0 : Math.max(0, Math.min(6, now - m.last)) / 60;
     m.last = now;
+    if (arrivals && id !== undefined) {
+      // Land before the clearance pass so the sideways rock and squash are
+      // measured along with the moving parts, even beside a stack or teammate.
+      arrivalPose(arrivals.live.get(id)?.time ?? Infinity, landing);
+      const wide = 1 / Math.sqrt(landing.tall);
+      chassis.scale.set(wide, landing.tall, wide);
+      chassis.position.y = landing.height;
+      chassis.rotation.z = landing.rock;
+    }
     if (v) {
       // The links of the tracks are painted on, and pass by as the vehicle travels.
       material.uniforms.uTravel.value.set(
@@ -78,22 +99,18 @@ export const OverviewVehicle = memo(function OverviewVehicle({
         v.prightTravel + (v.rightTravel - v.prightTravel) * alpha,
       );
       const steer = v.psteer + (v.steer - v.psteer) * alpha;
-      SIDES.forEach((side, i) => {
-        const wheel = wheels.current[i];
-        if (wheel) wheel.rotation.y = wheelSteering(steer, side, parts.axle.z < 0);
+      wheels.forEach((wheel, i) => {
+        wheel.rotation.y = wheelSteering(steer, i ? 1 : -1, parts.axle.z < 0);
       });
-    }
-    if (chassis.current && v) {
-      chassis.current.rotation.x = v.ppitch + (v.pitch - v.ppitch) * alpha - kick * 0.024;
-      chassis.current.rotation.z = v.proll + (v.roll - v.proll) * alpha;
-      chassis.current.position.y = -kick * 0.036;
-    }
-    if (upper.current && v) {
+      chassis.rotation.x = v.ppitch + (v.pitch - v.ppitch) * alpha - kick * 0.024;
+      chassis.rotation.z = v.proll + (v.roll - v.proll) * alpha;
+      chassis.position.y = -kick * 0.036;
+
       const heading = v.pangle + angleDifference(v.angle, v.pangle) * alpha;
       const aim = v.ptoolAngle + angleDifference(v.toolAngle, v.ptoolAngle) * alpha;
-      upper.current.rotation.y = turning(kind) ? angleDifference(aim, heading) : 0;
+      upper.rotation.y = turning(kind) ? angleDifference(aim, heading) : 0;
     }
-    if (reel.current && v) {
+    if (parts.reel && v) {
       const busy = v.state === 'attacking';
       const pace =
         kind === 'blower'
@@ -108,74 +125,27 @@ export const OverviewVehicle = memo(function OverviewVehicle({
               ? 14
               : v.speed * 3;
       stepRotor(m.rotor, pace, dt);
-      reel.current.rotation[kind === 'blower' || kind === 'mixer' ? 'z' : 'x'] = m.rotor.angle;
+      reel.rotation[kind === 'blower' || kind === 'mixer' ? 'z' : 'x'] = m.rotor.angle;
     }
-    if (tool.current) {
+    if (parts.tool) {
       const back = kind === 'baler' || kind === 'mixer' ? kick * 0.2 : 0;
       const [x, y, z] = parts.toolAt;
-      tool.current.position.set(x, y, z - back);
-      tool.current.rotation.x = kick * KICK[kind];
-      if (kind === 'bulldozer' && v) tool.current.rotation.y = v.steer * 0.143;
+      tool.position.set(x, y, z - back);
+      tool.rotation.x = kick * KICK[kind];
+      if (kind === 'bulldozer' && v) tool.rotation.y = v.steer * 0.143;
     }
-    if (load.current && v) {
+    if (parts.load && v) {
       // The load lags behind the crane and settles under its own weight.
       m.vx += dt * (-0.236 * v.acceleration + kick * 28 - 16 * m.x - 3.1 * m.vx);
       m.vz += dt * (-0.97 * v.yawRate - 16 * m.z - 3.1 * m.vz);
       m.x += dt * m.vx;
       m.z += dt * m.vz;
-      load.current.rotation.set(
+      load.rotation.set(
         kick * 0.17 + Math.tanh(m.x * 5) * 0.2 - v.pitch,
         0,
         Math.tanh(m.z * 6) * 0.18 - v.roll,
       );
     }
   });
-  const solid = {
-    material,
-    castShadow: !held,
-    receiveShadow: true,
-    dispose: null,
-    renderOrder: FLEET_ORDER,
-  };
-  const spinning = parts.reel && (
-    <group ref={reel} position={parts.reelAt}>
-      <mesh geometry={parts.reel} {...solid} />
-    </group>
-  );
-  const inTool = kind === 'harvester' || kind === 'blower';
-  return (
-    <group ref={chassis}>
-      <mesh geometry={parts.base} {...solid} />
-      {parts.wheel &&
-        SIDES.map((side, i) => (
-          <mesh
-            key={side}
-            ref={(wheel) => void (wheels.current[i] = wheel)}
-            geometry={parts.wheel}
-            position={[side * parts.axle.x, parts.axle.y, parts.axle.z]}
-            {...solid}
-          />
-        ))}
-      <group ref={upper} position={parts.upperAt}>
-        {parts.upper && <mesh geometry={parts.upper} {...solid} />}
-        <group ref={tool} position={parts.toolAt} scale={parts.toolScale}>
-          {parts.tool && <mesh geometry={parts.tool} {...solid} />}
-          {inTool && spinning}
-          {parts.load && (
-            <group ref={load} position={parts.loadAt}>
-              <mesh geometry={parts.load} {...solid} />
-            </group>
-          )}
-        </group>
-      </group>
-      {!inTool && spinning}
-    </group>
-  );
+  return <primitive object={chassis} dispose={null} />;
 });
-
-const turning = (kind: VehicleKind) =>
-  kind === 'excavator' ||
-  kind === 'crane' ||
-  kind === 'baler' ||
-  kind === 'blower' ||
-  kind === 'mixer';

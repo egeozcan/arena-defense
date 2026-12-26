@@ -492,7 +492,8 @@ function kerbs(k: PropKit, w: number, road: number, oily: (x: number, z: number)
     );
   }
 }
-/** The sand was tipped on the slabs, and its rim still stands where no wheel has crossed it. */
+/** The sand is driveable ground. Keep its relief below the running gear and
+ * the ground plane used by low balloons, including at the corners. */
 function sandbank(k: PropKit, w: number, d: number) {
   const [half, deep] = [w * 0.12, d * 0.21],
     [cx, cz] = [w * 0.5, d * 0.79 + 0.5];
@@ -516,7 +517,7 @@ function sandbank(k: PropKit, w: number, d: number) {
       const wheel = z < cz - deep + 1 ? Math.min(...crossed.map((at) => Math.abs(x - at))) : 9;
       // It runs out low at both ends, where the bed meets the edge of the yard.
       const end = 0.34 + 0.66 * Math.min(1, Math.max(0, (cz + deep * 0.8 - z) / 4));
-      const heave = 0.42 + 0.12 * Math.sin(x * 1.3 + z * 0.9) + 0.07 * Math.sin(x * 3.1 - z * 2.3);
+      const heave = 0.15 + 0.05 * Math.sin(x * 1.3 + z * 0.9) + 0.03 * Math.sin(x * 3.1 - z * 2.3);
       const gap = Math.min(1, Math.max(0, (wheel - 0.7) / 1.8));
       return heave * end * gap * gap * (3 - 2 * gap);
     },
@@ -524,9 +525,9 @@ function sandbank(k: PropKit, w: number, d: number) {
   );
   // What the blade has pushed together stands in the corners that no wheel needs.
   for (const [x, z, r, h] of [
-    [cx - half * 0.66, cz + deep * 0.6, 2.3, 1.15],
-    [cx - half * 0.26, cz + deep * 0.76, 1.5, 0.6],
-    [cx + half * 0.74, cz + deep * 0.7, 1.7, 0.8],
+    [cx - half * 0.66, cz + deep * 0.6, 2.3, 0.32],
+    [cx - half * 0.26, cz + deep * 0.76, 1.5, 0.19],
+    [cx + half * 0.74, cz + deep * 0.7, 1.7, 0.27],
   ])
     k.mound(x, 0, z, r, h, { color: '#d9b27a', made: 'stone', lump: 0.05 });
 }

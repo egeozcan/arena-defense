@@ -8,6 +8,7 @@ import { angleDifference } from '../sim/vehicle-motion';
 import { driverEye, driverSide, driverViewAngle, type DriverInput } from '../sim/vehicle-pilot';
 import { useCalm } from './motion';
 import { RETICLE } from './cockpit-kit';
+import { DRIVER_NEAR } from './cab-depth';
 import type { DriverRig } from './driver-rig';
 
 export function DriverCamera({
@@ -83,6 +84,8 @@ export function DriverCamera({
       size.width,
       size.height,
     );
+    // The glass pass sorts along this frame's view before Three walks the scene.
+    c.updateMatrixWorld();
   });
-  return <PerspectiveCamera ref={camera} makeDefault fov={76} near={0.06} far={320} />;
+  return <PerspectiveCamera ref={camera} makeDefault fov={76} near={DRIVER_NEAR} far={320} />;
 }

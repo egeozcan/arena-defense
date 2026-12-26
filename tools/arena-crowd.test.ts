@@ -47,7 +47,7 @@ test('the front row stands clear of itself and passes before the mass behind it'
     }
 });
 
-test('a balloon round a vehicle is never in front, and one that is down for a while is', () => {
+test('crowd ranking can exclude one balloon and prioritize a temporarily lowered one', () => {
   const { crowd } = pile((i) => (i === 59 ? -1 : i === 22 ? 100 : 0));
   assert.equal(crowd.front[59], 0);
   assert.equal(crowd.front[22], 1);
@@ -88,10 +88,9 @@ test('only vehicles that overlap get a name, and it covers neither of them', () 
   assert.deepEqual([...map.crossed()].sort(), [1, 2]);
   assert.equal(map.crossed(new Set(), 2).size, 0);
   const tag: Tag = { id: 1, u: 0, v: 0, aside: 0, lift: 0 };
-  placeTag(tag, 3, 1.2, map, [], () => 0);
-  const seen = map.cover(1, tag.aside - 1.5, tag.aside + 1.5, tag.lift - 0.6, tag.lift + 0.6);
-  assert.equal(seen.others, 0);
-  assert.ok(seen.own < 0.1);
+  assert.equal(placeTag(tag, 3, 1.2, map), true);
+  for (let u = -1.5; u <= 1.5; u += 0.1)
+    for (let v = -0.6; v <= 0.6; v += 0.1) assert.equal(map.at(tag.aside + u, tag.lift + v), -1);
 });
 
 test('what stands in the way of a vehicle is named, unless the arena itself is', () => {

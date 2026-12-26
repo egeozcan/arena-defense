@@ -71,6 +71,34 @@ export const jet = (cone: number, age: number) =>
  */
 export const LAY = { face: 0, floor: 1, drop: 2, behind: 3 } as const;
 
+/** Split a billboard where its lower edge meets the floor. Above that line
+ * it keeps its normal depth. Below it only the depth follows the floor, so
+ * the picture stays whole without bringing it forward through a cab. */
+export function spritePlane() {
+  const geometry = new InstancedBufferGeometry();
+  geometry.setAttribute(
+    'position',
+    new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0], 3),
+  );
+  geometry.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4]);
+  return geometry;
+}
+
+export const floorBillboard = /* glsl */ `
+  vec3 aboveFloor(inout vec2 p, vec2 limits, vec2 size, float angle, float height, float forward) {
+    // Include the small ridges of sand and stone on top of the arena floor.
+    const float ground = 0.32;
+    vec2 side = vec2(cos(angle), sin(angle)) * size.x;
+    vec2 up = vec2(-sin(angle), cos(angle)) * size.y;
+    vec3 rise = viewMatrix[1].xyz;
+    float base = height + p.x * dot(rise.xy, side) + forward * rise.z;
+    float stepUp = dot(rise.xy, up);
+    if (position.y == 0.0)
+      p.y = clamp((ground - base) / max(stepUp, 0.0001), limits.x, limits.y);
+    float below = max(0.0, ground - base - p.y * stepUp);
+    return vec3(side * p.x + up * p.y, forward + below / max(rise.z, 0.01));
+  }`;
+
 // Display-space colour channels. Sprites and balloons are painted after tone mapping,
 // so a balloon has exactly the colour of its icon in the interface.
 const parsed = new Map<string, readonly [number, number, number]>();
@@ -85,6 +113,7 @@ export function rgb(hex: string) {
 }
 
 const vertexShader = /* glsl */ `
+  ${floorBillboard}
   attribute vec3 aAt;
   attribute vec3 aSize;
   attribute vec4 aColor;
@@ -101,7 +130,9 @@ const vertexShader = /* glsl */ `
     vec4 view;
     if (aStyle.w < 0.5 || aStyle.w > 2.5) {
       view = modelViewMatrix * vec4(aAt, 1.0);
-      view.xy += vec2(c * corner.x - s * corner.y, s * corner.x + c * corner.y);
+      if (isOrthographic && aStyle.w > 2.5)
+        view.xyz += aboveFloor(vP, vec2(-1.0, 1.0), aSize.xy, aSize.z, aAt.y, 0.0);
+      else view.xy += vec2(c * corner.x - s * corner.y, s * corner.x + c * corner.y);
     } else if (aStyle.w < 1.5) {
       view = modelViewMatrix * vec4(aAt + vec3(c, 0.0, -s) * corner.x + vec3(s, 0.0, c) * corner.y, 1.0);
     } else {
@@ -418,12 +449,7 @@ export class SpriteBatch {
     private readonly limit: number,
     renderOrder: number,
   ) {
-    const geometry = new InstancedBufferGeometry();
-    geometry.setAttribute(
-      'position',
-      new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3),
-    );
-    geometry.setIndex([0, 1, 2, 0, 2, 3]);
+    const geometry = spritePlane();
     const attribute = (name: string, width: number) => {
       const value = new InstancedBufferAttribute(new Float32Array(limit * width), width);
       value.setUsage(DynamicDrawUsage);

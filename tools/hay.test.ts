@@ -280,6 +280,7 @@ test('carrier drops use the same terrain system and skip occupied landing spots'
     try {
       sim.wave = [
         { tick: 0, kind: 'carrier', layer: 1, fleeing: false, regen: false, armor: false },
+        { tick: 0, kind: 'basic', layer: 1, fleeing: false, regen: false, armor: false },
       ];
       sim.vehicles[0].attackTick = Infinity;
       sim.step();
@@ -301,6 +302,11 @@ test('carrier drops use the same terrain system and skip occupied landing spots'
         sim.tick = 2400;
         sim.step();
         assert.equal(sim.bales.length, initial + 1, 'no drops inside the chassis');
+        pin(sim, b, 25, 3, 14);
+        pin(sim, sim.balloons[1], 25, 0.8, 14);
+        sim.tick = 3600;
+        sim.step();
+        assert.equal(sim.bales.length, initial + 1, 'no drops inside a low balloon');
       } else assert.equal(initial, 0);
     } finally {
       sim.dispose();

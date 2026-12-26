@@ -21,42 +21,47 @@ export interface Tag {
   aside: number;
   lift: number;
 }
-const TURNS = 16;
-const FAR = [1.7, 2.2, 2.8, 3.5];
+const DIRECTIONS = Array.from({ length: 24 }, (_, i) => {
+  const turn = (i / 24) * Math.PI * 2;
+  return [Math.sin(turn), -Math.cos(turn)];
+});
 
-/**
- * Finds a place near its cab for a name `wide` by `tall` metres: off every other vehicle, off the
- * names that have a place already, and where it was before if that is still about as good.
- */
-export function placeTag(
-  tag: Tag,
-  wide: number,
-  tall: number,
-  map: FleetMap,
-  taken: readonly { u: number; v: number; wide: number; tall: number }[],
-  crowded: (left: number, right: number, bottom: number, top: number) => number,
-) {
+/** Try the previous position first. A name must fit in full, including its pointer.
+ * Hide it if every nearby position would cover the action or a panel. */
+export function placeTag(tag: Tag, wide: number, tall: number, map: FleetMap) {
+  const half = wide / 2,
+    high = tall / 2;
   const price = (aside: number, lift: number) => {
-    const [u, v] = [tag.u + aside, tag.v + lift];
-    const box = [u - wide / 2, u + wide / 2, v - tall / 2, v + tall / 2] as const;
-    const { own, others } = map.cover(tag.id, ...box);
-    let cost = others * 30 + own * 9 + Math.hypot(aside * 0.75, lift) + crowded(...box) * 0.35;
-    for (const o of taken)
-      if (Math.abs(o.u - u) < (o.wide + wide) / 2 && Math.abs(o.v - v) < (o.tall + tall) / 2)
-        cost += 40;
-    return cost;
-  };
-  let best = tag.aside || tag.lift ? price(tag.aside, tag.lift) - 1.5 : Infinity,
-    [aside, lift] = [tag.aside, tag.lift];
-  for (const far of FAR)
-    for (let i = 0; i < TURNS; i++) {
-      const turn = (i / TURNS) * Math.PI * 2,
-        // Names are wide, so beside the vehicle they have to stand further off.
-        a = Math.sin(turn) * (far + wide * 0.3),
-        l = -Math.cos(turn) * far;
-      const cost = price(a, l);
-      if (cost < best) [best, aside, lift] = [cost, a, l];
+    const u = tag.u + aside,
+      v = tag.v + lift;
+    if (map.occupied(u - half, u + half, v - high, v + high)) return Infinity;
+    const distance = Math.hypot(aside, lift);
+    // Prefer a pointer that meets the intended vehicle first.
+    for (let d = 0; d < distance; d += 0.3) {
+      const index = map.at(u - (aside * d) / distance, v - (lift * d) / distance);
+      if (index >= 0) return distance + (map.patches[index].id === tag.id ? 0 : 4);
     }
+    return distance;
+  };
+  let { aside, lift } = tag;
+  let best = aside || lift ? price(aside, lift) - 1 : Infinity;
+  for (let far = 0.85; far <= 5 && far < best; far += 0.4) {
+    for (const [x, y] of DIRECTIONS) {
+      const a = x * (far + half),
+        l = y * (far + high);
+      const cost = price(a, l);
+      if (cost < best) {
+        best = cost;
+        aside = a;
+        lift = l;
+      }
+    }
+  }
+  if (!Number.isFinite(best)) return false;
   tag.aside = aside;
   tag.lift = lift;
+  const u = tag.u + aside,
+    v = tag.v + lift;
+  map.reserve(u - half, u + half, v - high, v + high);
+  return true;
 }

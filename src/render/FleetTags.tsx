@@ -14,7 +14,7 @@ import {
   type OrthographicCamera,
 } from 'three';
 import type { OwnedVehicle } from '../sim/data';
-import type { SimView } from '../ui/sim-client';
+import { FRAME } from './fleet-map';
 import { fleetNames, placeTag, type Tag } from './fleet-names';
 import { LETTERING, letteringReady } from './fonts';
 import { useCalm } from './motion';
@@ -117,26 +117,18 @@ const [cab, right, up] = [new Vector3(), new Vector3(), new Vector3()];
 /** Names, as in the fleet rail, for vehicles whose outlines run into each other. One draw call. */
 export function FleetTags({
   fleet,
-  sim,
   outline,
   held,
 }: {
   fleet: readonly Pick<OwnedVehicle, 'id' | 'kind'>[];
-  sim: SimView | null;
   outline: FleetOutline;
   /** The vehicle on the pointer, which needs no name. */
   held?: number;
 }) {
   const calm = useCalm();
   const tags = useMemo(makeTags, []);
-  const known = useRef(
-    new Map<
-      number,
-      Tag & { x: number; y: number; shown: number; since: number; crossed: boolean }
-    >(),
-  );
+  const known = useRef(new Map<number, Tag & { shown: number; since: number; crossed: boolean }>());
   const crossed = useRef(new Set<number>());
-  const planned = useRef(0);
   const drawn = useRef({ key: '', widths: [] as number[], size: 14, lettered: false });
   const names = [...fleetNames(fleet)];
   const list = useRef(names);
@@ -178,7 +170,7 @@ export function FleetTags({
     tags.sheet.needsUpdate = true;
   }
 
-  useFrame(({ camera, size, gl, clock }, delta) => {
+  useFrame(({ camera, size, gl }, delta) => {
     const ratio = gl.getPixelRatio();
     const { mesh, place, look } = tags;
     const zoom = (camera as OrthographicCamera).zoom;
@@ -197,8 +189,6 @@ export function FleetTags({
             v: 0,
             aside: 0,
             lift: 0,
-            x: 0,
-            y: 0,
             shown: 0,
             since: 0,
             crossed: false,
@@ -220,54 +210,32 @@ export function FleetTags({
     up.setFromMatrixColumn(camera.matrixWorld, 1);
     const { widths, size: letters } = drawn.current;
     const tall = letters + 9;
-    const plan = clock.elapsedTime - planned.current > 0.4;
-    if (plan) planned.current = clock.elapsedTime;
-    const taken: { u: number; v: number; wide: number; tall: number }[] = [];
-    const crowded = (left: number, rightmost: number, bottom: number, top: number) => {
-      let many = 0;
-      for (const b of sim?.balloons ?? []) {
-        const u = b.x * right.x + b.y * right.y + b.z * right.z,
-          v = b.x * up.x + b.y * up.y + b.z * up.z;
-        if (u > left && u < rightmost && v > bottom - 0.4 && v < top + 0.4) many++;
-      }
-      return many;
-    };
     let count = 0;
     list.current.forEach(([id], row) => {
       const tag = known.current.get(id),
         model = outline.models.get(id);
-      if (!tag || !model || tag.shown <= 0 || count >= LIMIT) return;
-      cab.setFromMatrixPosition(model.matrixWorld);
-      cab.y += 1;
+      if (!tag || !model || id === held || tag.shown <= 0 || count >= LIMIT) return;
+      cab.set(0, 1.2, 0).applyMatrix4(model.matrixWorld);
       const corner = outline.group.matrixWorld.elements;
       [tag.u, tag.v] = [
         (cab.x - corner[12]) * right.x + cab.y * right.y + (cab.z - corner[14]) * right.z,
         (cab.x - corner[12]) * up.x + cab.y * up.y + (cab.z - corner[14]) * up.z,
       ];
       const wide = widths[row] + 18;
-      if (plan || !(tag.aside || tag.lift))
-        placeTag(tag, wide / zoom, tall / zoom, outline.map, taken, crowded);
-      taken.push({
-        u: tag.u + tag.aside,
-        v: tag.v + tag.lift,
-        wide: (wide + 6) / zoom,
-        tall: (tall + 6) / zoom,
-      });
-      // A name that finds a better place glides there.
-      const glide = calm || !(tag.x || tag.y) ? 1 : 1 - Math.exp(-Math.min(delta, 0.1) * 9);
-      tag.x += (tag.aside - tag.x) * glide;
-      tag.y += (tag.lift - tag.y) * glide;
-      // From the middle of the screen, upward.
       cab.project(camera);
+      if (Math.abs(cab.x) > 1 || Math.abs(cab.y) > 1) return;
+      // The nib sticks out 7 px. Validate the drawn position every frame, including during
+      // fades. Never glide across a vehicle to get to a clear slot on the other side.
+      if (!placeTag(tag, (wide + 16) / zoom, (tall + 16) / zoom, outline.map)) return;
       const i = count++;
       place.setXYZW(
         i,
-        (cab.x * size.width) / 2 + tag.x * zoom,
-        (cab.y * size.height) / 2 + tag.y * zoom,
+        (cab.x * size.width) / 2 + tag.aside * zoom,
+        (cab.y * size.height) / 2 + tag.lift * zoom,
         wide / 2,
         tall / 2,
       );
-      look.setXYZW(i, -tag.x * zoom, -tag.y * zoom, row, calm ? 1 : tag.shown);
+      look.setXYZW(i, -tag.aside * zoom, -tag.lift * zoom, row, calm ? 1 : tag.shown);
     });
     mesh.geometry.instanceCount = count;
     mesh.visible = count > 0;
@@ -276,6 +244,6 @@ export function FleetTags({
     uniforms.uScreen.value.set(size.width, size.height);
     uniforms.uRatio.value = ratio;
     uniforms.uRows.value = list.current.length;
-  });
+  }, FRAME.names);
   return <primitive object={tags.mesh} />;
 }

@@ -225,7 +225,10 @@ reach and rings for those too high. Fullscreen, mute and pause stay at top right
 driving and is always in the pause menu.
 
 The view stays readable: the next balloon first, the tool second, the road third. Balloons that come close without being in
-front of the tool give way, and bursts throw their scraps down and outwards, away from the reticle.
+front of the tool give way, and bursts throw their scraps down and outwards, away from the reticle. Neighbouring
+machines retract their tools before they reach the cab. The dashboard and the driver's own tools keep their
+depth order in front of nearby scenery. Looking back in the harvester shows the low deck and cutter, with
+the tall grain tank and exhaust visible only from outside.
 
 What the tool does can be seen: a spray cone with droplets, a bale leaving the chute, rings of air, the hook and the bucket
 swinging to the point they hit, a blob of concrete. Balloons burst into curved scraps of rubber. The cab leans into
@@ -298,9 +301,10 @@ abilities already say in words what to do.
 
 **Settled after the last review.** These points override the frames where they differ.
 
-- **Vehicles stay solid in a crowd.** Balloons in front of a vehicle are cut away around its outline instead of turning glassy.
-  Only the front row shows armor straps, wings and regrowth; the rows behind merge into one calm mass. Vehicles that
-  overlap carry a small tag with the name from the rail.
+- **Vehicles stay readable in a crowd.** A balloon behind a machine disappears behind its solid parts. A balloon
+  passing in front of a cab softens as a whole, keeping its rim, fins and badges together. The front row shows
+  the clearest armor straps, wings and regrowth. When two vehicles overlap on screen, their names from the rail
+  appear in nearby clear space. A name waits if it would cover a vehicle, a balloon, another name or a panel.
 - **Placing shows the real toy** in its final size and outline, lifted a little, on a footprint that lies on the floor under it. The
   outline is mint where it fits and coral where it does not. After each landing the next parked vehicle comes into the hand,
   and the plate says "Next: crane" while more wait. "To the arena" does the same when something is parked.
@@ -393,9 +397,11 @@ vehicles: moulded, painted, chunky, lit from above.
   ability keys, fleet side); a panel that moves has to move there too. Zooming, panning or an armed ability stops the
   camera, and a setting turns it off. From above, vehicles are **simple toys of their own** (`toy-fleet.ts`): one signature
   body colour, white cab roof, dark running gear, no decals, nothing thinner than about 1.5 px, and one broad part per upgrade
-  path. The detailed models belong to the garage and the driving view. Vehicles are 1.25 times their size with an
-  ink and cream outline **each**, so neighbours never fuse, and **no balloon, scrap or ring ever covers them**; a balloon in
-  front of a vehicle turns to glass. **Every kind of balloon has an outline of its own**, the same from above
+  path. The detailed models belong to the garage and the driving view. Vehicles grow to 1.32 times their size in
+  open space. At close quarters the tools retract and each vehicle fits the space left by its neighbours, walls and
+  live obstacles. The fit includes steering, recoil and swinging loads. Each vehicle has its own ink outline, with
+  a second coloured line for placement and abilities. Debris stays beneath the balloons and clear of the fleet.
+  **Every kind of balloon has an outline of its own**, the same from above
   (`balloon-sprites.ts`), from the cab (`balloon-batch.ts`) and in the interface (`BalloonIcon.tsx`): plain ones are round,
   layers are five petals round the next colour, armor is a bolted steel box, a high-flyer is a pointed dart with fins and a
   white arrow, a hay carrier has an angry face, a tuft of straw and its crate. Added armor is a steel belt that sticks out on both

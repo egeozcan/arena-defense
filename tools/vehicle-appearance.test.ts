@@ -9,7 +9,7 @@ import {
 } from '../src/render/vehicle-appearance';
 import { ChassisUpgrades, ToolUpgrades, TractionUpgrades } from '../src/render/vehicle-upgrades';
 
-function mounts(kind: VehicleKind, upgrades: VehicleUpgrades) {
+function mounts(kind: VehicleKind, upgrades: VehicleUpgrades, cockpit = false) {
   const names = new Set<string>();
   function walk(node: ReactNode): void {
     if (Array.isArray(node)) node.forEach(walk);
@@ -18,11 +18,20 @@ function mounts(kind: VehicleKind, upgrades: VehicleUpgrades) {
       walk(node.props.children);
     }
   }
-  walk(ChassisUpgrades({ kind, upgrades }));
+  walk(ChassisUpgrades({ kind, upgrades, cockpit }));
   walk(ToolUpgrades({ kind, upgrades }));
   walk(TractionUpgrades({ kind, tier: upgrades.traction }));
   return names;
 }
+
+test('looking back keeps the rear cutter in sight with the upgraded engine behind the seat', () => {
+  const upgrades = { ...STOCK_UPGRADES, unique: 5, speed: 2 };
+  const outside = mounts('harvester', upgrades);
+  const inside = mounts('harvester', upgrades, true);
+  assert.ok(outside.has('speed-intake'));
+  assert.ok(!inside.has('speed-intake'));
+  assert.ok(inside.has('specialist-rear-header'));
+});
 
 for (const kind of Object.keys(VEHICLES) as VehicleKind[]) {
   test(`${kind}: every tier adds hardware and changes paint without removing earlier upgrades`, () => {

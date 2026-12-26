@@ -542,12 +542,14 @@ export function EngineDeck({
   speedTier,
   vehicle,
   sim,
+  cockpit = false,
 }: {
   kind: VehicleKind;
   paint: string;
   speedTier: number;
   vehicle?: SimVehicle;
   sim?: SimView;
+  cockpit?: boolean;
 }) {
   const crawler = kind === 'crane' || kind === 'excavator';
   const tracked = crawler || kind === 'bulldozer';
@@ -577,8 +579,9 @@ export function EngineDeck({
       />
       {crawler && <EngineHump paint={paint} />}
       {kind === 'excavator' && <Counterweight paint={paint} kind={kind} />}
-      {kind === 'harvester' && <GrainTank paint={paint} stack={speedTier < 2} />}
-      {!truck && speedTier < 2 && <Stack kind={kind} />}
+      {/* Looking back from the seat, the tank and stack stand directly in front of the eye. */}
+      {!cockpit && kind === 'harvester' && <GrainTank paint={paint} stack={speedTier < 2} />}
+      {!cockpit && !truck && speedTier < 2 && <Stack kind={kind} />}
       {kind !== 'crane' && kind !== 'excavator' && <Radiator kind={kind} tracked={tracked} />}
       <Paint
         position={[0, tracked ? 0.936 : 0.667, rear]}

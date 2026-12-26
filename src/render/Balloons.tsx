@@ -1,17 +1,25 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Vector3, type OrthographicCamera } from 'three';
-import { BALLOONS, type Arena, type OwnedVehicle, type Run } from '../sim/data';
+import {
+  BALLOONS,
+  cabHeight,
+  vehicleRadius,
+  type Arena,
+  type BalloonKind,
+  type OwnedVehicle,
+  type Run,
+} from '../sim/data';
 import type { Balloon } from '../sim/engine';
 import type { SimView } from '../ui/sim-client';
 import { BalloonBatch } from './balloon-batch';
 import { balloonLift, balloonSize, type BalloonDrawer } from './balloon-look';
-import { BalloonSprites } from './balloon-sprites';
+import { BALLOON_FRONT, BalloonSprites } from './balloon-sprites';
 import { clearOfVehicles, Crowd } from './crowd';
 import type { CabView } from './cab-view';
 import { gatePlans } from './gates';
 import { aimedAt, type Aim } from './AimFx';
-import type { FleetMap } from './fleet-map';
+import { FRAME, type FleetMap } from './fleet-map';
 import { useCalm } from './motion';
 import { reaches, reachOf } from './reach';
 import { LAY, SHAPE, SpriteBatch } from './sprites';
@@ -21,7 +29,28 @@ const AMBER = '#ffb01f';
 // The land around the arena lies below its floor.
 const OUTSIDE = -0.6;
 const SHADE = '#1d1730';
-const BOTH = [true, false];
+const reachRing = (width: number, height: number, unreachable: number) =>
+  Math.max(width, height) * 1.68 * (1.35 - 0.35 * unreachable);
+
+/** Leave room for the whole picture, including the stroke, fins, crate and countdown. */
+function reserveBalloon(
+  map: FleetMap,
+  zoom: number,
+  b: { kind: BalloonKind; fleeing: boolean },
+  u: number,
+  v: number,
+  width: number,
+  height: number,
+  unreachable: number,
+  timer = 0,
+) {
+  const pad = 4 / zoom;
+  const ring = Math.max(timer, unreachable > 0.02 ? reachRing(width, height, unreachable) : 0);
+  const half = Math.max(ring, width * (b.fleeing ? 1.8 : b.kind === 'high' ? 1.55 : 1.25)) + pad;
+  const top = Math.max(ring, height * (b.kind === 'carrier' ? 1.55 : 1.25)) + pad;
+  const bottom = Math.max(ring, height * (b.kind === 'carrier' ? 2.4 : 1.35)) + pad;
+  map.reserve(u - half, u + half, v - bottom, v + top);
+}
 /** Ticks a balloon stays down: after a blower or a crane, and after a gust. */
 const SHORT_STAY = 300,
   LONG_STAY = 600;
@@ -32,17 +61,15 @@ function useBatches(limit: number, coarse: boolean) {
     const made = {
       balloons,
       floor: new SpriteBatch(limit * 2 + 60, 1),
-      air: new SpriteBatch(limit * 3, 3),
+      air: new SpriteBatch(limit * 3, coarse ? 2.4 : 3),
+      coarse,
     };
-    if (coarse) {
-      clearOfVehicles(made.air.mesh);
-      clearOfVehicles(made.floor.mesh);
-    }
+    if (coarse) clearOfVehicles(made.floor.mesh);
     return made;
   }, [limit, coarse]);
   useEffect(
     () => () => {
-      for (const batch of Object.values(batches)) batch.dispose();
+      for (const batch of [batches.balloons, batches.air, batches.floor]) batch.dispose();
     },
     [batches],
   );
@@ -55,7 +82,7 @@ type Batches = ReturnType<typeof useBatches>;
  * `load` is how far a crate hangs below the balloon.
  */
 function marks(
-  { floor, air }: Batches,
+  { floor, air, coarse }: Batches,
   x: number,
   y: number,
   z: number,
@@ -83,8 +110,8 @@ function marks(
     0.38 + 0.4 * Math.exp(-bottom * 0.42),
   );
   if (unreachable > 0.02) {
-    const ring = Math.max(width, height) * 1.68 * (1.35 - 0.35 * unreachable);
-    air.add(SHAPE.marker, LAY.face, x, y, z, ring, ring, AMBER, unreachable);
+    const ring = reachRing(width, height, unreachable);
+    air.add(SHAPE.marker, LAY.behind, x, y, z, ring, ring, AMBER, unreachable);
     const top = y - Math.max(ring * 0.98, load ? height + load : 0);
     if (top > ground + 0.3)
       air.add(
@@ -101,7 +128,7 @@ function marks(
     floor.add(SHAPE.dot, LAY.floor, x, ground + 0.09, z, 0.42, 0.42, AMBER, unreachable);
   }
   const plus = Math.min(0.36, width * 0.42);
-  if (regen > 0.02)
+  if (!coarse && regen > 0.02)
     air.add(
       SHAPE.plus,
       LAY.face,
@@ -124,6 +151,7 @@ interface Mark {
   shade: number;
   front: boolean;
   lift: number;
+  veil: number;
   /** When its current stay near the floor ends, and how long that is, in ticks. */
   lowered: number;
   stay: number;
@@ -160,6 +188,8 @@ export function BalloonInstances({
   const view = useMemo(
     () => ({
       crowd: new Crowd(LIMIT),
+      room: new Float32Array(LIMIT),
+      special: [] as number[],
       right: new Vector3(),
       up: new Vector3(),
       toward: new Vector3(),
@@ -184,29 +214,33 @@ export function BalloonInstances({
     if (overview) {
       camera.matrixWorld.extractBasis(right, up, toward);
       crowd.begin();
-      for (const b of sim.balloons) {
-        const [u, v] = [
-          b.x * right.x + b.y * right.y + b.z * right.z,
-          b.x * up.x + b.y * up.y + b.z * up.z,
-        ];
+      for (const [i, b] of sim.balloons.entries()) {
+        const x = b.px + (b.x - b.px) * alpha,
+          z = b.pz + (b.z - b.pz) * alpha;
+        const y = b.py + (b.y - b.py) * alpha;
+        const radius = BALLOONS[b.kind].radius;
+        // Give back the overview enlargement where a balloon brushes a chassis.
+        let room = 1;
+        for (const v of sim.vehicles) {
+          if (y - radius >= cabHeight(v)) continue;
+          const vx = v.px + (v.x - v.px) * alpha,
+            vz = v.pz + (v.z - v.pz) * alpha;
+          const gap = Math.hypot(x - vx, z - vz) - vehicleRadius(v) - radius;
+          room = Math.min(room, smooth(0, 1.25, gap));
+        }
+        view.room[i] = room;
+        const [width, height] = balloonSize(b.kind, room);
+        const grow = (fit - 1) * room;
         crowd.add(
-          b.x,
-          b.y,
-          b.z,
-          BALLOONS[b.kind].radius * 1.4 * fit,
+          x,
+          balloonLift(b.kind, y, room) + height * grow * 0.7,
+          z,
+          width * (1 + grow),
           b.kind === 'high',
           right,
           up,
           toward,
-          // The crescent left of a balloon round a vehicle is no place for its marks. One
-          // that is down for a while goes first: its ring has to be seen.
-          fleetMap.at(u, v) >= 0
-            ? -1
-            : b.lowerUntil > sim.tick
-              ? 3
-              : eased.current.get(b.id)?.front
-                ? 1
-                : 0,
+          b.lowerUntil > sim.tick ? 3 : eased.current.get(b.id)?.front ? 1 : 0,
         );
       }
       crowd.measure();
@@ -226,6 +260,7 @@ export function BalloonInstances({
         // Two that happen to meet stay whole; it takes a crowd to make a mass.
         shade: overview && !crowd.front[i] ? smooth(0.7, 1.5, crowd.near[i]) * 0.7 : 0,
         lift: overview ? crowd.lift[i] : 0,
+        veil: 0,
       };
       let mark = eased.current.get(b.id);
       if (!mark)
@@ -239,12 +274,12 @@ export function BalloonInstances({
       mark.front = overview && crowd.front[i] > 0;
       mark.lift = overview ? mark.lift + (goal.lift - mark.lift) * crowdEase : 0;
       mark.seen = frame.current;
-      const flying = b.kind === 'high';
       // Alone or in the first row a balloon is drawn large to be seen; those behind it shrink
       // to their true size.
       const back = mark.tight * mark.shade;
-      const boost = overview ? 1 - back * 0.7 : 0;
-      const grown = 1 + (fit - 1) * (1 - back);
+      const room = overview ? view.room[i] : 0;
+      const boost = room * (1 - back * 0.7);
+      const grown = 1 + (fit - 1) * room * (1 - back);
 
       const age = sim.effectTick - b.hitTick;
       const hit = b.hitTick === b.spawned && b.hp === b.maxHp ? 0 : Math.max(0, 1 - age / 14);
@@ -259,11 +294,34 @@ export function BalloonInstances({
       const x = b.px + (b.x - b.px) * alpha,
         z = b.pz + (b.z - b.pz) * alpha,
         y = balloonLift(b.kind, b.py + (b.y - b.py) * alpha, boost) + h * (grown - 1) * 0.7;
+      const left = b.lowerUntil - sim.tick - alpha;
+      const round = Math.max(width, height) * 1.5;
+      const unreachable = mark.reach * (1 - mark.shade);
+      if (overview) {
+        const u = x * right.x + y * right.y + z * right.z;
+        const v = x * up.x + y * up.y + z * up.z;
+        const depth = x * toward.x + y * toward.y + z * toward.z + BALLOON_FRONT * width;
+        const coverage = fleetMap.inFront(u, v, depth, width, height);
+        // Keep both silhouettes visible, even when a whole row passes in front of a cab.
+        const veil = smooth(0.28, 0.85, coverage);
+        mark.veil += (veil - mark.veil) * (calm ? 1 : ease);
+        reserveBalloon(
+          fleetMap,
+          camera.zoom,
+          b,
+          u,
+          v,
+          width,
+          height,
+          unreachable,
+          left > 0 ? round : 0,
+        );
+      }
       balloons.add(
-        { ...b, heading: Math.atan2(b.dx, b.dz) },
-        x + toward.x * mark.lift,
-        y + toward.y * mark.lift,
-        z + toward.z * mark.lift,
+        { ...b, heading: Math.atan2(b.dx, b.dz), sortLift: mark.lift },
+        x,
+        y,
+        z,
         width,
         height,
         calm ? 0 : Math.sin(sim.tick / 90 + b.id) * 0.09,
@@ -273,9 +331,9 @@ export function BalloonInstances({
         seat ? seat.mark : aimedAt(aim.current, b) ? 2 : mark.outline * (1 - mark.tight * 0.55),
         b.regen ? 1 : 0,
         b.id,
-        flying ? Math.max(0.55, mark.tight) : mark.tight,
+        mark.tight,
         mark.shade,
-        seat ? seat.glass : 0,
+        seat ? seat.glass : overview ? mark.veil : 0,
         seat ? 1 - seat.glass : 1,
       );
       marks(
@@ -287,7 +345,7 @@ export function BalloonInstances({
         height,
         b.kind === 'carrier' ? width * 1.15 : 0,
         0,
-        mark.reach * (1 - mark.shade),
+        unreachable,
         b.regen
           ? (1 - smooth(0.05, 0.4, mark.tight)) * (1 - mark.shade) * (1 - (seat?.glass ?? 0))
           : 0,
@@ -312,16 +370,14 @@ export function BalloonInstances({
             0.3,
           );
       }
-      const left = b.lowerUntil - sim.tick - alpha;
       if (!overview || left <= 0) return;
       if (mark.lowered !== b.lowerUntil) {
         mark.lowered = b.lowerUntil;
         mark.stay = left > SHORT_STAY ? LONG_STAY : SHORT_STAY;
       }
-      const round = Math.max(width, height) * 1.5;
       air.add(
         SHAPE.timer,
-        LAY.face,
+        LAY.behind,
         x,
         y,
         z,
@@ -332,17 +388,29 @@ export function BalloonInstances({
         left / mark.stay,
       );
     };
-    // In the driver's view the outlined and the glass ones go first: they are drawn twice.
-    for (const first of BOTH)
-      for (let i = 0; i < sim.balloons.length && i < LIMIT; i++)
-        if (!!cab?.special(sim.balloons[i].id) === first) draw(sim.balloons[i], i);
+    // The cab's glass and outlined passes use the leading instances. Glass
+    // blends back to front, independent of the order the balloons spawned in.
+    const count = Math.min(sim.balloons.length, LIMIT);
+    if (cab) {
+      const { special } = view;
+      special.length = 0;
+      toward.setFromMatrixColumn(camera.matrixWorld, 2);
+      const depth = (b: Balloon) =>
+        (b.px + (b.x - b.px) * alpha) * toward.x +
+        (b.py + (b.y - b.py) * alpha) * toward.y +
+        (b.pz + (b.z - b.pz) * alpha) * toward.z;
+      for (let i = 0; i < count; i++) if (cab.special(sim.balloons[i].id)) special.push(i);
+      special.sort((a, b) => depth(sim.balloons[a]) - depth(sim.balloons[b]));
+      for (const i of special) draw(sim.balloons[i], i);
+    }
+    for (let i = 0; i < count; i++) if (!cab?.special(sim.balloons[i].id)) draw(sim.balloons[i], i);
     if (eased.current.size > sim.balloons.length + 40)
       for (const [id, mark] of eased.current)
         if (mark.seen !== frame.current) eased.current.delete(id);
     balloons.commit(time, size.width, size.height, camera as OrthographicCamera);
     floor.commit();
     air.commit();
-  });
+  }, FRAME.balloons);
   return (
     <>
       <primitive object={batches.balloons.group} />
@@ -370,12 +438,14 @@ export function GatePreview({
   chevrons,
   overview,
   highlight,
+  fleetMap,
 }: {
   run: Run;
   arena: Arena;
   chevrons: boolean;
   overview: boolean;
   highlight: number | null;
+  fleetMap: FleetMap;
 }) {
   const batches = useBatches(16, overview);
   const calm = useCalm();
@@ -436,6 +506,12 @@ export function GatePreview({
         );
         const lost =
           overview && fleet.length > 0 && !fleet.some((reach) => reaches(reach, height, armor));
+        if (overview) {
+          const axes = camera.matrixWorld.elements;
+          const u = x * axes[0] + y * axes[1] + (z + along) * axes[2];
+          const v = x * axes[4] + y * axes[5] + (z + along) * axes[6];
+          reserveBalloon(fleetMap, camera.zoom, spawn, u, v, w, h, lost ? 1 : 0);
+        }
         marks(
           batches,
           x,
@@ -454,7 +530,7 @@ export function GatePreview({
     balloons.commit(time, size.width, size.height, camera as OrthographicCamera);
     floor.commit();
     air.commit();
-  });
+  }, FRAME.balloons);
   return (
     <>
       <primitive object={batches.balloons.group} />

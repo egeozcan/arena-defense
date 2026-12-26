@@ -1,5 +1,6 @@
 import { Color, Group, Mesh, PlaneGeometry, ShaderMaterial } from 'three';
 import type { VehicleKind } from '../sim/data';
+import { CAB_DEPTH } from './cab-depth';
 import {
   CHROME,
   CockpitKit,
@@ -149,6 +150,7 @@ const GLASS = {
     void main() {
       vAt = uv * 2.0 - 1.0;
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      ${CAB_DEPTH}
     }`,
   fragment: /* glsl */ `
     uniform vec3 uDust;

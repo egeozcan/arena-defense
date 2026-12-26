@@ -387,20 +387,16 @@ class Darkroom {
 
 const size = new Vector2();
 /**
- * Takes over drawing on high quality. `camera` films with a camera of its own; `look` may change
- * from frame to frame.
+ * Both quality settings draw at priority 1, after the screen-space passes.
+ * `camera` can film with a camera of its own and `look` may change from frame to frame.
  */
 export function Picture({ look, camera }: { look: Look | (() => Look); camera?: Camera }) {
   const rich = useQuality() === 'high';
-  return rich ? (
-    <Developed look={look} camera={camera} />
-  ) : camera ? (
-    <Plain camera={camera} />
-  ) : null;
+  return rich ? <Developed look={look} camera={camera} /> : <Plain camera={camera} />;
 }
 
-function Plain({ camera }: { camera: Camera }) {
-  useFrame(({ gl, scene }) => gl.render(scene, camera), 1);
+function Plain({ camera }: { camera?: Camera }) {
+  useFrame(({ gl, scene, camera: own }) => gl.render(scene, camera ?? own), 1);
   return null;
 }
 

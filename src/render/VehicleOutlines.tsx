@@ -15,13 +15,13 @@ import {
   ReplaceStencilOp,
   RGBAFormat,
   ShaderMaterial,
-  type Sphere,
   Vector2,
   Vector3,
 } from 'three';
 import { VEHICLES, type OwnedVehicle, type VehicleKind } from '../sim/data';
 import { FLEET_ORDER, markOf } from './crowd';
-import { FleetMap, surfaceDots } from './fleet-map';
+import { FRAME, FleetMap, surfaceDots } from './fleet-map';
+import type { SafeArea } from './ArenaScene';
 
 const BONES = 256; // Moving parts of the whole fleet; a vehicle has four to seven.
 // Corners within 1/13 m, a pixel or so, become one, which also rounds the normals.
@@ -51,8 +51,8 @@ const vertexShader = /* glsl */ `
       texelFetch(uBones, ivec2(2, row), 0), texelFetch(uBones, ivec2(3, row), 0));
     mat4 toView = viewMatrix * world;
     vec4 view = toView * vec4(position, 1.0);
-    // A little nearer than the vehicle itself, or the floor would cut off the lower lines.
-    view.z += 0.4;
+    // Only the edge needs a small bias. A whole shell pulled forward paints through nearer cabs.
+    view.z += 0.01;
     gl_Position = projectionMatrix * view;
     vec2 push = (toView * vec4(normal, 0.0)).xy;
     gl_Position.xy += push / max(length(push), 1e-5) * uWidth * 2.0 / uScreen * gl_Position.w;
@@ -116,7 +116,7 @@ interface Ringed {
 /**
  * Keeps the fleet readable in the densest crowd: draws a line round every vehicle on its own,
  * also where two of them overlap. The vehicles mark their pixels in the stencil buffer, the
- * rings theirs, and balloons and pops leave both alone. Two draw calls each at the most.
+ * rings theirs. The depth test still lets a foreground balloon pass in front of both.
  */
 export class FleetOutline {
   readonly group = new Group();
@@ -161,17 +161,11 @@ export class FleetOutline {
     mesh.renderOrder = FLEET_ORDER + 0.1 * (line + 1);
     mesh.frustumCulled = false;
     mesh.raycast = () => {};
-    // World matrices are only final once the renderer has walked the scene.
-    if (!line) mesh.onBeforeRender = () => this.pose();
     this.group.add(mesh);
     return mesh;
   }
 
-  private posed = -1;
-  frame = 0;
   private pose() {
-    if (this.posed === this.frame) return;
-    this.posed = this.frame;
     let row = 0;
     for (const { parts } of this.ringed.values())
       for (const part of parts) part.matrixWorld.toArray(this.bones, row++ * 16);
@@ -187,22 +181,25 @@ export class FleetOutline {
   }
 
   update(fleet: readonly Listed[], width: number, height: number) {
-    this.frame++;
     this.screen.value.set(width, height);
-    let changed = false;
     for (const id of this.ringed.keys())
       if (!fleet.some((v) => v.id === id)) {
         this.drop(id);
-        changed = true;
       }
     for (const { id, kind, upgrades: u } of fleet) {
       const shape = `${kind}${u.attack}${u.speed}${u.traction}${u.unique}`,
         model = this.models.get(id),
         now = this.ringed.get(id);
-      if (now && now.shape === shape && now.model === model && now.parts.every((p) => p.parent))
+      const mark = markOf(fleet, id);
+      if (
+        now &&
+        now.shape === shape &&
+        now.model === model &&
+        now.rings[0].material.stencilRef === mark &&
+        now.parts.every((p) => p.parent)
+      )
         continue;
       if (now) this.drop(id);
-      changed = true;
       if (!model) continue;
       const parts: Mesh[] = [];
       model.traverseVisible((object) => {
@@ -210,24 +207,22 @@ export class FleetOutline {
       });
       let geometry = this.shapes.get(shape);
       if (!geometry) this.shapes.set(shape, (geometry = silhouette(parts)));
-      const rings = LINES.map((_, line) => this.ring(markOf(id), line, geometry, kind));
+      const rings = LINES.map((_, line) => this.ring(mark, line, geometry, kind));
       this.ringed.set(id, { shape, model, parts, rings });
     }
-    for (const [id, { rings }] of this.ringed) {
+    let row = 0;
+    for (const [id, { parts, rings }] of this.ringed) {
       const tint = this.tints.get(id),
         [line, news] = rings.map((ring) => ring.material.uniforms);
       news.uWidth.value = tint?.width ?? 0;
       // Ink where the line has a second one round it, or it would be lost between the two.
       line.uWidth.value = tint ? 1.9 : LINES[0].width;
       if (tint) news.uHue.value.setStyle(tint.hue, 'srgb-linear');
-    }
-    if (!changed) return;
-    let row = 0;
-    for (const { parts, rings } of this.ringed.values()) {
-      for (const mesh of rings) {
-        mesh.material.uniforms.uFirst.value = row;
-        mesh.visible = row + parts.length <= BONES;
-      }
+      const fits = row + parts.length <= BONES;
+      for (const mesh of rings) mesh.material.uniforms.uFirst.value = row;
+      rings[0].visible = fits;
+      // A zero-width shell still writes colour, depth and stencil at grazing angles.
+      rings[1].visible = fits && !!tint;
       row += parts.length;
     }
   }
@@ -236,27 +231,22 @@ export class FleetOutline {
   survey(right: Vector3, up: Vector3) {
     const { map, group } = this;
     map.begin();
+    toward.crossVectors(right, up);
+    group.updateWorldMatrix(true, false);
     corner.setFromMatrixPosition(group.matrixWorld);
-    for (const [id, { parts }] of this.ringed) {
+    for (const [id, { parts, model }] of this.ringed) {
+      // The renderer has not walked the scene yet. Use this frame's bones for both passes.
+      model.updateWorldMatrix(true, true);
       map.vehicle(id);
       for (const part of parts) {
         const dots = surfaceDots(part.geometry);
         for (let i = 0; i < dots.length; i += 3) {
           centre.fromArray(dots, i).applyMatrix4(part.matrixWorld).sub(corner);
-          map.dot(centre.dot(right), centre.dot(up));
+          map.dot(centre.dot(right), centre.dot(up), centre.dot(toward));
         }
       }
     }
-  }
-
-  /** Every solid part of the fleet as a ball, in world space. */
-  eachPart(visit: (centre: Vector3, radius: number) => void) {
-    for (const { parts } of this.ringed.values())
-      for (const part of parts) {
-        const size = part.matrixWorld.getMaxScaleOnAxis();
-        for (const ball of (part.geometry.userData.balls ?? []) as Sphere[])
-          visit(centre.copy(ball.center).applyMatrix4(part.matrixWorld), ball.radius * size);
-      }
+    this.pose();
   }
 
   dispose() {
@@ -269,24 +259,35 @@ export class FleetOutline {
 const centre = new Vector3(),
   corner = new Vector3(),
   right = new Vector3(),
-  up = new Vector3();
+  up = new Vector3(),
+  toward = new Vector3();
 
 /** `fleet` is what stands in the arena now; its models have registered with `outline`. */
 export function VehicleOutlines({
   fleet,
   outline,
+  safeArea,
 }: {
+  safeArea?: SafeArea;
   fleet: readonly Listed[];
   outline: FleetOutline;
 }) {
   useEffect(() => () => outline.dispose(), [outline]);
   useFrame(({ size, camera }) => {
     outline.update(fleet, size.width, size.height);
-    if (outline.frame % 3) return;
     outline.survey(
       right.setFromMatrixColumn(camera.matrixWorld, 0),
       up.setFromMatrixColumn(camera.matrixWorld, 1),
     );
-  });
+    corner.setFromMatrixPosition(outline.group.matrixWorld).project(camera);
+    outline.map.view(
+      ((1 + corner.x) * size.width) / 2,
+      ((1 - corner.y) * size.height) / 2,
+      camera.zoom,
+      size.width,
+      size.height,
+      safeArea,
+    );
+  }, FRAME.survey);
   return <primitive object={outline.group} />;
 }

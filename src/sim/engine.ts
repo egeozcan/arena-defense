@@ -9,6 +9,7 @@ import {
   TARGETS,
   Random,
   arenaFor,
+  cabHeight,
   footprint,
   grip,
   clearPosition,
@@ -46,6 +47,7 @@ import {
   isContactTool,
   driverEye,
   driverMotionInput,
+  isCrawler,
   driverViewAngle,
   neutralDriverInput,
   sanitizeDriverInput,
@@ -58,7 +60,12 @@ import {
   DRIVE_PLAN_TICKS,
   HEADER_PLAN_TICKS,
 } from './vehicle-driving';
-import { chooseBalloonHeading } from './balloon-motion';
+import {
+  balloonEntry,
+  balloonTouches,
+  chooseBalloonHeading,
+  freePinchedBalloon,
+} from './balloon-motion';
 import { PopRhythm, POP_RUSH } from './pop-rush';
 import {
   armorDamageFactor,
@@ -376,7 +383,12 @@ export class Simulation {
       const body = this.world.createRigidBody(
         RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(v.x, 0.6, v.z),
       );
-      this.world.createCollider(RAPIER.ColliderDesc.cylinder(0.5, vehicleRadius(v)), body);
+      // The kinematic origin is at the axle. Cover the cab as well as the tracks.
+      const half = cabHeight(v) / 2;
+      this.world.createCollider(
+        RAPIER.ColliderDesc.cylinder(half, vehicleRadius(v)).setTranslation(0, half - 0.6, 0),
+        body,
+      );
       this.vbodies.set(v.id, body);
     }
     for (const key of Object.keys(run.abilities) as AbilityKind[])
@@ -401,7 +413,7 @@ export class Simulation {
     }
     const a = this.arena;
     const gate = s.gate ?? (this.rng.next() < 0.5 ? 0 : 1);
-    const x = at?.x ?? (gate === 0 ? 1.8 : a.width - 1.8);
+    let x = at?.x ?? (gate === 0 ? 1.8 : a.width - 1.8);
     let z =
       at?.z ?? (s.lane === undefined ? 2 + this.rng.next() * (a.depth - 4) : s.lane * a.depth);
     if (!at) {
@@ -420,7 +432,23 @@ export class Simulation {
     // Fixed-height armor consumes no random draw, preserving seeded replays.
     let height =
       minHeight === maxHeight ? minHeight : minHeight + this.rng.next() * (maxHeight - minHeight);
-    height = at?.y ?? height;
+    const entry = balloonEntry(
+      a,
+      this.vehicles,
+      this.balloons,
+      s.kind,
+      {
+        x,
+        y: at?.y ?? height,
+        z,
+      },
+      !at,
+    );
+    if (!entry) {
+      this.deferred.push({ s, at });
+      return;
+    }
+    ({ x, y: height, z } = entry);
     const hp =
       BALLOONS[s.kind].hp *
       (s.kind === 'basic' || s.kind === 'layered'
@@ -1002,7 +1030,8 @@ export class Simulation {
     }
     this.queue = [];
     if (this.summary) return;
-    while (this.deferred.length && this.balloons.length < 300) {
+    // Retry each queued arrival at most once per tick. A blocked one may requeue itself.
+    for (let left = this.deferred.length; left > 0 && this.balloons.length < 300; left--) {
       const entry = this.deferred.shift()!;
       this.spawn(entry.s, entry.at);
     }
@@ -1116,10 +1145,11 @@ export class Simulation {
           loose: true,
           integrity: 1,
         };
-        // A carrier cannot drop a bale inside scenery, traffic, or existing hay.
+        // A carrier cannot drop a bale inside scenery, traffic, existing hay or a low balloon.
         if (
           clearPosition(this.arena, bale.x, bale.z, 0.9) &&
-          !this.vehicles.some((v) => touchesHay(bale, v.x, v.z, vehicleRadius(v)))
+          !this.vehicles.some((v) => touchesHay(bale, v.x, v.z, vehicleRadius(v))) &&
+          !this.balloons.some((b) => balloonTouches(bale, BALLOONS[b.kind].radius, b.x, b.y, b.z))
         ) {
           this.arena.obstacles.push(bale);
           this.addHay(bale);
@@ -1506,7 +1536,13 @@ export class Simulation {
     this.winds = this.winds.filter((wind) => wind.until > this.tick);
     this.world.step();
     for (const b of this.balloons) {
-      const p = this.bodies.get(b.id)!.translation();
+      const body = this.bodies.get(b.id)!;
+      let p = body.translation();
+      const clear = freePinchedBalloon(this.arena, this.vehicles, b.kind, p);
+      if (clear) {
+        body.setTranslation(clear, true);
+        p = body.translation();
+      }
       b.x = p.x;
       b.y = p.y;
       b.z = p.z;
@@ -1596,22 +1632,19 @@ export class Simulation {
         }
       }
     }
-    if (clearing) {
-      if (v.kind !== 'excavator' && v.kind !== 'crane' && v.kind !== 'bulldozer')
-        v.angle = v.pangle;
-      stopAtCollision(v);
-      v.state = 'clearing';
-    } else if (clear) {
+    if (clear && !clearing) {
       v.x += dx;
       v.z += dz;
       body.x = v.x;
       body.z = v.z;
     } else {
-      // A sweep rejected the proposed movement: tires cannot turn through the obstruction.
-      if (v.kind !== 'excavator' && v.kind !== 'crane' && v.kind !== 'bulldozer')
-        v.angle = v.pangle;
-      stopAtCollision(v);
-      v.nextDrivePlan = 0;
+      // Tracks can pivot away from a blocked step. Resetting their yaw every tick
+      // leaves them edging into the same obstruction for seconds at a time.
+      const pivot = isCrawler(v.kind);
+      if (!pivot) v.angle = v.pangle;
+      stopAtCollision(v, pivot);
+      if (clearing) v.state = 'clearing';
+      else v.nextDrivePlan = 0;
     }
     finishMotionTick(v, v.x - v.px, v.z - v.pz);
     this.aimTool(v);
@@ -1746,6 +1779,10 @@ export class Simulation {
     }
   }
   private recoverTraffic(v: SimVehicle, body: TrafficBody, traffic: TrafficBody[]) {
+    if (isCrawler(v.kind) && Math.abs(v.yawRate) > 0.1) {
+      v.state = 'turning';
+      return;
+    }
     v.wait++;
     v.blockedTicks++;
     v.state = Math.abs(angleDifference(v.angle, v.pangle)) > 0.001 ? 'turning' : 'stuck';

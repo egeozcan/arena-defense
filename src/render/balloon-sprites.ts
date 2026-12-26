@@ -2,10 +2,9 @@ import {
   AddEquation,
   CustomBlending,
   DynamicDrawUsage,
-  Float32BufferAttribute,
   Group,
   InstancedBufferAttribute,
-  InstancedBufferGeometry,
+  type InstancedBufferGeometry,
   Mesh,
   OneFactor,
   OneMinusSrcAlphaFactor,
@@ -14,12 +13,14 @@ import {
 } from 'three';
 import type { BalloonKind } from '../sim/data';
 import { balloonPaint, BUILD, type BalloonDrawer, type BalloonLook } from './balloon-look';
-import { clearOfVehicles } from './crowd';
+import { floorBillboard, spritePlane } from './sprites';
 
 // Order matches the fragment shader.
 const CODE: Record<BalloonKind, number> = { basic: 0, layered: 1, high: 2, carrier: 3, armored: 4 };
+export const BALLOON_FRONT = 0.55;
 
 const vertexShader = /* glsl */ `
+  ${floorBillboard}
   attribute vec4 aPlace;
   attribute vec4 aSize;
   attribute vec4 aBody;
@@ -37,17 +38,18 @@ const vertexShader = /* glsl */ `
   void main() {
     float kind = aSize.z;
     bool carrier = kind > 2.5 && kind < 3.5;
-    vP = mix(vec2(-1.9, carrier ? -2.75 : -1.85), vec2(1.9, 2.05), position.xy);
+    // Wings, falling shadows and the fixed-pixel selection stroke all need room, even at birth.
+    vec2 pad = vec2(4.0 / (aSize.x * uScale));
+    vec2 low = vec2(-2.2, carrier ? -3.0 : -1.95) - pad, high = vec2(2.3, 2.25) + pad;
+    vP = mix(low, high, position.xy * 0.5 + 0.5);
     vBody = aBody;
     vInner = aInner;
     vState = aState;
     vCrowd = aCrowd;
     // How much of a balloon's half width one pixel is, on the screen and in the page.
     vKind = vec3(kind, 1.0 / (aSize.x * uScale * uRatio), 1.0 / (aSize.x * uScale));
-    float s = sin(aPlace.w), c = cos(aPlace.w);
-    vec2 at = vP * aSize.xy;
     vec4 view = modelViewMatrix * vec4(aPlace.xyz, 1.0);
-    view.xyz += vec3(c * at.x - s * at.y, s * at.x + c * at.y, 0.5);
+    view.xyz += aboveFloor(vP, vec2(low.y, high.y), aSize.xy, aPlace.w, aPlace.y, aSize.x * ${BALLOON_FRONT});
     gl_Position = projectionMatrix * view;
   }`;
 
@@ -319,11 +321,24 @@ const fragmentShader = /* glsl */ `
 
     // Each one throws a soft shade on those behind it.
     float thrown = outline(p - vec2(0.1, -0.16), kind, armor, flees) - line;
-    float shade = (1.0 - smoothstep(-0.15, 0.42, thrown)) * vCrowd.x * (0.66 - 0.42 * mass);
+    float shadow = kind == 2.0 ? max(0.55, vCrowd.x) : vCrowd.x;
+    float shade = (1.0 - smoothstep(-0.15, 0.42, thrown)) * shadow * (0.66 - 0.42 * mass);
     float alpha = all + shade * (1.0 - all);
-    if (alpha < 0.02) discard;
     vec3 seen = color * all + vec3(0.07, 0.05, 0.16) * (alpha - all);
-    gl_FragColor = vec4(seen, alpha);
+    // The badge belongs to the same sprite. It turns with it and goes behind the same objects.
+    if (heals > 0.0 && vCrowd.x < 0.4) {
+      vec2 q = abs(p - vec2(0.79, 0.82));
+      float plus = max(min(q.x, q.y) - 0.16, max(q.x, q.y) - 0.39);
+      float badge = inside(plus) * heals * (1.0 - smoothstep(0.05, 0.4, vCrowd.x));
+      vec3 mint = mix(vec3(0.09, 0.12, 0.23), vec3(0.49, 0.94, 0.54), inside(plus + 0.07));
+      seen = mix(seen, mint, badge);
+      alpha = mix(alpha, 1.0, badge);
+    }
+    if (alpha < 0.02) discard;
+    // Fade the whole foreground sprite, keeping its rim stronger than the centre.
+    // Cutting a hole along the underlying mesh would sever fins, knots and badges.
+    float opacity = mix(1.0, mix(0.80, 0.35, fill), vCrowd.z);
+    gl_FragColor = vec4(seen, alpha) * opacity;
   }`;
 
 const NAMES = ['aPlace', 'aSize', 'aBody', 'aInner', 'aState', 'aCrowd'] as const;
@@ -331,13 +346,13 @@ const NAMES = ['aPlace', 'aSize', 'aBody', 'aInner', 'aState', 'aCrowd'] as cons
 /**
  * The balloons seen from above, where one is some thirty pixels tall: each a single picture
  * that faces the camera, with an outline of its own. They are drawn from the back to the
- * front, so that every one in the first row is whole, and cut off round the vehicles, which
- * nothing covers. One draw call.
+ * front, testing against the real depth of opaque vehicles, tools and scenery. A crowd
+ * preference affects ordering within this one transparent batch only.
  */
 export class BalloonSprites implements BalloonDrawer {
   readonly group = new Group();
   private readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>;
-  private readonly geometry = new InstancedBufferGeometry();
+  private readonly geometry = spritePlane();
   private readonly attributes: InstancedBufferAttribute[];
   /** What was added this frame, six times four numbers each, and the order to draw it in. */
   private readonly added: Float32Array;
@@ -347,11 +362,6 @@ export class BalloonSprites implements BalloonDrawer {
 
   constructor(private readonly limit: number) {
     const { geometry } = this;
-    geometry.setAttribute(
-      'position',
-      new Float32BufferAttribute([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0], 3),
-    );
-    geometry.setIndex([0, 1, 2, 0, 2, 3]);
     this.attributes = NAMES.map((name) => {
       const attribute = new InstancedBufferAttribute(new Float32Array(limit * 4), 4);
       attribute.setUsage(DynamicDrawUsage);
@@ -372,7 +382,7 @@ export class BalloonSprites implements BalloonDrawer {
         blendEquation: AddEquation,
         blendSrc: OneFactor,
         blendDst: OneMinusSrcAlphaFactor,
-        depthWrite: true,
+        depthWrite: false,
         toneMapped: false,
       }),
     );
@@ -382,9 +392,8 @@ export class BalloonSprites implements BalloonDrawer {
       uniforms.uRatio.value = renderer.getPixelRatio();
       mesh.material.uniformsNeedUpdate = true;
     };
-    // After the shades on the floor and the scraps, before rings and light trails.
+    // Over shadows, scraps and ground markers. Transparent edges never occlude later passes.
     mesh.renderOrder = 2.5;
-    clearOfVehicles(mesh);
     this.group.add(mesh);
     this.mesh = mesh;
   }
@@ -408,6 +417,7 @@ export class BalloonSprites implements BalloonDrawer {
     seed = 0,
     tight = 0,
     shade = 0,
+    veil = 0,
   ) {
     if (this.count >= this.limit) return;
     const { body, inner, plain } = balloonPaint(b);
@@ -417,11 +427,11 @@ export class BalloonSprites implements BalloonDrawer {
     // prettier-ignore
     this.added.set([
       x, y, z, tilt,
-      width, (height * wide) / tall, kind, 0,
+      width, (height * wide) / tall, kind, b.sortLift ?? 0,
       ...body, outline,
       ...inner, flags,
       flash, dim, regen, seed,
-      tight, shade, 0, 0,
+      tight, shade, veil, 0,
     ], this.count++ * NAMES.length * 4);
   }
 
@@ -432,7 +442,9 @@ export class BalloonSprites implements BalloonDrawer {
     order.length = count;
     for (let i = 0; i < count; i++) {
       order[i] = i;
-      depth[i] = added[i * step] * tx + added[i * step + 1] * ty + added[i * step + 2] * tz;
+      const base = i * step;
+      const lift = added[base + 7]; // aSize.w is only used for sorting.
+      depth[i] = added[base] * tx + added[base + 1] * ty + added[base + 2] * tz + lift;
     }
     order.sort((a, b) => depth[a] - depth[b]);
     order.forEach((from, to) => {

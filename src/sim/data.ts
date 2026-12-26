@@ -556,6 +556,7 @@ export function grip(a: Arena, x: number, z: number) {
     return z > a.depth - 6 ? 0.6 : x > a.width * 0.34 && x < a.width * 0.57 && z < 5 ? 0.4 : 0.9;
   return x > a.width * 0.38 && x < a.width * 0.62 && z > a.depth * 0.58 ? 0.4 : z < 9 ? 1 : 0.75;
 }
+/** Ground contact used in aisles, against scenery, and when handling hay. */
 export function vehicleRadius(v: Pick<OwnedVehicle, 'kind'>) {
   return v.kind === 'harvester' ||
     v.kind === 'crane' ||
@@ -565,20 +566,28 @@ export function vehicleRadius(v: Pick<OwnedVehicle, 'kind'>) {
     ? 1.12
     : 0.95;
 }
+/** Two passing vehicles need room to turn their bodies above the running gear.
+ * The tools can work over an adjacent lane and do not reserve it for driving. */
+export function trafficRadius(v: Pick<OwnedVehicle, 'kind'>) {
+  return VEHICLES[v.kind].footprint[1] === 3 ? 1.6 : 1.45;
+}
+
+/** Height of the solid part of the chassis, up to the cab roof. */
+export function cabHeight(v: Pick<OwnedVehicle, 'kind'>) {
+  return v.kind === 'mixer' ? 3 : 2.45;
+}
+export const OBSTACLE_GAP = 0.08;
 export function touchesObstacle(o: Obstacle, x: number, z: number, radius: number) {
   const dx = Math.max(0, Math.abs(x - o.x) - o.w / 2);
   const dz = Math.max(0, Math.abs(z - o.z) - o.d / 2);
-  return Math.hypot(dx, dz) < radius + 0.08;
+  return Math.hypot(dx, dz) < radius + OBSTACLE_GAP;
+}
+export function insideArena(a: Arena, x: number, z: number, radius: number) {
+  const edge = radius + 0.1;
+  return x >= edge && z >= edge && x <= a.width - edge && z <= a.depth - edge;
 }
 export function clearPosition(a: Arena, x: number, z: number, radius: number) {
-  if (
-    x < radius + 0.1 ||
-    z < radius + 0.1 ||
-    x > a.width - radius - 0.1 ||
-    z > a.depth - radius - 0.1
-  )
-    return false;
-  return !a.obstacles.some((o) => touchesObstacle(o, x, z, radius));
+  return insideArena(a, x, z, radius) && !a.obstacles.some((o) => touchesObstacle(o, x, z, radius));
 }
 export function footprint(v: OwnedVehicle) {
   const [w, d] = VEHICLES[v.kind].footprint;
@@ -601,7 +610,7 @@ export function canPlace(
       const [vw, vd] = footprint(v);
       return (
         Math.hypot(cx - v.x - vw / 2, cz - v.z - vd / 2) <
-        vehicleRadius(v) + vehicleRadius(vehicle) + 0.04
+        trafficRadius(v) + trafficRadius(vehicle) + 0.04
       );
     })
   )

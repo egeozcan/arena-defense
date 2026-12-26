@@ -29,6 +29,9 @@ import { EngineDeck, Frame } from './VehicleBody';
 import { bale } from './dressing';
 import { useQuality } from './motion';
 import { PropKit } from './prop-kit';
+import { vehicleBounds } from './vehicle-bounds';
+import { rearView } from './cab-depth';
+import type { VehicleScales } from './vehicle-scale';
 import { propPaint } from './surface-paint';
 const MIN_SHADOW_RADIUS = 0.15;
 export const VehicleModel = memo(function VehicleModel({
@@ -41,6 +44,7 @@ export const VehicleModel = memo(function VehicleModel({
   interpolation,
   upgrades,
   cockpit = false,
+  scales,
   onShow = !vehicle,
 }: {
   kind: VehicleKind;
@@ -52,6 +56,8 @@ export const VehicleModel = memo(function VehicleModel({
   sim?: SimView;
   interpolation?: { current: number };
   cockpit?: boolean;
+  /** Only the other vehicles seen through a windscreen need to fit the live arena. */
+  scales?: VehicleScales;
   /** It stands still to be looked at. Without a vehicle in play that is what it is for. */
   onShow?: boolean;
 }) {
@@ -85,6 +91,10 @@ export const VehicleModel = memo(function VehicleModel({
     onShow,
   };
   const deps = [kind, cockpit, tiers.attack, tiers.speed, tiers.traction, tiers.unique];
+  useLayoutEffect(() => {
+    if (scales && vehicle && root.current)
+      return scales.register(vehicle.id, vehicleBounds(kind, root.current, tool.current));
+  }, [scales, vehicle?.id, ...deps]);
   // Shadows of bolts, lamps and trim are a few pixels wide but each one is an
   // extra draw in the shadow pass. Only parts larger than this cast shadows.
   useLayoutEffect(() => {
@@ -102,6 +112,7 @@ export const VehicleModel = memo(function VehicleModel({
       const radius = object.geometry.boundingSphere!.radius * Math.max(scale.x, scale.y, scale.z);
       if (radius < MIN_SHADOW_RADIUS) object.castShadow = false;
     });
+    if (cockpit && root.current) return rearView(root.current);
   }, deps);
   useFrame(({ clock, frameloop }) => {
     const alpha = interpolation?.current ?? 1;
@@ -263,8 +274,15 @@ export const VehicleModel = memo(function VehicleModel({
             wheels={appearance.wheels}
           />
           <group ref={slew ? upper : undefined} userData={{ dynamic: slew }}>
-            <ChassisUpgrades kind={kind} upgrades={tiers} paint={c} />
-            <EngineDeck kind={kind} paint={c} speedTier={tiers.speed} vehicle={vehicle} sim={sim} />
+            <ChassisUpgrades kind={kind} upgrades={tiers} paint={c} cockpit={cockpit} />
+            <EngineDeck
+              kind={kind}
+              paint={c}
+              speedTier={tiers.speed}
+              vehicle={vehicle}
+              sim={sim}
+              cockpit={cockpit}
+            />
             {!cockpit && <VehicleCab kind={kind} paint={c} sim={sim} vehicle={vehicle} />}
             <FarmTools {...toolProps} />
             <ConstructionTools {...toolProps} />

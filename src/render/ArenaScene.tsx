@@ -34,7 +34,7 @@ import { Lighting, RushDusk } from './Lighting';
 import { CalmContext, QualityContext, useCalm, useQuality, type Quality } from './motion';
 import { ContactShadows } from './ContactShadows';
 import { DRIVING, OVERVIEW, Picture, type Look } from './Picture';
-import { ArrivalFx, Dropped } from './ArrivalFx';
+import { ArrivalFx } from './ArrivalFx';
 import { Arrivals } from './arrival';
 import { ScreenPoints } from './screen-point';
 import {
@@ -47,6 +47,7 @@ import {
   type Stage,
 } from './follow-camera';
 import { VehicleScales, type Held } from './vehicle-scale';
+import { FRAME } from './fleet-map';
 import { FleetOutline, VehicleOutlines } from './VehicleOutlines';
 import './shadow-edges';
 import { FleetTags } from './FleetTags';
@@ -351,13 +352,13 @@ function ActiveVehicle({
   }, [outline, id]);
   // The cab shows the way ahead. The tail tool is seen on the vehicle itself.
   const switches = cockpit && canSwitchDriverSide(v);
+  useFrame(() => model.current?.scale.setScalar(scales.get(id)), FRAME.size);
   useFrame(() => {
     if (cockpit && model.current && cab.current) {
       const rear = driverSide(v, input.current) === 'rear';
       model.current.visible = rear;
       cab.current.visible = !rear;
     } else if (model.current) model.current.visible = true;
-    model.current?.scale.setScalar(cockpit ? 1 : scales.get(id));
     if (ref.current) {
       ref.current.position.set(
         v.px + (v.x - v.px) * interpolation.current,
@@ -390,7 +391,8 @@ function ActiveVehicle({
             vehicle={v}
             sim={sim}
             interpolation={interpolation}
-            mark={markOf(id)}
+            scales={overview ? scales : undefined}
+            mark={markOf(sim.vehicles, id)}
           />
         </group>
         <CloseUp shown={!overview}>
@@ -401,6 +403,7 @@ function ActiveVehicle({
               sim={sim}
               interpolation={interpolation}
               cockpit={cockpit}
+              scales={!overview && !cockpit ? scales : undefined}
             />
           )}
         </CloseUp>
@@ -437,7 +440,7 @@ function Sized({
     outline.models.set(id, ref.current!);
     return () => void outline.models.delete(id);
   }, [outline, id]);
-  useFrame(() => ref.current?.scale.setScalar(scales.get(id)));
+  useFrame(() => ref.current?.scale.setScalar(scales.get(id)), FRAME.size);
   return <group ref={ref}>{children}</group>;
 }
 function LiveHay({ bale }: { bale: Bale }) {
@@ -566,7 +569,7 @@ function Scene(props: Props) {
           arena={a}
           interpolation={props.interpolation}
           scales={scales}
-          large={overview}
+          driverId={props.driverId}
           held={held}
         />
         {!overview && rich && <Debris arena={a} />}
@@ -580,6 +583,7 @@ function Scene(props: Props) {
         {(phase === 'setup' || phase === 'countdown') && (
           <GatePreview
             run={run}
+            fleetMap={outline.map}
             arena={a}
             chevrons={phase === 'setup'}
             overview={overview}
@@ -614,14 +618,19 @@ function Scene(props: Props) {
                     props.onVehicle(v.id);
                   }}
                 >
-                  <Dropped arrivals={arrivals} id={v.id}>
-                    <Sized scales={scales} outline={outline} id={v.id}>
-                      <OverviewVehicle kind={v.kind} upgrades={v.upgrades} mark={markOf(v.id)} />
-                    </Sized>
-                    <CloseUp shown={false}>
-                      <VehicleModel kind={v.kind} upgrades={v.upgrades} />
-                    </CloseUp>
-                  </Dropped>
+                  <Sized scales={scales} outline={outline} id={v.id}>
+                    <OverviewVehicle
+                      kind={v.kind}
+                      upgrades={v.upgrades}
+                      id={v.id}
+                      arrivals={arrivals}
+                      scales={scales}
+                      mark={markOf(shown, v.id)}
+                    />
+                  </Sized>
+                  <CloseUp shown={false}>
+                    <VehicleModel kind={v.kind} upgrades={v.upgrades} />
+                  </CloseUp>
                   {v.id === selected && <Selection range={vehicleStats(v).range} />}
                 </group>
               );
@@ -640,7 +649,9 @@ function Scene(props: Props) {
               <OverviewVehicle
                 kind={carried.kind}
                 upgrades={carried.upgrades}
-                mark={markOf(carried.id)}
+                id={carried.id}
+                scales={scales}
+                mark={markOf(shown, carried.id)}
                 held
               />
             </Sized>
@@ -660,7 +671,7 @@ function Scene(props: Props) {
             {overview && armed && <AimFx aim={aim} sim={sim} arena={a} outline={outline} />}
             <CombatEffects sim={others ?? sim} overview={overview} />
             <Projectiles sim={sim} driverId={props.driverId} rig={rig} />
-            <ImpactWords sim={sim} safeArea={props.safeArea} outline={outline} />
+            <ImpactWords sim={sim} outline={outline} />
             {sim.vehicles.map((v) => (
               <ActiveVehicle
                 key={v.id}
@@ -698,12 +709,15 @@ function Scene(props: Props) {
           </>
         )}
         {overview && (
-          <VehicleOutlines fleet={sim && live ? sim.vehicles : shown} outline={outline} />
+          <VehicleOutlines
+            fleet={sim && live ? sim.vehicles : shown}
+            outline={outline}
+            safeArea={props.safeArea}
+          />
         )}
         {overview && (
           <FleetTags
             fleet={sim && live ? sim.vehicles : run.fleet}
-            sim={live ? sim : null}
             outline={outline}
             held={carried?.id}
           />
@@ -768,7 +782,7 @@ export function ArenaScene(props: Props) {
       orthographic
       camera={{ position: [35, 30, 35], zoom: 25, near: -80, far: 320 }}
       dpr={props.quality === 'low' ? 1 : [1, 1.5]}
-      // The stencil keeps balloons and pops off the vehicles seen from above.
+      // The stencil separates vehicle outlines and keeps loose effects off the fleet.
       gl={{ antialias: true, stencil: true }}
     >
       <Suspense fallback={null}>

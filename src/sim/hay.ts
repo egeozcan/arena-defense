@@ -1,5 +1,5 @@
 import {
-  clearPosition,
+  OBSTACLE_GAP,
   grip,
   touchesObstacle as touchesHay,
   VEHICLES,
@@ -7,6 +7,7 @@ import {
   type Obstacle,
   type OwnedVehicle,
 } from './data';
+import { clearSweep, sweepsObstacle } from './sweep';
 import { terrainRouteCost } from './capabilities';
 export { touchesHay };
 
@@ -51,7 +52,7 @@ export function hayLabel(v: HayVehicle) {
 }
 
 export function hayOnSweep(arena: Pick<Arena, 'obstacles'>, self: HayBody, x: number, z: number) {
-  const pad = self.radius + 0.08;
+  const pad = self.radius + OBSTACLE_GAP;
   const minX = Math.min(self.x, x) - pad,
     maxX = Math.max(self.x, x) + pad,
     minZ = Math.min(self.z, z) - pad,
@@ -85,16 +86,25 @@ function baleFits(
     z + bale.d / 2 > arena.depth - 0.1
   )
     return false;
-  if (
-    arena.obstacles.some(
-      (o) =>
-        o !== bale &&
-        Math.abs(x - o.x) < (bale.w + o.w) / 2 + 0.08 &&
-        Math.abs(z - o.z) < (bale.d + o.d) / 2 + 0.08,
+  const dx = x - bale.x,
+    dz = z - bale.z;
+  for (const o of arena.obstacles) {
+    if (o === bale) continue;
+    // The bale centre sweeps a segment against the box inflated by its half extents.
+    // The separating axes are x, z, and the normal to the segment.
+    const w = (bale.w + o.w) / 2 + OBSTACLE_GAP,
+      d = (bale.d + o.d) / 2 + OBSTACLE_GAP;
+    if (
+      Math.min(x, bale.x) >= o.x + w ||
+      Math.max(x, bale.x) <= o.x - w ||
+      Math.min(z, bale.z) >= o.z + d ||
+      Math.max(z, bale.z) <= o.z - d
     )
-  )
-    return false;
-  return bodies.every((b) => b.id === self || !touchesHay({ ...bale, x, z }, b.x, b.z, b.radius));
+      continue;
+    if (Math.abs((o.x - bale.x) * dz - (o.z - bale.z) * dx) < w * Math.abs(dz) + d * Math.abs(dx))
+      return false;
+  }
+  return bodies.every((b) => b.id === self || !sweepsObstacle(b, b.x - dx, b.z - dz, bale));
 }
 
 export interface HayContact {
@@ -117,60 +127,32 @@ export function hayContacts(
     dz = z - self.z,
     distance = Math.hypot(dx, dz);
   const h = self.vehicle && hayHandling(self.vehicle);
-  const fixed = { ...arena, obstacles: arena.obstacles.filter((o) => !o.loose) };
-  const samples = Math.max(1, Math.ceil(distance / 0.2));
-  for (let i = 1; i <= samples; i++) {
-    const px = self.x + (dx * i) / samples,
-      pz = self.z + (dz * i) / samples;
-    if (!clearPosition(fixed, px, pz, self.radius)) return null;
-    for (const bale of arena.obstacles) {
-      if (!bale.loose || !touchesHay(bale, px, pz, self.radius)) continue;
-      if (!h || h.mode === 'detour') return null;
-      if (h.mode === 'crush') {
-        if (!contacts.some((c) => c.bale === bale)) contacts.push({ bale, x: bale.x, z: bale.z });
-        continue;
-      }
-      // Mud needs stronger grip; boosting does not increase pushing force.
-      if (!distance || h.force * (0.65 + 0.35 * grip(arena, bale.x, bale.z)) < 0.48) return null;
-      let low = 0,
-        high = distance + self.radius * 2 + Math.max(bale.w, bale.d);
-      for (let j = 0; j < 16; j++) {
-        const mid = (low + high) / 2;
-        if (
-          touchesHay(
-            { ...bale, x: bale.x + (dx / distance) * mid, z: bale.z + (dz / distance) * mid },
-            px,
-            pz,
-            self.radius,
-          )
-        )
-          low = mid;
-        else high = mid;
-      }
-      if (high > maxPush + 0.002) return null;
-      // Validate the entire bale sweep, including bale width at tight corners.
-      const steps = Math.max(1, Math.ceil(high / 0.15));
-      for (let j = 1; j <= steps; j++)
-        if (
-          !baleFits(
-            arena,
-            bale,
-            bale.x + ((dx / distance) * high * j) / steps,
-            bale.z + ((dz / distance) * high * j) / steps,
-            bodies,
-            self.id,
-          )
-        )
-          return null;
-      const contact = {
-        bale,
-        x: bale.x + (dx / distance) * high,
-        z: bale.z + (dz / distance) * high,
-      };
-      const previous = contacts.find((c) => c.bale === bale);
-      if (previous) Object.assign(previous, contact);
-      else contacts.push(contact);
+  if (!clearSweep(arena, self, x, z)) return null;
+  for (const bale of arena.obstacles) {
+    if (!bale.loose || !sweepsObstacle(self, x, z, bale)) continue;
+    if (!h || h.mode === 'detour') return null;
+    if (h.mode === 'crush') {
+      contacts.push({ bale, x: bale.x, z: bale.z });
+      continue;
     }
+    // Mud needs stronger grip; boosting does not increase pushing force.
+    if (!distance || h.force * (0.65 + 0.35 * grip(arena, bale.x, bale.z)) < 0.48) return null;
+    // Find the first touch, even when both ends of a long sweep are clear.
+    // The bale follows the chassis for exactly the remaining travel.
+    const ux = dx / distance,
+      uz = dz / distance;
+    let low = 0,
+      high = distance + self.radius * 2 + Math.hypot(bale.w, bale.d);
+    const from = { x: x - ux * high, z: z - uz * high, radius: self.radius };
+    for (let j = 0; j < 18; j++) {
+      const mid = (low + high) / 2;
+      if (sweepsObstacle(from, x - ux * mid, z - uz * mid, bale)) low = mid;
+      else high = mid;
+    }
+    if (high > maxPush + 0.002) return null;
+    const contact = { bale, x: bale.x + ux * high, z: bale.z + uz * high };
+    if (!baleFits(arena, bale, contact.x, contact.z, bodies, self.id)) return null;
+    contacts.push(contact);
   }
   // Simultaneously pushed bales must not overlap either.
   if (
@@ -179,8 +161,8 @@ export function hayContacts(
         .slice(i + 1)
         .some(
           (b) =>
-            Math.abs(a.x - b.x) < (a.bale.w + b.bale.w) / 2 + 0.08 &&
-            Math.abs(a.z - b.z) < (a.bale.d + b.bale.d) / 2 + 0.08,
+            Math.abs(a.x - b.x) < (a.bale.w + b.bale.w) / 2 + OBSTACLE_GAP &&
+            Math.abs(a.z - b.z) < (a.bale.d + b.bale.d) / 2 + OBSTACLE_GAP,
         ),
     )
   )

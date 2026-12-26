@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { Matrix4, Mesh, Vector3, type Group } from 'three';
 import { canPlace, footprint, VEHICLES, type Arena, type OwnedVehicle } from '../sim/data';
 import { clearOfVehicles } from './crowd';
-import { surfaceDots } from './fleet-map';
+import { FRAME, surfaceDots } from './fleet-map';
 import { useCalm } from './motion';
 import { LAY, SHAPE, SpriteBatch } from './sprites';
 import type { Held, VehicleScales } from './vehicle-scale';
@@ -74,7 +74,8 @@ export function HeldVehicle({
   scales: VehicleScales;
   children: ReactNode;
 }) {
-  const ref = useRef<Group>(null);
+  const layer = useRef<Group>(null),
+    ref = useRef<Group>(null);
   const calm = useCalm();
   const { floor, over } = useMemo(() => {
     const made = { floor: new SpriteBatch(2, 1.5), over: new SpriteBatch(2, 5) };
@@ -93,8 +94,13 @@ export function HeldVehicle({
   const [w, d] = footprint(vehicle),
     [x, z] = [at[0] + w / 2, at[1] + d / 2];
   const fits = canPlace(arena, fleet, vehicle, at[0], at[1]);
-  held.current = { id: vehicle.id, x, z, angle: vehicle.rotation, kind: vehicle.kind };
-  useEffect(() => {
+  useLayoutEffect(() => {
+    held.current = { id: vehicle.id, x, z, angle: vehicle.rotation, kind: vehicle.kind, fits };
+    return () => {
+      held.current = null;
+    };
+  }, [held, vehicle, x, z, fits]);
+  useLayoutEffect(() => {
     const { tints } = outline;
     tints.set(vehicle.id, { hue: fits ? FITS : BLOCKED, width: 5.4 });
     if (!fits)
@@ -102,19 +108,18 @@ export function HeldVehicle({
         tints.set(v.id, { hue: BLOCKED, width: 4.4 });
     return () => tints.clear();
   }, [outline, fits, vehicle, arena, fleet, at]);
-  useEffect(
-    () => () => {
-      held.current = null;
-    },
-    [held],
-  );
   const placed = useRef(false);
   const room = useRef({ side: 0, ahead: 0 });
   // The toy inside comes at its drawing size, so its room is taken from there.
   useLayoutEffect(() => {
     room.current = roomOf(ref.current!.children[0] as Group);
   }, [vehicle.kind, vehicle.upgrades]);
-  useFrame(({ clock }, delta) => {
+  useFrame(({ camera, clock }, delta) => {
+    // Keep the carried model and its outline above roofs and parked cabs. Moving
+    // along the orthographic sight line preserves its screen position and the
+    // depth relationships between its own parts. The footprint stays on the floor.
+    const offset = layer.current!.position.setFromMatrixColumn(camera.matrixWorld, 2);
+    offset.multiplyScalar((arena.ceiling + 1) / Math.max(0.1, offset.y));
     const group = ref.current!;
     // It slides from cell to cell, while the footprint snaps.
     const ease = calm || !placed.current ? 1 : 1 - Math.exp(-Math.min(delta, 0.1) * 26);
@@ -194,10 +199,12 @@ export function HeldVehicle({
       );
     floor.commit();
     over.commit();
-  });
+  }, FRAME.size);
   return (
     <>
-      <group ref={ref}>{children}</group>
+      <group ref={layer}>
+        <group ref={ref}>{children}</group>
+      </group>
       <primitive object={floor.mesh} />
       <primitive object={over.mesh} />
     </>

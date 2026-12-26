@@ -27,6 +27,7 @@ import {
 import { RoundedBoxGeometry } from 'three-stdlib';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Random, VEHICLES, type VehicleKind } from '../sim/data';
+import { cabVertex } from './cab-depth';
 import { leatherTexture } from './leather';
 import { detailTexture } from './surface-paint';
 import { vehicleReflections } from './vehicle-finishes';
@@ -525,7 +526,7 @@ export function cockpitMaterial(kind: VehicleKind) {
     metalness: 1,
   });
   m.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
+    shader.vertexShader = cabVertex(shader.vertexShader)
       .replace(
         '#include <common>',
         '#include <common>\nattribute vec3 aSurf; uniform mat4 uCab; varying vec3 vSurf; varying vec3 vPart; varying vec3 vCab;',

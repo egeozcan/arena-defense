@@ -11,7 +11,7 @@ import {
 } from 'three';
 import type { SimView } from '../ui/sim-client';
 import { LETTERING, letteringReady } from './fonts';
-import type { SafeArea } from './ArenaScene';
+import { FRAME } from './fleet-map';
 import { useCalm } from './motion';
 import { PopWords, WEIGHT, WORDS, WORD_TICKS, type PopWord } from './pop-words';
 import type { FleetOutline } from './VehicleOutlines';
@@ -84,8 +84,6 @@ function drawWords(canvas: HTMLCanvasElement) {
 const STEPS = [0.4, 0.8, 1.2, 1.6, 2, 2.6, 3.2, 3.9].reduce((all, s) => [...all, s, -s], [0]);
 // Share of half the screen between the posts of the cab.
 const WINDSCREEN = 0.91;
-// Metres a vehicle or its boom may still move while a word is up.
-const BERTH = 0.35;
 
 /** Where a word goes, in metres right of and above the pops it belongs to. */
 interface Spot {
@@ -98,20 +96,11 @@ interface Spot {
 }
 
 /** One comic word at a time, for multi-pops and finished carriers only. */
-export function ImpactWords({
-  sim,
-  safeArea,
-  outline,
-}: {
-  sim: SimView;
-  safeArea?: SafeArea;
-  outline: FleetOutline;
-}) {
+export function ImpactWords({ sim, outline }: { sim: SimView; outline: FleetOutline }) {
   const ref = useRef<Mesh>(null);
   const spot = useRef<Spot>({ word: null, kind: 0, aside: 0, lift: 0, size: 1 });
   const words = useMemo(() => new PopWords(), [sim]);
   const calm = useCalm();
-  const fleet = useMemo<number[]>(() => [], []);
   const at = useMemo(() => new Vector3(), []),
     right = useMemo(() => new Vector3(), []),
     up = useMemo(() => new Vector3(), []);
@@ -163,86 +152,56 @@ export function ImpactWords({
     right.setFromMatrixColumn(camera.matrixWorld, 0);
     up.setFromMatrixColumn(camera.matrixWorld, 1);
     const place = spot.current;
-    if (place.word !== word || place.kind !== word.word) {
-      place.word = word;
-      place.kind = word.word;
-      place.aside = 0;
-      place.lift = 2;
-      place.size = 1;
-      if (flat) {
-        // Above whatever is left of the crowd; to one side if the screen ends there.
-        mesh.getWorldPosition(at).project(camera);
-        const ceiling =
-          ((1 - at.y) * size.height * 0.5 - (safeArea?.top ?? 0)) * perPixel - height * 0.55;
-        const cellar =
-          (-(at.y + 1) * size.height * 0.5 + (safeArea?.bottom ?? 0)) * perPixel + height * 0.55;
-        const half = height * 1.35;
-        const [leftEdge, rightEdge] = [
-          (-(at.x + 1) * size.width * 0.5 + (safeArea?.left ?? 0)) * perPixel + half,
-          ((1 - at.x) * size.width * 0.5 - (safeArea?.right ?? 0)) * perPixel - half,
-        ];
-        // The fleet as seen from here: words keep off every part of it.
-        fleet.length = 0;
-        const [wx, wy, wz] = mesh.getWorldPosition(at).toArray();
-        outline.eachPart((centre, radius) => {
-          const [dx, dy, dz] = [centre.x - wx, centre.y - wy, centre.z - wz];
-          fleet.push(
-            dx * right.x + dy * right.y + dz * right.z,
-            dx * up.x + dy * up.y + dz * up.z,
-            radius + BERTH,
-          );
-        });
-        const clear = (aside: number, lift: number, size: number) => {
-          for (let i = 0; i < fleet.length; i += 3)
-            if (
-              Math.hypot(
-                Math.max(0, Math.abs(fleet[i] - aside) - half * size),
-                Math.max(0, Math.abs(fleet[i + 1] - lift) - height * 0.5 * size),
-              ) < fleet[i + 2]
-            )
-              return false;
-          return true;
-        };
+    if (flat) {
+      // The survey already includes the current poses, enlarged balloons, nameplates and HUD.
+      // Keep the full tilted word clear, including the first bounce. A moving machine can
+      // invalidate a good position before the word has faded.
+      const u = mesh.position.dot(right),
+        v = mesh.position.dot(up);
+      const envelope = height * (calm ? 1 : 1.35);
+      const clear = (aside: number, lift: number, scale: number) => {
+        const half = envelope * scale * 1.54,
+          high = envelope * scale * 0.62;
+        return !outline.map.occupied(
+          u + aside - half,
+          u + aside + half,
+          v + lift - high,
+          v + lift + high + (calm ? 0 : 0.5),
+        );
+      };
+      if (
+        place.word !== word ||
+        place.kind !== word.word ||
+        !clear(place.aside, place.lift, place.size)
+      ) {
         let best = Infinity;
-        // A smaller word right beside the bang says more than a big one far from it.
-        for (const size of [1, 0.74])
+        for (const scale of [1, 0.74])
           for (const step of STEPS) {
-            const aside = half * step;
-            let [over, under] = [1.6, -1.6];
-            for (const b of sim.balloons) {
-              const [dx, dy, dz] = [b.x - word.x, b.y - word.y, b.z - word.z];
-              if (dx * dx + dz * dz > 100) continue;
-              const across = dx * right.x + dy * right.y + dz * right.z - aside,
-                above = dx * up.x + dy * up.y + dz * up.z;
-              if (Math.abs(across) >= half * size + 0.8) continue;
-              over = Math.max(over, above + 1.5 + height * 0.42 * size);
-              under = Math.min(under, above - 1.2 - height * 0.42 * size);
-            }
-            // Above the crowd and any vehicle in the way, or below them if that is nearer.
+            const aside = height * 1.35 * step;
             for (const way of [1, -1]) {
-              let lift = way > 0 ? over : under;
-              for (let n = 0; n < 24 && !clear(aside, lift, size); n++) lift += way * 0.5;
-              const kept = Math.max(cellar, Math.min(lift, Math.max(1.6, ceiling)));
-              const beyond = Math.max(0, leftEdge - aside, aside - rightEdge);
-              const cost =
-                Math.abs(lift) +
-                Math.abs(aside) * 0.8 +
-                (Math.abs(lift - kept) + beyond) * 6 +
-                (way < 0 ? 0.8 : 0) +
-                (size < 1 ? 1.6 : 0) +
-                (clear(aside, kept, size) ? 0 : 40);
-              if (cost >= best) continue;
-              best = cost;
-              place.aside = aside;
-              place.lift = kept;
-              place.size = size;
+              const cost = Math.abs(aside) * 0.8 + (way < 0 ? 0.8 : 0) + (scale < 1 ? 1.6 : 0);
+              for (let d = 1.6; d < 14 && d + cost < best; d += 0.5) {
+                if (!clear(aside, d * way, scale)) continue;
+                best = d + cost;
+                place.word = word;
+                place.kind = word.word;
+                place.aside = aside;
+                place.lift = d * way;
+                place.size = scale;
+                break;
+              }
             }
           }
-        // Before the fleet has been drawn once there is nothing to keep off.
-        if (!fleet.length && sim.vehicles.length) place.word = null;
+        if (!Number.isFinite(best)) {
+          mesh.visible = false;
+          place.word = null;
+          return;
+        }
       }
-    }
-    if (!flat) {
+    } else {
+      place.word = null;
+      place.lift = 2;
+      place.size = 1;
       // Seen from a cab a word keeps between the posts; one beside or behind it stays away.
       const away = mesh.getWorldPosition(at).distanceTo(camera.position),
         metres =
@@ -267,7 +226,7 @@ export function ImpactWords({
     mesh.quaternion.copy(camera.quaternion);
     mesh.rotateZ(word.tilt);
     (mesh.material as { opacity?: number }).opacity = leave;
-  });
+  }, FRAME.words);
   return (
     <mesh ref={ref} geometry={planes[0]} visible={false} renderOrder={10} raycast={() => null}>
       <meshBasicMaterial

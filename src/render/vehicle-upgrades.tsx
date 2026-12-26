@@ -18,16 +18,18 @@ export function ChassisUpgrades({
   kind,
   upgrades: u,
   paint = vehicleAppearance(kind, u).paint,
+  cockpit = false,
 }: {
   kind: VehicleKind;
   upgrades: VehicleUpgrades;
   paint?: string;
+  cockpit?: boolean;
 }) {
   return (
     <>
       {kind === 'harvester' && u.unique >= 3 && rearHeader(paint)}
-      {u.speed >= 1 && powerPack(kind, u.speed, paint)}
-      {u.attack >= 3 && cabArmour(kind, u.attack, paint)}
+      {!cockpit && u.speed >= 1 && powerPack(kind, u.speed, paint)}
+      {!cockpit && u.attack >= 3 && cabArmour(kind, u.attack, paint)}
     </>
   );
 }

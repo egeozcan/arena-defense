@@ -1,16 +1,22 @@
 import { EqualStencilFunc, type Material, type Mesh, type Vector3 } from 'three';
 
-/** Stencil value of a vehicle and its outline, seen from above. Everything else has 0. */
-export const markOf = (id: number) => 1 + (id % 254);
+/** The current roster fits in the stencil. Lifetime purchase ids can wrap onto
+ * one another after sales. Zero belongs to the rest of the scene. */
+export const markOf = (fleet: readonly { id: number }[], id: number) =>
+  1 + fleet.findIndex((v) => v.id === id);
 /** Vehicles are drawn after the rest of the solid scene, so that their marks stay. */
 export const FLEET_ORDER = 0.9;
 
 /** Keeps a see-through mesh off the vehicles, wherever these are marked: it is drawn later. */
 export function clearOfVehicles(mesh: Mesh) {
   const material = mesh.material as Material;
+  const { stencilWrite, stencilRef, stencilFunc } = material;
   material.stencilWrite = true;
   material.stencilRef = 0;
   material.stencilFunc = EqualStencilFunc;
+  return () => {
+    Object.assign(material, { stencilWrite, stencilRef, stencilFunc });
+  };
 }
 
 const CELL = 1.5;
@@ -33,13 +39,14 @@ export class Crowd {
    * up the mass behind it.
    */
   readonly front: Uint8Array;
-  /** Metres a balloon of the front row has to come nearer to pass before the mass. */
+  /** Offset for sorting the front row within the transparent batch, in metres. */
   readonly lift: Float32Array;
   private readonly at: Float32Array;
   private readonly next: Int32Array;
   private readonly order: number[] = [];
   private readonly cells = new Int32Array(COLUMNS * COLUMNS);
   private count = 0;
+  private widest = 0;
 
   constructor(private readonly limit: number) {
     this.near = new Float32Array(limit);
@@ -52,6 +59,7 @@ export class Crowd {
 
   begin() {
     this.count = 0;
+    this.widest = 0;
     this.cells.fill(-1);
   }
 
@@ -78,6 +86,7 @@ export class Crowd {
     at[i * 6 + 1] = x * up.x + y * up.y + z * up.z;
     at[i * 6 + 2] = x * toward.x + y * toward.y + z * toward.z;
     at[i * 6 + 3] = radius;
+    this.widest = Math.max(this.widest, radius);
     at[i * 6 + 4] = flying ? 1 : 0;
     at[i * 6 + 5] = rank;
     const cell = this.cell(at[i * 6], at[i * 6 + 1]);
@@ -101,8 +110,9 @@ export class Crowd {
         flying = at[i * 6 + 4];
       let company = 0,
         covered = 0;
-      for (let du = -1; du <= 1; du++)
-        for (let dv = -1; dv <= 1; dv++)
+      const span = Math.ceil(Math.max(REACH, r + this.widest) / CELL);
+      for (let du = -span; du <= span; du++)
+        for (let dv = -span; dv <= span; dv++)
           for (let j = cells[this.cell(u, v, du, dv)]; j >= 0; j = next[j]) {
             if (j === i) continue;
             const d = Math.hypot(at[j * 6] - u, at[j * 6 + 1] - v);
@@ -123,8 +133,9 @@ export class Crowd {
     const nearness = (i: number) => at[i * 6 + 2] + Math.max(0, at[i * 6 + 5]) * LOYALTY;
     order.sort((a, b) => nearness(b) - nearness(a));
     const around = (i: number, visit: (j: number, apart: number, touch: number) => void) => {
-      for (let du = -2; du <= 2; du++)
-        for (let dv = -2; dv <= 2; dv++)
+      const span = Math.ceil(((at[i * 6 + 3] + this.widest) * 1.4) / CELL);
+      for (let du = -span; du <= span; du++)
+        for (let dv = -span; dv <= span; dv++)
           for (let j = cells[this.cell(at[i * 6], at[i * 6 + 1], du, dv)]; j >= 0; j = next[j])
             if (j !== i)
               visit(
@@ -155,9 +166,17 @@ export class Crowd {
 
 /** Draws a mesh of loose bits under the balloons that are still alive, and off the vehicles. */
 export function underBalloons(mesh: Mesh) {
-  clearOfVehicles(mesh);
-  (mesh.material as Material).depthWrite = false;
+  const restore = clearOfVehicles(mesh);
+  const material = mesh.material as Material;
+  const { depthWrite } = material,
+    { renderOrder } = mesh;
+  material.depthWrite = false;
   mesh.renderOrder = FLEET_ORDER + 0.5;
+  return () => {
+    restore();
+    material.depthWrite = depthWrite;
+    mesh.renderOrder = renderOrder;
+  };
 }
 
 /** What one pop may spend: the leading burst of its area, a supporting one, or crumbs. */

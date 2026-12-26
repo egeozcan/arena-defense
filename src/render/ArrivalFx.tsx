@@ -1,36 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
-import type { Group } from 'three';
 import type { OwnedVehicle } from '../sim/data';
-import { arrivalPose, Arrivals, FALL, type Pose } from './arrival';
+import { type Arrivals, FALL } from './arrival';
 import { useCalm } from './motion';
 import { LAY, SHAPE, SpriteBatch } from './sprites';
-
-/** Carries a parked vehicle through its landing. */
-export function Dropped({
-  arrivals,
-  id,
-  children,
-}: {
-  arrivals: Arrivals;
-  id: number;
-  children: ReactNode;
-}) {
-  const ref = useRef<Group>(null);
-  const pose = useMemo<Pose>(() => ({ height: 0, tall: 1, rock: 0 }), []);
-  const moving = useRef(false);
-  useFrame(() => {
-    const now = arrivals.live.get(id);
-    if (!ref.current || (!now && !moving.current)) return;
-    moving.current = !!now;
-    arrivalPose(now?.time ?? Infinity, pose);
-    ref.current.position.y = pose.height;
-    const wide = 1 / Math.sqrt(pose.tall);
-    ref.current.scale.set(wide, pose.tall, wide);
-    ref.current.rotation.z = pose.rock;
-  });
-  return <group ref={ref}>{children}</group>;
-}
 
 const PUFFS = 18;
 const CLODS = 10;
@@ -133,6 +106,6 @@ export function ArrivalFx({
         }
     }
     batch.commit();
-  });
+  }, -1); // Advance the landing before the vehicle reads its pose.
   return <primitive object={batch.mesh} />;
 }

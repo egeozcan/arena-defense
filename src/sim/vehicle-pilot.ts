@@ -23,7 +23,8 @@ export function driverEye(
   if (kind === 'sprayer') return [0, 2.26, 0.18];
   if (kind === 'blower') return [0, 3.45, 0.18];
   if (kind === 'baler') return [0, 3.72, 0.18];
-  if (kind === 'mixer') return [0, 1.85, 1.75];
+  // Keep the eye and the aiming ray inside the chassis, even nose-to-wall.
+  if (kind === 'mixer') return [0, 1.85, 0.55];
   return [kind === 'excavator' ? -0.35 : kind === 'crane' ? -0.45 : 0, 2.05, 0.18];
 }
 export const DRIVER_LOOK_LIMIT = 2.55;

@@ -10,6 +10,7 @@ import {
   SphereGeometry,
 } from 'three';
 import type { VehicleKind } from '../sim/data';
+import { CAB_DEPTH } from './cab-depth';
 import {
   CHROME,
   CockpitKit,
@@ -725,6 +726,7 @@ const mirrorVertex = /* glsl */ `
     vRight = normalize(mat3(modelMatrix) * vec3(1.0, 0.0, 0.0));
     vUp = normalize(mat3(modelMatrix) * vec3(0.0, 1.0, 0.0));
     gl_Position = projectionMatrix * viewMatrix * world;
+    ${CAB_DEPTH}
   }`;
 const mirrorFragment = /* glsl */ `
   ${SURROUND}
@@ -800,6 +802,7 @@ const pane = {
       vAt = position;
       vec4 at = modelViewMatrix * vec4(position, 1.0);
       gl_Position = projectionMatrix * at;
+      ${CAB_DEPTH}
     }`,
   fragment: /* glsl */ `
     varying vec3 vAt;

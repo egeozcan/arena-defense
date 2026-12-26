@@ -132,6 +132,10 @@ const shared = /* glsl */ `
       // Balloons that turned to glass in the driver's view are drawn by the pass for these.
       if (aCrowd.z > 0.02) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     #endif
+    #ifdef GLASS
+      // Outlined solid targets may also be in the leading group.
+      if (aCrowd.z <= 0.02) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    #endif
   }`;
 const fragmentShader = /* glsl */ `
   uniform float uTime;
@@ -439,6 +443,7 @@ export class BalloonBatch implements BalloonDrawer {
           defines: glass ? { GLASS: '' } : { SOLID: '' },
           uniforms: { uTime: time },
           transparent: glass,
+          depthWrite: !glass,
           toneMapped: false,
         }),
         limit,

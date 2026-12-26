@@ -1,5 +1,6 @@
-import { clearPosition, touchesObstacle, type Arena, type Obstacle } from './data';
+import { OBSTACLE_GAP, trafficRadius, type Arena, type Obstacle } from './data';
 import { hayContacts, hayOnSweep, type HayVehicle } from './hay';
+import { clearSweep } from './sweep';
 
 export interface TrafficBody {
   id: number;
@@ -9,23 +10,23 @@ export interface TrafficBody {
   vehicle?: HayVehicle;
 }
 
+const berth = (body: TrafficBody) =>
+  body.vehicle ? Math.max(body.radius, trafficRadius(body.vehicle)) : body.radius;
+
 // A steering decision makes thousands of short sweeps against unchanged scenery.
 // Cache nearby obstacles per cell for that decision only; hay can move next tick.
 // Results match canTravel(arena, self, x, z, bodies) exactly.
 export function createTravelProbe(arena: Arena, radius: number, bodies: TrafficBody[]) {
   const hay = { obstacles: arena.obstacles.filter((o) => o.loose) };
   const cells: Obstacle[][] = [];
-  const edge = radius + 0.1,
-    farX = arena.width - radius - 0.1,
-    farZ = arena.depth - radius - 0.1;
-  const clearAt = (x: number, z: number) => {
-    if (x < edge || z < edge || x > farX || z > farZ) return false;
+  const step = 0.2;
+  const nearby = (x: number, z: number) => {
     const cx = Math.floor(x),
       cz = Math.floor(z),
       id = cz * arena.width + cx;
     let local = cells[id];
     if (!local) {
-      const pad = radius + 0.08 + 1e-9;
+      const pad = radius + OBSTACLE_GAP + step + 1e-9;
       local = cells[id] = arena.obstacles.filter(
         (o) =>
           o.x + o.w / 2 + pad > cx &&
@@ -34,9 +35,7 @@ export function createTravelProbe(arena: Arena, radius: number, bodies: TrafficB
           o.z - o.d / 2 - pad < cz + 1,
       );
     }
-    for (let i = 0; i < local.length; i++)
-      if (touchesObstacle(local[i], x, z, radius)) return false;
-    return true;
+    return local;
   };
   return (self: TrafficBody, x: number, z: number) => {
     const dx = x - self.x,
@@ -45,9 +44,8 @@ export function createTravelProbe(arena: Arena, radius: number, bodies: TrafficB
     if (hayOnSweep(hay, self, x, z)) {
       if (!hayContacts(arena, self, x, z, bodies)) return false;
     } else {
-      const samples = Math.max(1, Math.ceil(Math.sqrt(length2) / 0.2));
-      for (let i = 1; i <= samples; i++)
-        if (!clearAt(self.x + (dx * i) / samples, self.z + (dz * i) / samples)) return false;
+      const obstacles = length2 <= step * step ? nearby(x, z) : arena.obstacles;
+      if (!clearSweep(arena, self, x, z, obstacles)) return false;
     }
     return bodiesClear(self, x, z, dx, dz, length2, bodies);
   };
@@ -56,9 +54,10 @@ export function createTravelProbe(arena: Arena, radius: number, bodies: TrafficB
 // Inflate parked and moving vehicles by the querying vehicle's chassis radius.
 export function trafficCells(arena: Arena, self: TrafficBody, bodies: TrafficBody[]) {
   const occupied = new Set<number>();
+  const room = berth(self) + 0.08;
   for (const other of bodies) {
     if (other.id === self.id) continue;
-    const clearance = self.radius + other.radius + 0.08;
+    const clearance = room + berth(other);
     for (
       let z = Math.max(0, Math.floor(other.z - clearance));
       z < Math.min(arena.depth, Math.ceil(other.z + clearance));
@@ -86,15 +85,9 @@ export function canTravel(
   const dx = x - self.x,
     dz = z - self.z,
     length2 = dx * dx + dz * dz;
-  const samples = Math.max(1, Math.ceil(Math.sqrt(length2) / 0.2));
   if (hayOnSweep(arena, self, x, z)) {
     if (!hayContacts(arena, self, x, z, bodies)) return false;
-  } else
-    for (let i = 1; i <= samples; i++)
-      if (
-        !clearPosition(arena, self.x + (dx * i) / samples, self.z + (dz * i) / samples, self.radius)
-      )
-        return false;
+  } else if (!clearSweep(arena, self, x, z)) return false;
   return bodiesClear(self, x, z, dx, dz, length2, bodies);
 }
 
@@ -111,9 +104,10 @@ function bodiesClear(
     maxX = Math.max(self.x, x),
     minZ = Math.min(self.z, z),
     maxZ = Math.max(self.z, z);
+  const room = berth(self) + 0.02;
   for (const other of bodies) {
     if (other.id === self.id) continue;
-    const clearance = self.radius + other.radius + 0.02;
+    const clearance = room + berth(other);
     // Most teammates are far from a short steering rollout. Reject them with
     // the sweep's bounds before computing the exact segment/circle distance.
     if (
@@ -129,7 +123,8 @@ function bodiesClear(
     const distance = Math.hypot(self.x + dx * t - other.x, self.z + dz * t - other.z);
     const startDistance = Math.hypot(self.x - other.x, self.z - other.z);
     if (startDistance < clearance) {
-      if (!(Math.hypot(x - other.x, z - other.z) > startDistance + 1e-6)) return false;
+      // An old overlapping placement may separate, never cross through the other centre.
+      if (t > 0 || !(Math.hypot(x - other.x, z - other.z) > startDistance + 1e-6)) return false;
     } else if (!(distance >= clearance)) return false;
   }
   return true;
@@ -141,11 +136,13 @@ export function yieldPath(
   angle: number,
   bodies: TrafficBody[],
 ): [number, number][] {
-  // Pull to the right first; opposing traffic then pulls to opposite sides of a lane.
-  for (const turn of [Math.PI / 2, -Math.PI / 2, Math.PI, Math.PI * 0.75, -Math.PI * 0.75]) {
-    const x = self.x + Math.sin(angle + turn) * 2.5;
-    const z = self.z + Math.cos(angle + turn) * 2.5;
-    if (canTravel(arena, self, x, z, bodies)) return [[x, z]];
-  }
+  // Leave a full passing lane. A shorter move may still get us out of a tight bay.
+  const lane = berth(self) + Math.max(...bodies.map(berth), 0) + 0.5;
+  for (const distance of [lane, 2.5])
+    for (const turn of [Math.PI / 2, -Math.PI / 2, Math.PI * 0.75, -Math.PI * 0.75, Math.PI]) {
+      const x = self.x + Math.sin(angle + turn) * distance;
+      const z = self.z + Math.cos(angle + turn) * distance;
+      if (canTravel(arena, self, x, z, bodies)) return [[x, z]];
+    }
   return [];
 }

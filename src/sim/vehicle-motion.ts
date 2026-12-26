@@ -157,9 +157,10 @@ export function driveVehicle(
   return [v.vx * DT, v.vz * DT];
 }
 
-export function stopAtCollision(v: VehicleMotion) {
+export function stopAtCollision(v: VehicleMotion, pivot = false) {
   v.acceleration = -v.speed / DT;
-  v.speed = v.vx = v.vz = v.yawRate = 0;
+  v.speed = v.vx = v.vz = 0;
+  if (!pivot) v.yawRate = 0;
 }
 
 // Travel is signed, so reversing rolls wheels backward and pivoting drives opposing tracks.

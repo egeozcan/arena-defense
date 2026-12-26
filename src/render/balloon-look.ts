@@ -25,6 +25,8 @@ export interface BalloonLook {
   armor: boolean;
   fleeing: boolean;
   heading: number;
+  /** Tie-break the front row within the batch without moving it through solid scenery. */
+  sortLift?: number;
 }
 
 /** What draws balloons, all in a few draw calls: solid ones for the cab, pictures from above. */
