@@ -62,6 +62,16 @@ export function LastRound({
         <dd>{summary.pops.toLocaleString('en-US')}</dd>
         <dt>Time</dt>
         <dd>{clock(summary.seconds)}</dd>
+        {summary.contract && (
+          <>
+            <dt>{summary.contract.title}</dt>
+            <dd className={summary.contract.met ? 'is-cash' : ''}>
+              {summary.contract.met
+                ? `+${dollars(summary.contract.cash)}${summary.contract.lives ? ` · +${summary.contract.lives}♥` : ''}`
+                : 'Missed'}
+            </dd>
+          </>
+        )}
       </dl>
       <Key icon="film" onClick={() => void exportReplay()}>
         Save replay

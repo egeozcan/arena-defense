@@ -10,7 +10,16 @@ import {
   type Run,
   type VehicleKind,
 } from '../../../sim/data';
-import { armorDamageFactor, targetHeightRange } from '../../../sim/capabilities';
+import {
+  armorDamageFactor,
+  targetHeightRange,
+  type StrategyContext,
+} from '../../../sim/capabilities';
+import {
+  gustLowerAmount,
+  regenIntervalTicks,
+  roundPlan,
+} from '../../../sim/strategy';
 import { gatePlans } from '../../../render/gates';
 import type { Advice } from '../../logic/advice';
 import { segmentsFor, type ReachColumn } from '../../logic/reach';
@@ -30,8 +39,8 @@ export const heights = (min: number, max: number) =>
   max - min < 0.05 ? `${metres(min)} m` : `${metres(min)} to ${metres(max)} m`;
 
 /** Heights a vehicle works at, as its stats say it: without the tolerance the simulation adds. */
-export const band = (v: OwnedVehicle) => {
-  const [low, high] = targetHeightRange(v);
+export const band = (v: OwnedVehicle, ctx?: StrategyContext) => {
+  const [low, high] = targetHeightRange(v, ctx);
   return `Hits ${heights(Math.max(0, low + 0.15), high - 0.2)}`;
 };
 
@@ -44,9 +53,9 @@ const your = (vehicles: OwnedVehicle[]) => {
 };
 
 /** Balloons that nothing in the fleet can hurt at any height they fly. */
-export function untouched(threats: Threat[], fleet: OwnedVehicle[]) {
+export function untouched(threats: Threat[], fleet: OwnedVehicle[], ctx?: StrategyContext) {
   return threats.filter((t) =>
-    segmentsFor(fleet, t.min, t.max, t.armored).every((s) => s.verdict !== 'ok'),
+    segmentsFor(fleet, t.min, t.max, t.armored, ctx).every((s) => s.verdict !== 'ok'),
   );
 }
 const count = (threats: Threat[]) => threats.reduce((n, t) => n + t.count, 0);
@@ -77,17 +86,27 @@ export function startLine({
   parked,
   tooWeak,
   advice,
+  pendingDirective = false,
+  compactOverCap = 0,
+  ctx,
 }: {
   briefing: Briefing;
   deployed: OwnedVehicle[];
   parked: OwnedVehicle[];
   tooWeak: boolean;
   advice: Advice;
+  pendingDirective?: boolean;
+  compactOverCap?: number;
+  ctx?: StrategyContext;
 }) {
   if (!deployed.length) return 'Place a vehicle first';
+  if (pendingDirective)
+    return ctx?.mode === 'easy' ? 'Crew perk waiting' : 'Yard directive waiting';
+  if (compactOverCap > 0)
+    return `Recall ${several(compactOverCap, 'vehicle')} for contract`;
   // The same problem as on the recommendation, when that is about firepower.
   if (tooWeak && advice.power) return 'Firepower too weak';
-  const lost = count(untouched(briefing.gaps, deployed));
+  const lost = count(untouched(briefing.gaps, deployed, ctx));
   if (lost) return `${lost} can’t be hit`;
   if (briefing.gaps.length) return `${count(briefing.gaps)} only partly in reach`;
   if (tooWeak) return 'Firepower too weak';
@@ -135,12 +154,12 @@ export function whyNot(
 }
 
 /** What a vehicle cannot do, for the card over the dock. */
-export function cannot(v: OwnedVehicle) {
-  const [low, high] = targetHeightRange(v);
+export function cannot(v: OwnedVehicle, ctx?: StrategyContext) {
+  const [low, high] = targetHeightRange(v, ctx);
   return [
     high < 6 && 'Not for high-flyers',
     low > 0.8 && 'Misses low balloons',
-    !armorDamageFactor(v) && 'Can’t hurt armor',
+    !armorDamageFactor(v, ctx) && 'Can’t hurt armor',
   ].filter((s): s is string => !!s);
 }
 
@@ -164,16 +183,37 @@ export function launchWords({
   deployed,
   parked,
   lives,
+  pendingDirective = false,
+  compactOverCap = 0,
+  ctx,
 }: {
   briefing: Briefing;
   deployed: OwnedVehicle[];
   parked: OwnedVehicle[];
   lives: number;
+  pendingDirective?: boolean;
+  compactOverCap?: number;
+  ctx?: StrategyContext;
 }): { title: string; body: string } {
+  if (pendingDirective)
+    return ctx?.mode === 'easy'
+      ? {
+          title: 'A crew perk is waiting',
+          body: 'Choose a permanent crew perk before starting the wave.',
+        }
+      : {
+          title: 'A yard directive is waiting',
+          body: 'Choose a directive (or decline for a supply grant) before starting the wave.',
+        };
+  if (compactOverCap > 0)
+    return {
+      title: `Contract allows ${several(deployed.length - compactOverCap, 'vehicle')}`,
+      body: `You have ${deployed.length} deployed. Recall ${several(compactOverCap, 'vehicle')} or switch back to Standard.`,
+    };
   const bySize = (list: Threat[]) => [...list].sort((a, b) => b.count - a.count);
-  const [worst, ...others] = bySize(untouched(briefing.gaps, deployed));
+  const [worst, ...others] = bySize(untouched(briefing.gaps, deployed, ctx));
   if (worst) {
-    const armor = segmentsFor(deployed, worst.min, worst.max, worst.armored).some(
+    const armor = segmentsFor(deployed, worst.min, worst.max, worst.armored, ctx).some(
       (s) => s.verdict === 'armor',
     );
     const rest = others.length ? `The same goes for ${listed(others.map(threatWords))}. ` : '';
@@ -203,10 +243,18 @@ export function launchWords({
 }
 
 export function waveIntro(run: Run) {
-  const wave = waveFor(run.round, run.seed, run.mode);
-  const gates = gatePlans(run, arenaFor(run.arena, run.round, run.seed)).length;
+  const plan = roundPlan(run);
+  const wave = waveFor(run.round, run.seed, run.mode, run.contract);
+  const gates = gatePlans(run, arenaFor(run.arena, run.round, run.seed, run.mode)).length;
   const pops = wave.reduce((n, s) => n + popsFor(s), 0);
-  return `${several(wave.length, 'balloon')} through ${gates > 1 ? 'both gates' : 'one gate'} in 3 minutes.${
+  let via = gates > 1 ? 'through both gates' : 'through one gate';
+  if (plan.archetype === 'flank' && gates > 1) {
+    const side = plan.flankGate === 0 ? 'West' : 'East';
+    via = `mostly through the ${side} gate`;
+  } else if (plan.conditions.includes('ambush') && gates > 1) {
+    via = 'in two surges through both gates';
+  }
+  return `${several(wave.length, 'balloon')} ${via} in 3 minutes.${
     pops > wave.length ? ` Popping every layer takes ${pops.toLocaleString('en-US')} pops.` : ''
   }`;
 }
@@ -238,11 +286,13 @@ function habit(column: ReachColumn, layers: number) {
 }
 
 /** A stock vehicle of each kind that would cover the whole column. */
-function counters(column: ReachColumn) {
+function counters(column: ReachColumn, ctx?: StrategyContext) {
   return (Object.keys(VEHICLES) as VehicleKind[]).filter((kind) =>
     column.lanes.every((l) =>
       l.segments.every((s) =>
-        segmentsFor([stockVehicle(kind)], s.min, s.max, l.armored).every((x) => x.verdict === 'ok'),
+        segmentsFor([stockVehicle(kind)], s.min, s.max, l.armored, ctx).every(
+          (x) => x.verdict === 'ok',
+        ),
       ),
     ),
   );
@@ -252,12 +302,13 @@ function counters(column: ReachColumn) {
 export function waveFacts(run: Run, columns: ReachColumn[], layers: number): WaveFact[] {
   const deployed = run.fleet.filter((v) => v.placed),
     parked = run.fleet.filter((v) => !v.placed);
+  const gustDrop = gustLowerAmount(run);
   return columns.map((column) => {
     const notes: string[] = [];
     const hits = (v: OwnedVehicle) =>
       column.lanes.some((l) =>
         l.segments.some((s) =>
-          segmentsFor([v], s.min, s.max, l.armored).some((x) => x.verdict === 'ok'),
+          segmentsFor([v], s.min, s.max, l.armored, run).some((x) => x.verdict === 'ok'),
         ),
       );
     if (column.shielded)
@@ -270,13 +321,17 @@ export function waveFacts(run: Run, columns: ReachColumn[], layers: number): Wav
         notes.push(armor ? 'Your tools bounce off them.' : 'No tool on the floor reaches them.');
       const ready = parked.find(hits);
       if (ready) notes.push(`Your ${lower(ready.kind)} does, but it isn’t deployed yet.`);
-      const others = counters(column).filter((kind) => kind !== ready?.kind);
+      const others = counters(column, run).filter((kind) => kind !== ready?.kind);
       const gust =
         column.kind === 'high' &&
         deployed.some((v) =>
-          segmentsFor([v], Math.max(2, column.min - 3), Math.max(2, column.max - 3), false).some(
-            (s) => s.verdict === 'ok',
-          ),
+          segmentsFor(
+            [v],
+            Math.max(2, column.min - gustDrop),
+            Math.max(2, column.max - gustDrop),
+            false,
+            run,
+          ).some((s) => s.verdict === 'ok'),
         );
       const help = [
         ...others.slice(0, 2).map((kind) => an(lower(kind))),
@@ -289,8 +344,8 @@ export function waveFacts(run: Run, columns: ReachColumn[], layers: number): Wav
       }
     }
     const few = column.responders.slice(column.full);
-    const low = few.filter((v) => targetHeightRange(v)[1] < column.max),
-      high = few.filter((v) => !low.includes(v) && targetHeightRange(v)[0] > column.min);
+    const low = few.filter((v) => targetHeightRange(v, run)[1] < column.max),
+      high = few.filter((v) => !low.includes(v) && targetHeightRange(v, run)[0] > column.min);
     few.forEach((v, i) => {
       if (column.limits[i] === 'armor') notes.push(`${your([v])} can’t hurt the armored ones.`);
       else if (!low.includes(v) && !high.includes(v))
@@ -303,7 +358,7 @@ export function waveFacts(run: Run, columns: ReachColumn[], layers: number): Wav
       [byHeight(high), 'higher'],
     ] as const) {
       if (!group.length) continue;
-      const [from, to] = targetHeightRange(group[0]);
+      const [from, to] = targetHeightRange(group[0], run);
       const limit =
         group.length > 1
           ? ''
@@ -325,10 +380,15 @@ export function waveFacts(run: Run, columns: ReachColumn[], layers: number): Wav
 }
 
 /** Balloons that do something of their own in this wave. */
-export function trickWords({ fleeing, regen }: Pick<Briefing, 'fleeing' | 'regen'>) {
+export function trickWords(
+  { fleeing, regen }: Pick<Briefing, 'fleeing' | 'regen'>,
+  run?: Pick<Run, 'mode' | 'round' | 'seed' | 'contract'>,
+) {
+  const regenSec = run ? regenIntervalTicks(run.mode, roundPlan(run).conditions) / 60 : 5;
+  const secText = Number(regenSec.toFixed(1)).toString();
   return [
     fleeing && `${fleeing} dodge vehicles that come close.`,
-    regen && `${regen} grow back after 5 seconds without a hit.`,
+    regen && `${regen} grow back after ${secText} seconds without a hit.`,
   ].filter((s): s is string => !!s);
 }
 

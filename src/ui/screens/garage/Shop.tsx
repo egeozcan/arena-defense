@@ -1,6 +1,13 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { VEHICLES, price, type OwnedVehicle, type Run, type VehicleKind } from '../../../sim/data';
-import { targetHeightRange, vehicleStats } from '../../../sim/capabilities';
+import {
+  VEHICLES,
+  vehiclePrice,
+  type OwnedVehicle,
+  type Run,
+  type VehicleKind,
+} from '../../../sim/data';
+import { targetHeightRange, vehicleStats, type StrategyContext } from '../../../sim/capabilities';
+import { contractCap } from '../../../sim/strategy';
 import { VehicleThumb } from '../../VehicleThumb';
 import { useGame } from '../../game/useGame';
 import { useGarageDoor } from '../../game/useGarageDoor';
@@ -31,9 +38,9 @@ export const BEST = {
   speed: best((v) => vehicleStats(v).speed),
   grip: best((v) => vehicleStats(v).traction),
 };
-export const figures = (v: OwnedVehicle) => ({
-  ...vehicleStats(v),
-  power: damagePerSecond(v),
+export const figures = (v: OwnedVehicle, ctx?: StrategyContext) => ({
+  ...vehicleStats(v, ctx),
+  power: damagePerSecond(v, ctx),
 });
 export const short = (n: number) => Number(n.toFixed(n < 9.95 ? 1 : 0)).toLocaleString('en-US');
 
@@ -42,8 +49,10 @@ export function buyIsTheFix(run: Run, advice: Advice, kind: VehicleKind) {
   if (advice.kind === 'buy' && advice.vehicle === kind) return true;
   if (advice.kind === 'deploy' || advice.kind === 'ready' || advice.power) return false;
   const deployed = run.fleet.filter((v) => v.placed);
+  if (run.contract === 'compact_crew' && deployed.length >= contractCap(run.mode, run.round))
+    return false;
   return (
-    price(run, VEHICLES[kind].cost) <= run.cash &&
+    vehiclePrice(run, kind) <= run.cash &&
     !forecast(run, [...deployed, stockVehicle(kind)]).gaps.length
   );
 }
@@ -55,7 +64,7 @@ export function ShopTiles() {
   return (
     <div className="shop-tiles garage-tiles plate from-bottom" role="group" aria-label="Vehicles">
       {KINDS.map((kind) => {
-        const cost = price(run, VEHICLES[kind].cost),
+        const cost = vehiclePrice(run, kind),
           short = cost - run.cash,
           waits = parked.some((v) => v.kind === kind);
         return (
@@ -100,20 +109,24 @@ export function ShopPanel({ gold }: { gold: boolean }) {
   const { run, briefing, deployed, parked, shopKind } = game;
   const [reading, setReading] = useState(false);
   const word = VEHICLES[shopKind].short.toLowerCase();
-  const cost = price(run, VEHICLES[shopKind].cost);
+  const cost = vehiclePrice(run, shopKind);
   const lack = cost - run.cash;
   const stock = useMemo(() => stockVehicle(shopKind), [shopKind]);
   const idle = parked.filter((v) => v.kind === shopKind);
   const waiting = idle.at(0);
+  const previewRun = useMemo(
+    () => (waiting ? run : { ...run, fleet: [...run.fleet, stock] }),
+    [run, waiting, stock],
+  );
   const shown = useMemo(() => {
     const fleet = [...deployed, waiting ?? stock];
     return {
       fleet,
-      columns: waveColumns(run, fleet),
-      gap: forecast(run, fleet).gaps.length > 0,
-      power: firepower(run, fleet).level,
+      columns: waveColumns(previewRun, fleet),
+      gap: forecast(previewRun, fleet).gaps.length > 0,
+      power: firepower(previewRun, fleet).level,
     };
-  }, [run, deployed, waiting, stock]);
+  }, [previewRun, deployed, waiting, stock]);
   // The words grow with the text setting, so the room for the chart has to be measured.
   useLayoutEffect(() => {
     const chart = panel.current?.querySelector<HTMLElement>('.reach-plot');
@@ -122,7 +135,7 @@ export function ShopPanel({ gold }: { gold: boolean }) {
     const room = tall - panel.current.offsetTop / rem - rest - 8.25;
     setPlot(Math.max(PLOT.least, Math.min(PLOT.most, Math.floor(room * 4) / 4)));
   }, [rem, tall, game.settings.text, waiting, reading, lack > 0]);
-  const f = figures(stock);
+  const f = figures(waiting ?? stock, { ...previewRun, deployed: shown.fleet });
   const guide = VEHICLE_GUIDES[shopKind];
   function buy() {
     void payCoins({ x: window.innerWidth * 0.34, y: window.innerHeight * 0.55 }, cost);
@@ -175,7 +188,8 @@ export function ShopPanel({ gold }: { gold: boolean }) {
           <ReachChart
             columns={shown.columns}
             fleet={shown.fleet}
-            highlight={targetHeightRange(waiting ?? stock)}
+            ctx={previewRun}
+            highlight={targetHeightRange(waiting ?? stock, previewRun)}
             layers={briefing.layers}
             height={plot}
           />

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { VEHICLES, type OwnedVehicle } from '../../../sim/data';
+import { unwantedParked } from '../../../sim/strategy';
 import { cornerAt } from '../../../render/corner';
 import { screenPoint } from '../../../render/screen-point';
 import { useGame } from '../../game/useGame';
@@ -71,9 +72,14 @@ export function WhyNot({ vehicle }: { vehicle: OwnedVehicle }) {
 
 /** In place of the dock while a vehicle hangs on the pointer. */
 export function PlacingPlate({ vehicle }: { vehicle: OwnedVehicle }) {
-  const { order, parked, rotateVehicle, cancelPlacing } = useGame();
+  const { run, deployed, order, parked, rotateVehicle, cancelPlacing } = useGame();
   const ordered = order?.id === vehicle.id;
-  const next = parked.find((v) => v.id !== vehicle.id);
+  const nextDeployed = deployed.length + (vehicle.placed ? 0 : 1);
+  const next = unwantedParked(
+    run,
+    nextDeployed,
+    parked.filter((v) => v.id !== vehicle.id),
+  )[0];
   return (
     <section className="deploy-placing plate from-bottom" aria-label="Placing a vehicle">
       <VehicleThumb kind={vehicle.kind} />

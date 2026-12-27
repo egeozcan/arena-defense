@@ -6,6 +6,12 @@ import {
   type BalloonKind,
   type Spawn,
 } from '../sim/data';
+import {
+  conditionDriftScale,
+  contractDriftScale,
+  crosswindPeak,
+  roundPlan,
+} from '../sim/strategy';
 import type { SimView } from '../ui/sim-client';
 
 /** Elevation of the overview camera, which stands 30 up and 35 out. */
@@ -131,13 +137,31 @@ export function findAction(sim: SimView, angle: number, out: Action, ahead = 0) 
       above,
       below,
     );
+  const plan = roundPlan(sim.run);
+  const driftMult =
+    MODES[sim.run.mode].drift *
+    conditionDriftScale(sim.run.mode, plan.archetype, plan.conditions) *
+    contractDriftScale(sim.run.mode, sim.run.contract);
+  const windPeak = plan.conditions.includes('crosswind')
+    ? crosswindPeak(sim.run.mode) * plan.windDir
+    : 0;
   for (const b of sim.balloons) {
     const r = drawn(b.kind);
     add(b.x, b.y, b.z, r, r + 0.2, r + hanging(b.kind));
     if (!ahead) continue;
-    const way = BALLOONS[b.kind].speed * MODES[sim.run.mode].drift * ahead;
+    const way = BALLOONS[b.kind].speed * driftMult * ahead;
+    const windShift =
+      windPeak *
+      (b.kind === 'high' ? 1.2 : b.armor || b.kind === 'armored' ? 0.55 : 1) *
+      ahead *
+      0.6;
     const inside = (at: number, size: number) => Math.min(size - 1, Math.max(1, at));
-    add(inside(b.x + b.dx * way, arena.width), b.y, inside(b.z + b.dz * way, arena.depth), r);
+    add(
+      inside(b.x + b.dx * way + windShift, arena.width),
+      b.y,
+      inside(b.z + b.dz * way, arena.depth),
+      r,
+    );
   }
   // A crane holds its boom high above itself.
   for (const v of sim.vehicles) add(v.x, 1, v.z, 2.3, v.kind === 'crane' ? 6.2 : 2.6, 2);
@@ -148,9 +172,15 @@ export function findAction(sim: SimView, angle: number, out: Action, ahead = 0) 
   }
   if (sim.pending) {
     if (coming?.sim !== sim)
-      coming = { sim, wave: waveFor(sim.run.round, sim.run.seed, sim.run.mode) };
+      coming = { sim, wave: waveFor(sim.run.round, sim.run.seed, sim.run.mode, sim.run.contract) };
     for (const s of coming.wave.slice(-sim.pending)) {
-      const [low, high] = balloonHeightRange(s.kind, sim.run.round, arena),
+      const [low, high] = balloonHeightRange(
+          s.kind,
+          sim.run.round,
+          arena,
+          plan.conditions,
+          sim.run.mode,
+        ),
         r = drawn(s.kind);
       const lanes = s.lane === undefined ? [2, arena.depth - 2] : [s.lane * arena.depth];
       for (const gate of s.gate === undefined ? [0, 1] : [s.gate])

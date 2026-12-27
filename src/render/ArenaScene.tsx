@@ -52,6 +52,7 @@ import { FleetOutline, VehicleOutlines } from './VehicleOutlines';
 import './shadow-edges';
 import { FleetTags } from './FleetTags';
 import { AimFx, gustWay, noAim } from './AimFx';
+import { ConditionFx } from './ConditionFx';
 import { canSwitchDriverSide, driverSide, type DriverInput } from '../sim/vehicle-pilot';
 /** Screen edges covered by interface, in CSS pixels. The arena is framed in what is left. */
 export interface SafeArea {
@@ -413,7 +414,9 @@ function ActiveVehicle({
           <Cockpit vehicle={v} sim={sim} input={input} rig={rig} />
         </group>
       )}
-      {selected && !cockpit && <Selection range={vehicleStats(v).range} />}
+      {selected && !cockpit && (
+        <Selection range={vehicleStats(v, { ...sim.run, tick: sim.tick }).range} />
+      )}
       {v.state === 'stuck' && (
         <group position={[0, 3, 0]}>
           <Box size={[0.15, 0.45, 0.15]} color="#edb766" />
@@ -468,8 +471,8 @@ const FLOOR = new Plane(new Vector3(0, 1, 0), 0);
 function Scene(props: Props) {
   const { run, sim, phase, selected, shopKind, grid, armed } = props;
   const a = useMemo(
-    () => arenaFor(run.arena, run.round, run.seed),
-    [run.arena, run.round, run.seed],
+    () => arenaFor(run.arena, run.round, run.seed, run.mode),
+    [run.arena, run.round, run.seed, run.mode],
   );
   const overview = props.driverId === null;
   const rich = useQuality() === 'high';
@@ -576,6 +579,7 @@ function Scene(props: Props) {
         <ScreenPoints arena={a} />
         <ArrivalFx arrivals={arrivals} fleet={run.fleet} placing={phase === 'setup'} />
         <SurfacePatches patches={a.surfaces ?? []} labels={overview} />
+        <ConditionFx run={run} arena={a} sim={live ? sim : null} overview={overview} />
         {!(phase === 'round' || phase === 'summary') &&
           a.obstacles
             .filter((o) => o.loose)
@@ -631,7 +635,7 @@ function Scene(props: Props) {
                   <CloseUp shown={false}>
                     <VehicleModel kind={v.kind} upgrades={v.upgrades} />
                   </CloseUp>
-                  {v.id === selected && <Selection range={vehicleStats(v).range} />}
+                  {v.id === selected && <Selection range={vehicleStats(v, run).range} />}
                 </group>
               );
             })}

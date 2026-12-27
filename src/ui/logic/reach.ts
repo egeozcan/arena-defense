@@ -1,5 +1,5 @@
 import type { BalloonKind, OwnedVehicle, Run } from '../../sim/data';
-import { armorDamageFactor, targetHeightRange } from '../../sim/capabilities';
+import { armorDamageFactor, targetHeightRange, type StrategyContext } from '../../sim/capabilities';
 import { forecast, heightLabel, type Threat } from '../wave-forecast';
 import { KIND_ORDER } from './wave-progress';
 
@@ -56,10 +56,11 @@ export function segmentsFor(
   min: number,
   max: number,
   armored: boolean,
+  ctx?: StrategyContext,
 ): Segment[] {
   const reach = fleet.map((v) => ({
-    range: targetHeightRange(v),
-    hurts: !armored || armorDamageFactor(v) > 0,
+    range: targetHeightRange(v, ctx),
+    hurts: !armored || armorDamageFactor(v, ctx) > 0,
   }));
   const at = (height: number): Verdict => {
     const here = reach.filter(({ range: [low, high] }) => height >= low && height <= high);
@@ -89,7 +90,11 @@ const VERDICT_TEXT: Record<Verdict, string> = {
 };
 
 /** Columns for the reach chart: one per balloon kind, from the ground up. */
-export function reachColumns(threats: Threat[], fleet: OwnedVehicle[]): ReachColumn[] {
+export function reachColumns(
+  threats: Threat[],
+  fleet: OwnedVehicle[],
+  ctx?: StrategyContext,
+): ReachColumn[] {
   const groups = new Map<BalloonKind, Threat[]>();
   for (const t of threats) {
     const kind = t.child ? 'carrier' : t.kind;
@@ -103,7 +108,7 @@ export function reachColumns(threats: Threat[], fleet: OwnedVehicle[]): ReachCol
           count: t.count,
           armored: t.armored,
           cargo: t.child,
-          segments: segmentsFor(fleet, t.min, t.max, t.armored),
+          segments: segmentsFor(fleet, t.min, t.max, t.armored, ctx),
         }))
         .sort((a, b) => Number(a.armored) - Number(b.armored));
       const own = list.filter((t) => !t.child);
@@ -116,7 +121,10 @@ export function reachColumns(threats: Threat[], fleet: OwnedVehicle[]): ReachCol
       const shielded =
         kind === 'armored' ? 0 : own.filter((t) => t.armored).reduce((n, t) => n + t.count, 0);
       const credits = fleet
-        .map((v) => ({ v, parts: list.flatMap((t) => segmentsFor([v], t.min, t.max, t.armored)) }))
+        .map((v) => ({
+          v,
+          parts: list.flatMap((t) => segmentsFor([v], t.min, t.max, t.armored, ctx)),
+        }))
         .filter(({ parts }) => parts.some((s) => s.verdict === 'ok'))
         .map(({ v, parts }) => ({
           v,
@@ -145,9 +153,11 @@ export function reachColumns(threats: Threat[], fleet: OwnedVehicle[]): ReachCol
 }
 
 /** Heights at least one vehicle of the fleet can work at, merged where they touch. */
-export function fleetReach(fleet: OwnedVehicle[]): [number, number][] {
+export function fleetReach(fleet: OwnedVehicle[], ctx?: StrategyContext): [number, number][] {
   const zones: [number, number][] = [];
-  for (const [low, high] of fleet.map(targetHeightRange).sort((a, b) => a[0] - b[0])) {
+  for (const [low, high] of fleet
+    .map((v) => targetHeightRange(v, ctx))
+    .sort((a, b) => a[0] - b[0])) {
     const last = zones.at(-1);
     if (last && low <= last[1] + EPSILON) last[1] = Math.max(last[1], high);
     else zones.push([Math.max(0, low), high]);
@@ -156,7 +166,8 @@ export function fleetReach(fleet: OwnedVehicle[]): [number, number][] {
 }
 
 export function waveColumns(run: Run, fleet = run.fleet.filter((v) => v.placed)) {
-  return reachColumns(forecast(run, fleet).threats, fleet);
+  const ctx: StrategyContext = { ...run, deployed: fleet };
+  return reachColumns(forecast(run, fleet).threats, fleet, ctx);
 }
 
 /** Low heights decide most waves, so they get most of the axis. */

@@ -14,6 +14,7 @@ import {
   toolIntervalTicks,
   vehicleStats,
   vehicleTool,
+  type StrategyContext,
 } from '../../../sim/capabilities';
 import { hayHandling } from '../../../sim/hay';
 import { upgradeFixes, type Advice } from '../../logic/advice';
@@ -40,8 +41,8 @@ export function priceUpTo(run: Run, v: OwnedVehicle, path: PathName, tier: numbe
   return total;
 }
 
-export const damagePerSecond = (v: OwnedVehicle) =>
-  (vehicleStats(v).damage * 60) / toolIntervalTicks(v, v.upgrades.speed === 5);
+export const damagePerSecond = (v: OwnedVehicle, ctx?: StrategyContext) =>
+  (vehicleStats(v, ctx).damage * 60) / toolIntervalTicks(v, v.upgrades.speed === 5, false, ctx);
 
 export interface Change {
   label: string;
@@ -49,19 +50,28 @@ export interface Change {
   to: string;
 }
 /** What differs between two builds, most telling first, from the numbers the simulation uses. */
-export function changesBetween(before: OwnedVehicle, after: OwnedVehicle): Change[] {
+export function changesBetween(
+  before: OwnedVehicle,
+  after: OwnedVehicle,
+  ctx?: StrategyContext,
+): Change[] {
   const changes: Change[] = [];
   const add = (label: string, from: number, to: number, unit = '') => {
     const text = (n: number) => `${Number(n.toFixed(n < 2 ? 2 : 1))}${unit}`;
     if (text(from) !== text(to)) changes.push({ label, from: text(from), to: text(to) });
   };
-  const a = vehicleStats(before),
-    b = vehicleStats(after),
-    tool = vehicleTool(before),
-    next = vehicleTool(after);
+  const a = vehicleStats(before, ctx),
+    b = vehicleStats(after, ctx),
+    tool = vehicleTool(before, ctx),
+    next = vehicleTool(after, ctx);
   add('Reach', a.max, b.max, ' m');
   add('Range', a.range, b.range, ' m');
-  add('Against armor', armorDamageFactor(before) * 100, armorDamageFactor(after) * 100, '%');
+  add(
+    'Against armor',
+    armorDamageFactor(before, ctx) * 100,
+    armorDamageFactor(after, ctx) * 100,
+    '%',
+  );
   add('Hooks', tool.targets, next.targets);
   add('Balloons per bale', tool.pierce, next.pierce);
   add('Splash', tool.splash, next.splash, ' m');
@@ -69,13 +79,13 @@ export function changesBetween(before: OwnedVehicle, after: OwnedVehicle): Chang
   add('Damage', a.damage, b.damage);
   add(
     'Hits per second',
-    60 / toolIntervalTicks(before, before.upgrades.speed === 5),
-    60 / toolIntervalTicks(after, after.upgrades.speed === 5),
+    60 / toolIntervalTicks(before, before.upgrades.speed === 5, false, ctx),
+    60 / toolIntervalTicks(after, after.upgrades.speed === 5, false, ctx),
   );
   add('Speed', a.speed, b.speed, ' m/s');
   add('Grip', a.traction * 100, b.traction * 100, '%');
   if (before.upgrades.traction !== after.upgrades.traction) {
-    const control = (v: OwnedVehicle, ground: number) => terrainHandlingFactor(v, ground) * 100;
+    const control = (v: OwnedVehicle, ground: number) => terrainHandlingFactor(v, ground, ctx) * 100;
     add('On oil', control(before, SURFACE_GRIP.oil), control(after, SURFACE_GRIP.oil), '%');
     add(
       'On rough ground',
@@ -83,8 +93,8 @@ export function changesBetween(before: OwnedVehicle, after: OwnedVehicle): Chang
       control(after, SURFACE_GRIP.rough),
       '%',
     );
-    const hay = hayHandling(before),
-      later = hayHandling(after);
+    const hay = hayHandling(before, ctx),
+      later = hayHandling(after, ctx);
     const push = (h: typeof hay) => (h.mode === 'push' ? h.pushSpeed : 0);
     add('Pushes hay', push(hay), push(later), ' m/s');
     if (hay.mode === 'crush' && later.mode === 'crush')
@@ -136,9 +146,14 @@ export interface TierNews {
   text: string;
 }
 /** Balloons of the coming wave that this vehicle gets at better with the new build. */
-export function waveNews(threats: Threat[], before: OwnedVehicle, after: OwnedVehicle): TierNews[] {
-  const old = reachColumns(threats, [before]);
-  return reachColumns(threats, [after]).flatMap((column, i) => {
+export function waveNews(
+  threats: Threat[],
+  before: OwnedVehicle,
+  after: OwnedVehicle,
+  ctx?: StrategyContext,
+): TierNews[] {
+  const old = reachColumns(threats, [before], ctx);
+  return reachColumns(threats, [after], ctx).flatMap((column, i) => {
     const now = coverOf(column),
       was = coverOf(old[i]);
     if (RANK[now] <= RANK[was]) return [];
@@ -155,15 +170,17 @@ export function waveNews(threats: Threat[], before: OwnedVehicle, after: OwnedVe
 
 const metres = (n: number) => `${Number(n.toFixed(1))} m`;
 /** Why balloons stay out of reach of a fleet, for example "high-flyers stay above 6 m". */
-function gapText(gap: Threat, fleet: OwnedVehicle[]) {
+function gapText(gap: Threat, fleet: OwnedVehicle[], ctx?: StrategyContext) {
   const name = gap.child
     ? 'the balloons carriers drop'
     : `${gap.armored && gap.kind !== 'armored' ? 'armored ' : ''}${BALLOON_NAMES[gap.kind]}`;
-  const inHeight = fleet.map(targetHeightRange).filter(([a, b]) => b >= gap.min && a <= gap.max);
-  if (gap.armored && !fleet.some((v) => armorDamageFactor(v) > 0) && inHeight.length)
+  const inHeight = fleet
+    .map((v) => targetHeightRange(v, ctx))
+    .filter(([a, b]) => b >= gap.min && a <= gap.max);
+  if (gap.armored && !fleet.some((v) => armorDamageFactor(v, ctx) > 0) && inHeight.length)
     return `armor still protects the ${name}`;
   if (gap.coverage === 'partial') return `some ${name} still get past`;
-  const top = Math.max(0, ...fleet.map((v) => targetHeightRange(v)[1]));
+  const top = Math.max(0, ...fleet.map((v) => targetHeightRange(v, ctx)[1]));
   return top < gap.min
     ? `${name} stay above ${metres(gap.min)}`
     : `${name} stay below ${metres(gap.max)}`;
@@ -199,7 +216,7 @@ export function fixesWave(run: Run, before: OwnedVehicle, after: OwnedVehicle): 
       };
     const worst = [...left].sort((a, b) => b.count - a.count)[0];
     const better = left.reduce((n, t) => n + t.count, 0) < old.reduce((n, t) => n + t.count, 0);
-    const why = gapText(worst, [...others, after]);
+    const why = gapText(worst, [...others, after], run);
     return {
       tone: 'warn',
       closes: false,

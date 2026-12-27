@@ -1,5 +1,4 @@
 import { useRef } from 'react';
-import { POP_RUSH } from '../../../sim/pop-rush';
 import { useGame } from '../../game/useGame';
 import { BumpCount, ChainMeter } from '../../kit/ChainMeter';
 
@@ -13,12 +12,13 @@ export function useChain() {
   const seen = useRef(-Infinity);
   if (!sim || !active) return null;
   const { tick, rhythm } = sim;
+  const cfg = rhythm.config;
   const rush = rhythm.active(tick);
   if (rush || rhythm.streak >= SHOWN_FROM) seen.current = tick;
   if (tick < seen.current) seen.current = -Infinity;
   if (tick - seen.current > LINGER) return null;
-  const more = POP_RUSH.charge - rhythm.charge;
-  const left = rhythm.streak ? Math.max(0, 1 - (tick - rhythm.lastPop) / POP_RUSH.chainTicks) : 0;
+  const more = Math.max(0, cfg.charge - rhythm.charge);
+  const left = rhythm.streak ? Math.max(0, 1 - (tick - rhythm.lastPop) / cfg.chainTicks) : 0;
   return (
     <div className={`chain-panel ${rush ? 'is-rush' : ''}`}>
       <b className="display">
@@ -32,8 +32,8 @@ export function useChain() {
       </b>
       <ChainMeter
         filled={rhythm.charge}
-        total={POP_RUSH.charge}
-        fuse={rush ? (rhythm.rushUntil - tick) / POP_RUSH.durationTicks : null}
+        total={cfg.charge}
+        fuse={rush ? (rhythm.rushUntil - tick) / cfg.durationTicks : null}
       />
       <span className="label num">
         {rush ? 'Whole fleet speeds up' : `${more} more for Pop Rush`}

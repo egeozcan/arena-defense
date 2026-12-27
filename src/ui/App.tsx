@@ -5,6 +5,7 @@ import { World } from './hud/World';
 import { applySettings } from './logic/settings';
 import { Combat } from './screens/Combat';
 import { Deploy } from './screens/Deploy';
+import { DirectiveModal } from './screens/DirectiveModal';
 import { Driving } from './screens/Driving';
 import { EndScreen } from './screens/EndScreen';
 import { Garage } from './screens/Garage';
@@ -26,6 +27,7 @@ const DIALOGS: Record<DialogName, () => React.ReactNode> = {
   launch: LaunchCheck,
   details: WaveDetails,
   quit: Quit,
+  directive: DirectiveModal,
 };
 
 /** Chooses the screen for the moment. State and rules live in useGameState. */

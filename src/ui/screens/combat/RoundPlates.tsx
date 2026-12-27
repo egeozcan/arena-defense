@@ -29,11 +29,12 @@ export function RoundPlates({
   round: number;
 }) {
   const { run, stats } = useGame();
-  const balloons = waveFor(round, run.seed, run.mode).length;
+  const balloons = waveFor(round, run.seed, run.mode, s.contract?.id).length;
   // The totals already hold this round, so equal means that nothing before it was longer.
   const record = round > 1 && s.bestStreak >= Math.max(3, stats.bestStreak);
   const parts = [`Pops ${dollars(s.popCash)}`, `income ${dollars(s.baseIncome)}`];
   if (s.bonus > 0) parts.push(`early finish ${dollars(s.bonus)}`);
+  if (s.contract?.met && s.contract.cash > 0) parts.push(`contract ${dollars(s.contract.cash)}`);
   return (
     <div className="results-plates">
       <ResultPlate index={0} className="results-best">

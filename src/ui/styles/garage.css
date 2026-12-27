@@ -83,6 +83,9 @@
     flex: 1;
     min-width: 0;
     line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .garage-more {
     display: flex;
@@ -103,6 +106,16 @@
   }
   .garage-cash .icon {
     font-size: 1.625rem;
+  }
+  .garage-directives {
+    grid-column: 1;
+    grid-row: 2;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 0;
+    min-width: 100%;
+    white-space: nowrap;
   }
   .garage-ahead {
     grid-column: 2;
@@ -194,6 +207,9 @@
     display: grid;
     justify-items: start;
     gap: 1.125rem;
+  }
+  .garage.has-directives .garage-about {
+    top: 8.75rem;
   }
   .garage-name h1 {
     font-size: 3.75rem;

@@ -1,5 +1,6 @@
 import type { Shot } from '../sim/projectiles';
 import { arenaFor, type Run } from '../sim/data';
+import { popRushConfig, roundPlan, type RoundPlan } from '../sim/strategy';
 import type {
   AirBurst,
   AttackEvent,
@@ -33,6 +34,10 @@ function syncById<T extends { id: number }>(list: T[], incoming: T[]) {
 export class SimView {
   run: Run;
   arena: SimSnapshot['arena'];
+  plan: RoundPlan;
+  surgeTick = 0;
+  surgeActive = false;
+  abilitiesUsed = 0;
   tick = 0;
   balloons: Balloon[] = [];
   vehicles: SimVehicle[] = [];
@@ -76,7 +81,10 @@ export class SimView {
     run: Run,
   ) {
     this.run = run;
-    this.arena = arenaFor(run.arena, run.round, run.seed);
+    this.plan = roundPlan(run);
+    this.surgeTick = this.plan.surgeTick;
+    this.arena = arenaFor(run.arena, run.round, run.seed, run.mode);
+    this.rhythm = new PopRhythm(popRushConfig(run));
   }
 
   apply(s: SimSnapshot, interpolation = 1, receivedAt = performance.now()) {
@@ -84,6 +92,10 @@ export class SimView {
     this.interpolationTime = receivedAt;
     this.tick = s.tick;
     this.arena = s.arena;
+    this.plan = s.plan;
+    this.surgeTick = s.surgeTick;
+    this.surgeActive = s.surgeActive;
+    this.abilitiesUsed = s.abilitiesUsed;
     syncById(this.balloons, s.balloons);
     syncById(this.vehicles, s.vehicles);
     syncById(this.bales, s.bales);
@@ -97,7 +109,14 @@ export class SimView {
     this.summary = s.summary;
     this.pops = s.pops;
     this.popCash = s.popCash;
-    Object.assign(this.rhythm, s.rhythm);
+    Object.assign(this.rhythm.config, s.rhythm.config);
+    this.rhythm.streak = s.rhythm.streak;
+    this.rhythm.bestStreak = s.rhythm.bestStreak;
+    this.rhythm.charge = s.rhythm.charge;
+    this.rhythm.lastPop = s.rhythm.lastPop;
+    this.rhythm.rushUntil = s.rhythm.rushUntil;
+    this.rhythm.rushStarted = s.rhythm.rushStarted;
+    this.rhythm.rushes = s.rhythm.rushes;
     this.driverId = s.driverId;
     this.abilityReady = s.abilityReady;
     this.secondsLeft = s.secondsLeft;

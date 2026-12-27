@@ -1,6 +1,11 @@
 import { BALLOONS, type OwnedVehicle, type VehicleKind } from './data';
-import { canTargetBalloon, vehicleStats, vehicleTool } from './capabilities';
-import { inWindCone, toolVictims } from './vehicle-tools';
+import {
+  canTargetBalloon,
+  vehicleStats,
+  vehicleTool,
+  type StrategyContext,
+} from './capabilities';
+import { inWindCone } from './vehicle-tools';
 
 export interface DriverInput {
   // Optional so replays recorded before side switching still face the front.
@@ -113,24 +118,26 @@ export function driverAreaTargets<
   balloons: T[],
   angle: number,
   side?: 'front' | 'rear',
+  ctx?: StrategyContext,
 ): T[] {
-  const tool = vehicleTool(vehicle);
+  const tool = vehicleTool(vehicle, ctx);
   if (!tool.cone) return [];
-  const eligible = balloons.filter((b) => canTargetBalloon(vehicle, b.y, b.armor));
+  const range = vehicleStats(vehicle, ctx).range;
+  const eligible = balloons.filter((b) => canTargetBalloon(vehicle, b.y, b.armor, ctx));
   if (!eligible.length) return [];
-  // The HUD can show contacts at the viewed end while combat keeps both ends live.
-  const victims = toolVictims(vehicle, eligible[0], eligible, vehicle.x, vehicle.z, angle);
+  // Keep manual acquisition uncapped and view-aligned; maxVictims applies inside activate/toolVictims.
+  const victims = eligible.filter(
+    (b) =>
+      inWindCone(b.x - vehicle.x, b.z - vehicle.z, angle, range, tool.cone) ||
+      (tool.rear &&
+        inWindCone(b.x - vehicle.x, b.z - vehicle.z, angle + Math.PI, range, tool.cone)),
+  );
+  const viewAngle = angle + (side === 'rear' ? Math.PI : 0);
   return (
     side === undefined
       ? victims
       : victims.filter((b) =>
-          inWindCone(
-            b.x - vehicle.x,
-            b.z - vehicle.z,
-            angle + (side === 'rear' ? Math.PI : 0),
-            vehicleStats(vehicle).range,
-            tool.cone,
-          ),
+          inWindCone(b.x - vehicle.x, b.z - vehicle.z, viewAngle, range, tool.cone),
         )
   ).sort(
     (a, b) =>

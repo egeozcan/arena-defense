@@ -1,5 +1,6 @@
-import { canTargetBalloon } from '../../sim/capabilities';
+import { canTargetBalloon, type StrategyContext } from '../../sim/capabilities';
 import type { AbilityKind, OwnedVehicle } from '../../sim/data';
+import { gustLowerAmount } from '../../sim/strategy';
 
 /** How long a gust keeps high-flyers down, in seconds of the wave. */
 export const GUST_SECONDS = 10;
@@ -15,14 +16,16 @@ export function rescueFor(
   stranded: { kind: string; float: number; armor: boolean }[],
   fleet: OwnedVehicle[],
   ready: (kind: AbilityKind) => boolean,
+  ctx?: StrategyContext,
 ): Rescue | null {
   if (!stranded.length) return null;
   if (ready('gust')) {
-    // A gust pulls high-flyers down 3 m, but never below 2 m.
+    const drop = gustLowerAmount(ctx);
+    // A gust pulls high-flyers down, but never below 2 m.
     const lowered = stranded.filter(
       (b) =>
         b.kind === 'high' &&
-        fleet.some((v) => canTargetBalloon(v, Math.max(2, b.float - 3), b.armor)),
+        fleet.some((v) => canTargetBalloon(v, Math.max(2, b.float - drop), b.armor, ctx)),
     );
     if (lowered.length) return { ability: 'gust', helps: lowered.length };
   }

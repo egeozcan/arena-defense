@@ -57,8 +57,8 @@ export function trackWave(wave: Pick<Spawn, 'kind' | 'layer'>[]) {
   };
 }
 
-export function trackRun(run: Pick<Run, 'round' | 'seed' | 'mode'>) {
-  return trackWave(waveFor(run.round, run.seed, run.mode));
+export function trackRun(run: Pick<Run, 'round' | 'seed' | 'mode' | 'contract'>) {
+  return trackWave(waveFor(run.round, run.seed, run.mode, run.contract));
 }
 
 /** How hard the music should play: by the crowd in the arena, and flat out near the end. */

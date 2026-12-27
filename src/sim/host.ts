@@ -1,5 +1,6 @@
 import type { Shot } from '../sim/projectiles';
 import type { Run } from './data';
+import type { RoundPlan } from './strategy';
 import {
   Simulation,
   type AirBurst,
@@ -22,6 +23,10 @@ export interface SimSnapshot {
   session: number;
   tick: number;
   arena: Simulation['arena'];
+  plan: RoundPlan;
+  surgeTick: number;
+  surgeActive: boolean;
+  abilitiesUsed: number;
   balloons: Balloon[];
   vehicles: SimVehicle[];
   bales: Bale[];
@@ -103,11 +108,16 @@ export class SimHost {
 
   private snapshot(): SimSnapshot {
     const sim = this.sim!;
-    const { streak, bestStreak, charge, lastPop, rushUntil, rushStarted, rushes } = sim.rhythm;
+    const { config, streak, bestStreak, charge, lastPop, rushUntil, rushStarted, rushes } =
+      sim.rhythm;
     return {
       session: this.session,
       tick: sim.tick,
       arena: sim.arena,
+      plan: sim.plan,
+      surgeTick: sim.surgeTick,
+      surgeActive: sim.surgeActive,
+      abilitiesUsed: sim.abilitiesUsed,
       balloons: sim.balloons,
       vehicles: sim.vehicles,
       bales: sim.bales,
@@ -121,7 +131,16 @@ export class SimHost {
       summary: sim.summary,
       pops: sim.pops,
       popCash: sim.popCash,
-      rhythm: { streak, bestStreak, charge, lastPop, rushUntil, rushStarted, rushes },
+      rhythm: {
+        config: { ...config },
+        streak,
+        bestStreak,
+        charge,
+        lastPop,
+        rushUntil,
+        rushStarted,
+        rushes,
+      },
       driverId: sim.driverId,
       abilityReady: sim.abilityReady,
       secondsLeft: sim.secondsLeft,

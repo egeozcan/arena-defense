@@ -7,10 +7,19 @@ import {
   arenaFor,
   fitFleet,
   newRun,
+  type Mode,
   type OwnedVehicle,
   type PathName,
   type Run,
 } from '../sim/data';
+import {
+  CONTRACT_IDS,
+  DIRECTIVE_IDS,
+  directivesValid,
+  isContractEligible,
+  type ContractId,
+  type DirectiveId,
+} from '../sim/strategy';
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -81,6 +90,28 @@ function savedRun(value: unknown): value is Run {
     !value.fleet.every(savedVehicle)
   )
     return false;
+  if (
+    value.directives !== undefined &&
+    (!Array.isArray(value.directives) ||
+      !value.directives.every(
+        (id): id is DirectiveId => typeof id === 'string' && DIRECTIVE_IDS.includes(id as DirectiveId),
+      ))
+  )
+    return false;
+  if (value.skippedDirectives !== undefined && !integer(value.skippedDirectives, 0)) return false;
+  if (
+    !directivesValid(
+      value.mode as Mode,
+      (value.directives as DirectiveId[] | undefined) ?? [],
+      (value.skippedDirectives as number | undefined) ?? 0,
+    )
+  )
+    return false;
+  if (
+    value.contract !== undefined &&
+    (typeof value.contract !== 'string' || !CONTRACT_IDS.includes(value.contract as ContractId))
+  )
+    return false;
   // Waves are allocated eagerly. This generous save-only bound prevents a
   // corrupted freeplay round from exhausting memory during the first render.
   if (value.round > (value.freeplay ? 10000 : MODES[value.mode].rounds)) return false;
@@ -95,11 +126,19 @@ function savedRun(value: unknown): value is Run {
 export function parseSavedRun(serialized: string | null): Run {
   try {
     const run = JSON.parse(serialized || 'null');
-    if (savedRun(run))
-      return {
+    if (savedRun(run)) {
+      const repaired: Run = {
         ...run,
-        fleet: fitFleet(arenaFor(run.arena, run.round, run.seed), run.fleet),
+        fleet: fitFleet(arenaFor(run.arena, run.round, run.seed, run.mode), run.fleet),
       };
+      if (
+        repaired.contract &&
+        !isContractEligible(repaired, repaired.contract, MODES[repaired.mode].lives)
+      ) {
+        delete repaired.contract;
+      }
+      return repaired;
+    }
   } catch {}
   return newRun();
 }

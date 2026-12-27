@@ -572,4 +572,108 @@
     background: linear-gradient(#8df5c0, #3fc987);
     box-shadow: 0 0 0 0.125rem var(--edge);
   }
+
+  /* YARD DIRECTIVE MODAL */
+  .directive-context {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.375rem 1.25rem;
+    padding: 0.5rem 0.875rem;
+    margin-bottom: 0.75rem;
+    font: 500 var(--t-small) / 1.35 var(--body);
+    color: #d5def2;
+  }
+  .directive-context > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+  .directive-context .icon {
+    color: var(--go);
+  }
+  .directive-lead {
+    margin-bottom: 1rem;
+    font-size: max(15px, calc(1rem * var(--text)));
+    color: #d5def2;
+  }
+  .directive-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.875rem;
+    margin-bottom: 1.125rem;
+  }
+  @media (max-width: 900px) {
+    .directive-cards {
+      grid-template-columns: 1fr;
+    }
+  }
+  .directive-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    padding: 0.875rem 1rem 1rem;
+  }
+  .directive-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .directive-pool {
+    padding: 0.125rem 0.5rem;
+    font-size: var(--t-small);
+    font-weight: 700;
+    color: var(--info);
+    background: #142244;
+  }
+  .directive-card h3 {
+    font-size: 1.5rem;
+    color: var(--cream);
+  }
+  .directive-upside,
+  .directive-tradeoff,
+  .directive-clean {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.4375rem;
+    font: 500 var(--t-small) / 1.35 var(--body);
+  }
+  .directive-upside {
+    color: #d4ffe8;
+  }
+  .directive-upside .icon {
+    flex: none;
+    margin-top: 0.125rem;
+    color: var(--good);
+  }
+  .directive-tradeoff {
+    color: #ffd9c2;
+  }
+  .directive-tradeoff .icon {
+    flex: none;
+    margin-top: 0.125rem;
+    color: var(--warn);
+  }
+  .directive-clean {
+    color: var(--fog);
+  }
+  .directive-clean .icon {
+    flex: none;
+    margin-top: 0.125rem;
+    color: var(--go);
+  }
+  .directive-card > .key {
+    margin-top: auto;
+    width: 100%;
+    padding: 0.625rem 0.75rem;
+    white-space: normal;
+  }
+  .directive-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
 }

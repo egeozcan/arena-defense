@@ -77,7 +77,8 @@ export function Nameplate({
   );
 }
 export function VehicleName({ vehicle }: { vehicle: OwnedVehicle }) {
-  return <Nameplate name={VEHICLES[vehicle.kind].name} {...traits(vehicle)} />;
+  const { run } = useGame();
+  return <Nameplate name={VEHICLES[vehicle.kind].name} {...traits(vehicle, run)} />;
 }
 
 /** Beside the vehicle: run its tool, how to look around, and what else belongs to it. */
@@ -106,11 +107,13 @@ export function Tools({
 /** Sells the vehicle after asking once, in the place of the button. */
 export function SellKey({
   refund,
+  pct = 70,
   last,
   allowed,
   onSell,
 }: {
   refund: number;
+  pct?: number;
   last: boolean;
   allowed: boolean;
   onSell: () => void;
@@ -140,7 +143,7 @@ export function SellKey({
   return (
     <div className="garage-ask plate" role="group" aria-label="Sell this vehicle?">
       <p>
-        <b>Sell it with its upgrades?</b> You get 70% of what you paid.
+        <b>Sell it with its upgrades?</b> You get {pct}% of what you paid.
         {last && ' It is your last vehicle, so buy another before the wave.'}
       </p>
       <div>

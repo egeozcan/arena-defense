@@ -11,6 +11,7 @@ import {
   type Run,
 } from '../sim/data';
 import type { Balloon } from '../sim/engine';
+import { pitchforkRadius } from '../sim/strategy';
 import type { SimView } from '../ui/sim-client';
 import { BalloonBatch } from './balloon-batch';
 import { balloonLift, balloonSize, type BalloonDrawer } from './balloon-look';
@@ -203,7 +204,8 @@ export function BalloonInstances({
     air.begin();
     frame.current++;
     const ease = 1 - Math.exp(-Math.min(delta, 0.1) * 11);
-    const fleet = sim.vehicles.map(reachOf);
+    const fleet = sim.vehicles.map((v) => reachOf(v, sim.run));
+    const forkRadius = pitchforkRadius(sim.run);
     const chosen = sim.vehicles.findIndex((v) => v.id === highlight);
     const alpha = interpolation.current;
     const time = calm ? 0 : clock.elapsedTime;
@@ -328,7 +330,11 @@ export function BalloonInstances({
         // Under a hail of hits a whole crowd would turn white.
         hit * hit * 0.75 * (1 - mark.tight * 0.6),
         mark.dim,
-        seat ? seat.mark : aimedAt(aim.current, b) ? 2 : mark.outline * (1 - mark.tight * 0.55),
+        seat
+          ? seat.mark
+          : aimedAt(aim.current, b, forkRadius)
+            ? 2
+            : mark.outline * (1 - mark.tight * 0.55),
         b.regen ? 1 : 0,
         b.id,
         mark.tight,
@@ -449,15 +455,18 @@ export function GatePreview({
 }) {
   const batches = useBatches(16, overview);
   const calm = useCalm();
-  const plans = useMemo(() => gatePlans(run, arena), [run.round, run.seed, run.mode, arena]);
+  const plans = useMemo(
+    () => gatePlans(run, arena),
+    [run.round, run.seed, run.mode, run.contract, arena],
+  );
   const fleet = useMemo(
-    () => run.fleet.filter((v: OwnedVehicle) => v.placed).map(reachOf),
-    [run.fleet],
+    () => run.fleet.filter((v: OwnedVehicle) => v.placed).map((v) => reachOf(v, run)),
+    [run.fleet, run.mode, run.directives],
   );
   const chosen = useMemo(() => {
     const v = run.fleet.find((v) => v.id === highlight);
-    return v ? reachOf(v) : null;
-  }, [run.fleet, highlight]);
+    return v ? reachOf(v, run) : null;
+  }, [run.fleet, run.mode, run.directives, highlight]);
   useFrame(({ size, clock, camera }) => {
     const { balloons, floor, air } = batches;
     balloons.begin();

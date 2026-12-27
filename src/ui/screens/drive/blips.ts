@@ -1,4 +1,4 @@
-import { targetHeightRange } from '../../../sim/capabilities';
+import { targetHeightRange, type StrategyContext } from '../../../sim/capabilities';
 import type { BalloonKind, OwnedVehicle } from '../../../sim/data';
 import type { Balloon } from '../../../sim/engine';
 
@@ -28,8 +28,13 @@ function mostFrequent(balloons: Seen[]): Look | undefined {
 }
 
 /** Balloons on the radar. Those within `near` metres of each other become one mark with a count. */
-export function blips(balloons: Seen[], vehicle: OwnedVehicle, near: number): Blip[] {
-  const [low, high] = targetHeightRange(vehicle);
+export function blips(
+  balloons: Seen[],
+  vehicle: OwnedVehicle,
+  near: number,
+  ctx?: StrategyContext,
+): Blip[] {
+  const [low, high] = targetHeightRange(vehicle, ctx);
   const groups: Seen[][] = [];
   for (const b of balloons) {
     const group = groups.find(([first]) => Math.hypot(first.x - b.x, first.z - b.z) < near);

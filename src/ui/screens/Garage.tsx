@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { price, VEHICLES, type OwnedVehicle } from '../../sim/data';
-import { canSellVehicle } from '../../sim/economy';
+import { vehiclePrice, type OwnedVehicle } from '../../sim/data';
+import { canSellVehicle, sellRefund } from '../../sim/economy';
+import { sellRefundRate } from '../../sim/strategy';
 import { useGame, type GarageTab } from '../game/useGame';
 import { useGarageDoor } from '../game/useGarageDoor';
 import { flyCoins } from '../kit/coins';
@@ -21,7 +22,7 @@ import { useRem } from './garage/useRem';
 export function Garage() {
   const game = useGame();
   const { through } = useGarageDoor();
-  const { run, tab, advice, owned, shopKind, dialogs } = game;
+  const { run, tab, advice, owned, shopKind, dialogs, directiveDue } = game;
   const { rem } = useRem();
   const [working, setWorking] = useState(false);
   const pick = usePick(owned);
@@ -36,10 +37,11 @@ export function Garage() {
   }, [tab, owned, run.fleet]);
 
   const gold = useMemo(() => {
+    if (directiveDue) return false;
     if (tab === 'shop')
-      return price(run, VEHICLES[shopKind].cost) <= run.cash && buyIsTheFix(run, advice, shopKind);
+      return vehiclePrice(run, shopKind) <= run.cash && buyIsTheFix(run, advice, shopKind);
     return tab === 'upgrades' && !!owned && !!pick && installIsTheFix(run, advice, owned, pick);
-  }, [tab, run, advice, shopKind, owned, pick]);
+  }, [directiveDue, tab, run, advice, shopKind, owned, pick]);
 
   function choose(v: OwnedVehicle) {
     if (v.id !== owned?.id) game.setInspect(null);
@@ -76,11 +78,13 @@ export function Garage() {
     });
     return tab === 'shop' ? px(2, 30, 15, 11) : px(2, 44, 19, 16.5);
   }, [tab, rem]);
-  const refund = owned ? Math.floor(owned.spent * 0.7) : 0;
+  const refund = owned ? sellRefund(run, owned) : 0;
+  const refundPct = Math.round(sellRefundRate(run) * 100);
+  const hasDirectiveRow = directiveDue || (run.directives?.length ?? 0) > 0;
   const tools = { working, onWorking: setWorking };
 
   return (
-    <Screen className={`garage garage-${tab}`} leave={false}>
+    <Screen className={`garage garage-${tab} ${hasDirectiveRow ? 'has-directives' : ''}`} leave={false}>
       {tab === 'abilities' ? (
         <Abilities />
       ) : (
@@ -111,6 +115,7 @@ export function Garage() {
                 <SellKey
                   key={owned.id}
                   refund={refund}
+                  pct={refundPct}
                   last={run.fleet.length === 1}
                   allowed={canSellVehicle(run, owned.id)}
                   onSell={() => {
@@ -144,7 +149,7 @@ export function Garage() {
       <Header onTab={(next: GarageTab) => game.setTab(next)} />
       <div className="garage-go from-bottom">
         <Key
-          tone={gold ? 'blue' : 'gold'}
+          tone={gold || directiveDue ? 'blue' : 'gold'}
           size="large"
           hotkey="Enter"
           trail="arrow"

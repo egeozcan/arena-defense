@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { Arena } from '../sim/data';
 import type { Balloon } from '../sim/engine';
+import { pitchforkRadius } from '../sim/strategy';
 import type { SimView } from '../ui/sim-client';
 import { clearOfVehicles } from './crowd';
 import { useCalm } from './motion';
@@ -45,9 +46,13 @@ export function gustWay({ from, x, z }: Aim) {
 }
 
 /** Whether the ability in hand would do something special to a balloon: hit it or pull it down. */
-export function aimedAt(aim: Aim, b: Pick<Balloon, 'x' | 'z' | 'kind'>) {
+export function aimedAt(
+  aim: Aim,
+  b: Pick<Balloon, 'x' | 'z' | 'kind'>,
+  forkRadius = FORK_RADIUS,
+) {
   if (aim.armed === 'pitchfork')
-    return aim.on && Math.hypot(b.x - aim.x, b.z - aim.z) < FORK_RADIUS;
+    return aim.on && Math.hypot(b.x - aim.x, b.z - aim.z) < forkRadius;
   return aim.armed === 'gust' && b.kind === 'high' && gustWay(aim) !== null;
 }
 
@@ -101,13 +106,14 @@ export function AimFx({
               : { hue: '#4ff0ea', width: 4.4 + beat * 2.6 },
           );
     } else if (now.armed === 'pitchfork' && now.on) {
-      const hits = sim.balloons.some((b) => aimedAt(now, b));
+      const forkRadius = pitchforkRadius(sim.run);
+      const hits = sim.balloons.some((b) => aimedAt(now, b, forkRadius));
       const hue = hits ? MINT : CREAM;
       const mark = (shape: number, size: number, color: string, alpha: number, param = 0) =>
         over.add(shape, LAY.floor, now.x, 0.1, now.z, size, size, color, alpha, param);
-      mark(SHAPE.ring, FORK_RADIUS, hue, hits ? 0.3 : 0.16, 2);
-      mark(SHAPE.ring, FORK_RADIUS + 0.07, '#141a33', 0.95, 0.19);
-      mark(SHAPE.ring, FORK_RADIUS, hue, 1, 0.1);
+      mark(SHAPE.ring, forkRadius, hue, hits ? 0.3 : 0.16, 2);
+      mark(SHAPE.ring, forkRadius + 0.07, '#141a33', 0.95, 0.19);
+      mark(SHAPE.ring, forkRadius, hue, 1, 0.1);
       mark(SHAPE.dot, 0.2, hue, 1);
     } else if (now.armed === 'gust') {
       const way = gustWay(now);

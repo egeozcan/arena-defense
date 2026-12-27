@@ -31,6 +31,12 @@ const drawn = () =>
 let door: HTMLElement | null = null;
 let waiting: (() => void)[] = [];
 let shut: Promise<void> = Promise.resolve();
+let activeWipe: Promise<void> = Promise.resolve();
+
+/** Resolves once any in-flight roller-door transition has finished (or immediately if none). */
+export function afterDoor(): Promise<void> {
+  return door ? activeWipe : Promise.resolve();
+}
 
 function release() {
   const swaps = waiting;
@@ -85,6 +91,10 @@ export async function doorWipe(swap: () => void, sign = 'Garage'): Promise<void>
     waiting.push(swap);
     return shut;
   }
+  let doneWipe!: () => void;
+  activeWipe = new Promise<void>((resolve) => {
+    doneWipe = resolve;
+  });
   waiting.push(swap);
   const el = (door = spawn('door'));
   el.dataset.state = 'closing';
@@ -164,4 +174,5 @@ export async function doorWipe(swap: () => void, sign = 'Garage'): Promise<void>
   );
   el.remove();
   door = null;
+  doneWipe();
 }

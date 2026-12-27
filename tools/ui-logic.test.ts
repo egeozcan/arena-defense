@@ -328,7 +328,11 @@ test('the advice for a weak fleet says how strong the fleet will be afterwards',
   const after = firepower(run, [...run.fleet, vehicle(advice.vehicle, 9)]).level;
   assert.deepEqual(advice.power, { from: 'light', to: after });
   assert.match(advice.body, after === 'light' ? /stays too weak/ : /^With .*:$/);
-  assert.equal(advice.also, '65 high-flyers fly out of reach.');
+  const highGap = forecast(run, run.fleet)
+    .gaps.filter((g) => g.kind === 'high')
+    .reduce((sum, g) => sum + g.count, 0);
+  assert.ok(highGap > 0);
+  assert.equal(advice.also, `${highGap} high-flyers fly out of reach.`);
   // With money for everything it prefers a step that is enough over the biggest one.
   const rich = advise(
     runWith({

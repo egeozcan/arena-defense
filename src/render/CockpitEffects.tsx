@@ -180,7 +180,8 @@ export function CockpitEffects({
       alpha = interpolation.current;
     const [clear, light, dark] = LOOK[kind];
     const some = (count: number) => Math.max(1, Math.round(count * thin * (calm ? 0.5 : 1)));
-    const { range } = vehicleStats(v);
+    const ctx = { ...sim.run, tick: sim.tick };
+    const { range } = vehicleStats(v, ctx);
     const x = v.px + (v.x - v.px) * alpha,
       z = v.pz + (v.z - v.pz) * alpha;
     eye.copy(rig.eye);
@@ -240,7 +241,7 @@ export function CockpitEffects({
     if (time < Math.max(state.opened, state.closed) - 0.1) state.opened = state.closed = -9;
     if (jet) {
       const pace = kind === 'sprayer' ? 0.36 : 0.34; // seconds from the nozzle to full reach
-      const half = vehicleTool(v).cone;
+      const half = vehicleTool(v, ctx).cone;
       const { mesh } = jet,
         u = mesh.material.uniforms;
       from.copy(rig.muzzle);

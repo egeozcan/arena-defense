@@ -1,4 +1,4 @@
-import { vehicleStats, vehicleTool } from '../sim/capabilities';
+import { vehicleStats, vehicleTool, type StrategyContext } from '../sim/capabilities';
 import type { AirBurst, AttackEvent, SimVehicle } from '../sim/engine';
 import { toolExtension } from '../sim/projectiles';
 
@@ -22,9 +22,10 @@ export function drawStreams(
   winds: AirBurst[],
   age: number,
   drop: Drop,
+  ctx?: StrategyContext,
 ) {
   const [x, y, z] = hit.from;
-  const stats = vehicleStats(vehicle);
+  const stats = vehicleStats(vehicle, ctx);
   const fade = 1 - age / 0.4;
   if (hit.ability) {
     // Downburst pulls the whole surrounding column toward the floor.
@@ -47,7 +48,7 @@ export function drawStreams(
     return;
   }
   const [cx, cz] = hit.center;
-  const tool = vehicleTool(vehicle);
+  const tool = vehicleTool(vehicle, ctx);
   const water = hit.kind === 'sprayer';
   const wind = water
     ? undefined

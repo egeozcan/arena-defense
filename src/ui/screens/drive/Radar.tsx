@@ -16,11 +16,12 @@ export function Radar({ v, sim, view }: { v: SimVehicle; sim: SimView; view: num
   const { width, depth, obstacles } = sim.arena;
   const scale = WIDTH / width,
     height = depth * scale;
-  const marks = blips(sim.balloons, v, width / 7);
+  const ctx = { ...sim.run, tick: sim.tick };
+  const marks = blips(sim.balloons, v, width / 7, ctx);
   const above = marks.some((m) => m.above),
     below = marks.some((m) => m.below);
   const armored = marks.some((m) => m.armored);
-  const [low, high] = targetHeightRange(v);
+  const [low, high] = targetHeightRange(v, ctx);
   const reached = sim.balloons.filter((b) => b.y >= low && b.y <= high).length;
   const heading = bearingOf(v.angle);
   /** Counts stand on the side away from the driver, but always inside the radar. */
@@ -51,7 +52,7 @@ export function Radar({ v, sim, view }: { v: SimVehicle; sim: SimView; view: num
             />
           ))}
           <g transform={`translate(${v.x * scale} ${v.z * scale})`}>
-            <circle className="drive-map-range" r={vehicleStats(v).range * scale} />
+            <circle className="drive-map-range" r={vehicleStats(v, ctx).range * scale} />
             <path
               d="M0 0-37-60a70 70 0 0 1 74 0z"
               fill="url(#drive-cone)"

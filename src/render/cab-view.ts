@@ -89,16 +89,17 @@ export class CabView {
     this.zone.clear();
     const v = sim.vehicles.find((v) => v.id === this.driverId);
     if (!v) return void (this.next = -1);
+    const ctx = { ...sim.run, tick: sim.tick };
     const input = this.input.current,
       side = driverSide(v, input),
       contact = isContactTool(v.kind),
-      { range } = vehicleStats(v);
+      { range } = vehicleStats(v, ctx);
     let next = -1;
     if (contact) {
       // The strip the header is about to sweep.
       const angle = v.angle + (side === 'rear' ? Math.PI : 0),
         [fx, fz] = [Math.sin(angle), Math.cos(angle)],
-        reach = reachOf(v),
+        reach = reachOf(v, ctx),
         brim = v.kind === 'bulldozer' ? -0.2 : -0.36;
       let best = Infinity;
       for (const b of sim.balloons) {
@@ -117,14 +118,14 @@ export class CabView {
       }
     } else {
       const direct = driverTarget(v, input, sim.balloons);
-      if (vehicleTool(v).cone)
-        for (const b of driverAreaTargets(v, sim.balloons, driverViewAngle(v, input), side))
+      if (vehicleTool(v, ctx).cone)
+        for (const b of driverAreaTargets(v, sim.balloons, driverViewAngle(v, input), side, ctx))
           this.zone.add(b.id);
       if (direct) {
         // What the driver points at stays as it is, also where the tool cannot get to it.
         this.zone.add(direct.id);
         if (
-          reaches(reachOf(v), direct.y, direct.armor) &&
+          reaches(reachOf(v, ctx), direct.y, direct.armor) &&
           Math.hypot(direct.x - v.x, direct.z - v.z) < range + 1
         )
           next = direct.id;
