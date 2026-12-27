@@ -21,7 +21,7 @@ function useRem() {
 /** On a first visit nobody is parked yet, so a stock harvester poses for the title. */
 function posed(run: Run): Run {
   if (run.fleet.some((v) => v.placed)) return run;
-  const arena = arenaFor(run.arena, run.round, run.seed);
+  const arena = arenaFor(run.arena, run.round, run.seed, run.mode);
   const model: OwnedVehicle = { ...stockVehicle('harvester'), id: -1, rotation: 0.6 };
   for (let r = 0; r < arena.width / 2; r++)
     for (const dx of [0, r, -r]) {

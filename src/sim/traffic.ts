@@ -1,4 +1,5 @@
 import { OBSTACLE_GAP, trafficRadius, type Arena, type Obstacle } from './data';
+import type { StrategyContext } from './capabilities';
 import { hayContacts, hayOnSweep, type HayVehicle } from './hay';
 import { clearSweep } from './sweep';
 
@@ -16,7 +17,12 @@ const berth = (body: TrafficBody) =>
 // A steering decision makes thousands of short sweeps against unchanged scenery.
 // Cache nearby obstacles per cell for that decision only; hay can move next tick.
 // Results match canTravel(arena, self, x, z, bodies) exactly.
-export function createTravelProbe(arena: Arena, radius: number, bodies: TrafficBody[]) {
+export function createTravelProbe(
+  arena: Arena,
+  radius: number,
+  bodies: TrafficBody[],
+  ctx?: StrategyContext,
+) {
   const hay = { obstacles: arena.obstacles.filter((o) => o.loose) };
   const cells: Obstacle[][] = [];
   const step = 0.2;
@@ -42,7 +48,7 @@ export function createTravelProbe(arena: Arena, radius: number, bodies: TrafficB
       dz = z - self.z,
       length2 = dx * dx + dz * dz;
     if (hayOnSweep(hay, self, x, z)) {
-      if (!hayContacts(arena, self, x, z, bodies)) return false;
+      if (!hayContacts(arena, self, x, z, bodies, Infinity, ctx)) return false;
     } else {
       const obstacles = length2 <= step * step ? nearby(x, z) : arena.obstacles;
       if (!clearSweep(arena, self, x, z, obstacles)) return false;
@@ -81,12 +87,13 @@ export function canTravel(
   x: number,
   z: number,
   bodies: TrafficBody[],
+  ctx?: StrategyContext,
 ) {
   const dx = x - self.x,
     dz = z - self.z,
     length2 = dx * dx + dz * dz;
   if (hayOnSweep(arena, self, x, z)) {
-    if (!hayContacts(arena, self, x, z, bodies)) return false;
+    if (!hayContacts(arena, self, x, z, bodies, Infinity, ctx)) return false;
   } else if (!clearSweep(arena, self, x, z)) return false;
   return bodiesClear(self, x, z, dx, dz, length2, bodies);
 }
@@ -135,6 +142,7 @@ export function yieldPath(
   self: TrafficBody,
   angle: number,
   bodies: TrafficBody[],
+  ctx?: StrategyContext,
 ): [number, number][] {
   // Leave a full passing lane. A shorter move may still get us out of a tight bay.
   const lane = berth(self) + Math.max(...bodies.map(berth), 0) + 0.5;
@@ -142,7 +150,7 @@ export function yieldPath(
     for (const turn of [Math.PI / 2, -Math.PI / 2, Math.PI * 0.75, -Math.PI * 0.75, Math.PI]) {
       const x = self.x + Math.sin(angle + turn) * distance;
       const z = self.z + Math.cos(angle + turn) * distance;
-      if (canTravel(arena, self, x, z, bodies)) return [[x, z]];
+      if (canTravel(arena, self, x, z, bodies, ctx)) return [[x, z]];
     }
   return [];
 }

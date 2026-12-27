@@ -9,7 +9,8 @@ import {
   type Run,
   type VehicleKind,
 } from '../sim/data';
-import { armorDamageFactor, targetHeightRange } from '../sim/capabilities';
+import { armorDamageFactor, targetHeightRange, type StrategyContext } from '../sim/capabilities';
+import { roundPlan, type RoundPlan } from '../sim/strategy';
 
 export type Coverage = 'covered' | 'partial' | 'uncovered';
 export type Threat = {
@@ -28,10 +29,11 @@ export function coverageFor(
   min: number,
   max: number,
   armored: boolean,
+  ctx?: StrategyContext,
 ): Coverage {
   const ranges = fleet
-    .filter((v) => !armored || armorDamageFactor(v) > 0)
-    .map(targetHeightRange)
+    .filter((v) => !armored || armorDamageFactor(v, ctx) > 0)
+    .map((v) => targetHeightRange(v, ctx))
     .filter(([low, high]) => high >= min && low <= max)
     .sort((a, b) => a[0] - b[0]);
   if (!ranges.length) return 'uncovered';
@@ -44,8 +46,10 @@ export function coverageFor(
   return 'partial';
 }
 export function forecast(run: Run, fleet = run.fleet.filter((v) => v.placed)) {
-  const wave = waveFor(run.round, run.seed, run.mode);
-  const arena = arenaFor(run.arena, run.round, run.seed);
+  const plan: RoundPlan = roundPlan(run);
+  const wave = waveFor(run.round, run.seed, run.mode, run.contract);
+  const arena = arenaFor(run.arena, run.round, run.seed, run.mode);
+  const ctx: StrategyContext = { ...run, deployed: fleet };
   const groups = new Map<string, Omit<Threat, 'coverage' | 'responders'>>();
   for (const spawn of wave) {
     const armored = spawn.armor || spawn.kind === 'armored';
@@ -53,7 +57,13 @@ export function forecast(run: Run, fleet = run.fleet.filter((v) => v.placed)) {
     const existing = groups.get(key);
     if (existing) existing.count++;
     else {
-      const [min, max] = balloonHeightRange(spawn.kind, run.round, arena);
+      const [min, max] = balloonHeightRange(
+        spawn.kind,
+        run.round,
+        arena,
+        plan.conditions,
+        run.mode,
+      );
       groups.set(key, { key, kind: spawn.kind, count: 1, armored, min, max, child: false });
     }
   }
@@ -73,10 +83,13 @@ export function forecast(run: Run, fleet = run.fleet.filter((v) => v.placed)) {
     .sort((a, b) => a.min - b.min)
     .map((t) => ({
       ...t,
-      coverage: coverageFor(fleet, t.min, t.max, t.armored),
-      responders: fleet.filter((v) => coverageFor([v], t.min, t.max, t.armored) !== 'uncovered'),
+      coverage: coverageFor(fleet, t.min, t.max, t.armored, ctx),
+      responders: fleet.filter(
+        (v) => coverageFor([v], t.min, t.max, t.armored, ctx) !== 'uncovered',
+      ),
     }));
   return {
+    plan,
     threats,
     oil: arena.surfaces?.filter((p) => p.kind === 'oil').length ?? 0,
     rough: arena.surfaces?.filter((p) => p.kind === 'rough').length ?? 0,
@@ -119,7 +132,7 @@ export function recommendation(t: Threat): VehicleKind {
 }
 export function futureChanges(run: Run) {
   const current = forecast(run);
-  const next = forecast({ ...run, round: run.round + 1 });
+  const next = forecast({ ...run, round: run.round + 1, contract: undefined });
   const changes: string[] = [];
   if (next.oil && !current.oil)
     changes.push(
@@ -130,10 +143,10 @@ export function futureChanges(run: Run) {
   for (const t of next.gaps) {
     const before = current.threats.find((c) => c.key === t.key);
     const undeployed = run.fleet.filter(
-      (v) => !v.placed && coverageFor([v], t.min, t.max, t.armored) !== 'uncovered',
+      (v) => !v.placed && coverageFor([v], t.min, t.max, t.armored, run) !== 'uncovered',
     );
     const action =
-      coverageFor(run.fleet, t.min, t.max, t.armored) === 'covered'
+      coverageFor(run.fleet, t.min, t.max, t.armored, run) === 'covered'
         ? ` · deploy ${undeployed.map(responderLabel).join(', ')}`
         : t.armored
           ? ' · needs armor damage'

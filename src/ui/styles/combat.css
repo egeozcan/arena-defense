@@ -65,6 +65,57 @@
     transition: transform 100ms linear;
   }
 
+  .combat-left-stack {
+    position: absolute;
+    left: var(--gap);
+    top: 5.75rem;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4375rem;
+    pointer-events: none;
+  }
+  .combat-left-stack .types-left {
+    position: static;
+  }
+  .combat-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3125rem;
+    max-width: 21.5rem;
+    pointer-events: auto;
+  }
+  .combat-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3125rem;
+    padding: 0.25rem 0.5625rem 0.375rem;
+    border-radius: 0.5625rem;
+    font: 700 max(12px, calc(0.75rem * var(--text))) / 1.2 var(--body);
+    color: #d7ecff;
+    white-space: nowrap;
+  }
+  .combat-badge.is-updraft {
+    color: #ffe8a8;
+  }
+  .combat-badge.is-regrowth {
+    color: #a4f5b0;
+  }
+  .combat-badge.is-ambush {
+    color: #ffd0b0;
+  }
+  .combat-badge.is-contract {
+    color: var(--go);
+  }
+  .combat-badge.is-missed {
+    color: var(--bad);
+  }
+  .combat-badge.is-surge {
+    color: var(--good);
+  }
+  .combat-badge.is-fatigue {
+    color: var(--warn);
+  }
   .combat-advice {
     position: absolute;
     left: 50%;
@@ -73,13 +124,18 @@
     align-items: center;
     gap: 0.75rem;
     width: max-content;
-    /* Never as far as the fleet. */
+    /* Never as far as the fleet or the left condition/contract badges. */
     max-width: min(43rem, calc(100vw - 39rem));
     padding: 0.5rem 1rem 0.75rem;
     border-radius: 0.75rem;
     translate: -50% 0;
     font-weight: 600;
     line-height: 1.2;
+  }
+  @media (max-width: 1400px) {
+    .combat-advice {
+      max-width: min(43rem, calc(100vw - 47rem));
+    }
   }
   .combat-advice > i {
     align-self: stretch;
@@ -371,6 +427,15 @@
     --headline: 6.5rem;
     pointer-events: none;
   }
+  .combat-surge-banner {
+    position: absolute;
+    left: 50%;
+    top: 10.5rem;
+    translate: -50% 0;
+    --headline: 4.5rem;
+    pointer-events: none;
+    z-index: 6;
+  }
 
   /* RESULTS */
   .results-shade {
@@ -406,6 +471,19 @@
     box-shadow:
       0 0.3125rem 0 #8f2a20,
       0 0 0 0.1875rem var(--ink-950);
+  }
+  .results-contract {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4375rem;
+    margin-top: -0.75rem;
+    padding: 0.375rem 0.875rem 0.5625rem;
+    font: 600 var(--t-body) / 1.25 var(--body);
+    color: var(--go);
+    animation: fade 320ms both;
+  }
+  .results-contract.is-missed {
+    color: var(--warn);
   }
   .results-plates {
     display: flex;

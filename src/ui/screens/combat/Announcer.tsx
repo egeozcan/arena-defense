@@ -27,15 +27,18 @@ function rushSpot(things: { x: number; y?: number; z: number }[]) {
   );
 }
 
-/** The big words of a wave: "Ready?", "Pop!" and, for the first Rush of the wave, "Pop Rush!". */
+/** The big words of a wave: "Ready?", "Pop!", "Pop Rush!", and independent "Second surge!" callout. */
 export function Announcer({ onRushTitle }: { onRushTitle: (on: boolean) => void }) {
   const { phase, sim } = useGame();
   const [word, setWord] = useState<Word | null>(phase === 'countdown' ? 'ready' : null);
+  const [surgeBanner, setSurgeBanner] = useState(false);
   const [spot, setSpot] = useState({ x: 0, y: 0 });
   const before = useRef(phase);
   const rushes = sim?.rhythm.rushes ?? 0;
+  const surgeActive = !!sim?.surgeActive;
   // Coming back from the wheel must not announce what has already been announced.
   const announced = useRef(rushes);
+  const surgeAnnounced = useRef(surgeActive);
   useEffect(() => {
     if (before.current === 'countdown' && phase === 'round') setWord('pop');
     before.current = phase;
@@ -48,6 +51,15 @@ export function Announcer({ onRushTitle }: { onRushTitle: (on: boolean) => void 
     setWord('rush');
     onRushTitle(true);
   }, [rushes, sim, onRushTitle]);
+  useEffect(() => {
+    if (!surgeActive) {
+      surgeAnnounced.current = false;
+      return;
+    }
+    if (surgeAnnounced.current) return;
+    surgeAnnounced.current = true;
+    setSurgeBanner(true);
+  }, [surgeActive]);
   return (
     <>
       <div className="combat-say">
@@ -68,6 +80,17 @@ export function Announcer({ onRushTitle }: { onRushTitle: (on: boolean) => void 
           </p>
         )}
       </div>
+      {surgeBanner && (
+        <div className="combat-surge-banner" role="status">
+          <Headline
+            text="Second surge!"
+            tone="gold"
+            tilt={-2}
+            hold={1100}
+            onDone={() => setSurgeBanner(false)}
+          />
+        </div>
+      )}
       {word === 'rush' && (
         <div className="combat-rush-title" style={{ left: spot.x, top: spot.y }}>
           <Headline

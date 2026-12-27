@@ -1,4 +1,5 @@
 import { blocked, clearPosition, grip, type OwnedVehicle, type Arena } from './data';
+import type { StrategyContext } from './capabilities';
 import { hayContacts, hayHandling, hayRouteCost, touchesHay } from './hay';
 
 const NEIGHBOR_X = [1, -1, 0, 0],
@@ -6,14 +7,20 @@ const NEIGHBOR_X = [1, -1, 0, 0],
 
 // Cache cell clearance and terrain costs within a search. Exact push validation
 // is needed only at hay contact cells; open floor keeps the cheap grid query.
-function routeProbe(arena: Arena, traction: number, radius: number, vehicle?: OwnedVehicle) {
+function routeProbe(
+  arena: Arena,
+  traction: number,
+  radius: number,
+  vehicle?: OwnedVehicle,
+  ctx?: StrategyContext,
+) {
   const loose = arena.obstacles.filter((o) => o.loose);
   const fixed = loose.length
     ? { ...arena, obstacles: arena.obstacles.filter((o) => !o.loose) }
     : arena;
   const cells = new Int8Array(arena.width * arena.depth);
   const costs = new Float64Array(cells.length);
-  const handling = vehicle && hayHandling(vehicle);
+  const handling = vehicle && hayHandling(vehicle, ctx);
   return {
     clear(sx: number, sz: number, x: number, z: number) {
       if (x < 0.5 || z < 0.5 || x >= arena.width || z >= arena.depth) return false;
@@ -28,14 +35,15 @@ function routeProbe(arena: Arena, traction: number, radius: number, vehicle?: Ow
       if (!vehicle || handling?.mode === 'detour') return false;
       if (handling?.mode === 'crush') return true;
       return (
-        hayContacts(arena, { id: vehicle.id, x: sx, z: sz, radius, vehicle }, x, z, []) !== null
+        hayContacts(arena, { id: vehicle.id, x: sx, z: sz, radius, vehicle }, x, z, [], Infinity, ctx) !==
+        null
       );
     },
     cost(x: number, z: number) {
       const id = z * arena.width + x;
       if (!costs[id])
         costs[id] = vehicle
-          ? hayRouteCost(arena, vehicle, x + 0.5, z + 0.5, radius)
+          ? hayRouteCost(arena, vehicle, x + 0.5, z + 0.5, radius, ctx)
           : 1 / Math.min(1, grip(arena, x, z) + 0.5 * traction);
       return costs[id];
     },
@@ -54,8 +62,9 @@ export function findPath(
   radius = 0.45,
   firingPosition?: (x: number, z: number) => boolean,
   vehicle?: OwnedVehicle,
+  ctx?: StrategyContext,
 ): [number, number][] {
-  const probe = routeProbe(arena, traction, radius, vehicle);
+  const probe = routeProbe(arena, traction, radius, vehicle, ctx);
   const w = arena.width,
     d = arena.depth,
     start = Math.floor(sz) * w + Math.floor(sx),
@@ -132,8 +141,9 @@ export function pathCosts(
   traction: number,
   radius = 0.45,
   vehicle?: OwnedVehicle,
+  ctx?: StrategyContext,
 ): Float64Array {
-  const probe = routeProbe(arena, traction, radius, vehicle);
+  const probe = routeProbe(arena, traction, radius, vehicle, ctx);
   const w = arena.width,
     dist = new Float64Array(w * arena.depth).fill(Infinity);
   // Binary heap in parallel typed arrays; a cell is pushed at most once per

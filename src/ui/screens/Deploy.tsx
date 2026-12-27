@@ -20,7 +20,21 @@ import { band, lower, startLine } from './deploy/words';
 /** Between waves in the arena: next wave, fleet, shop dock. */
 export function Deploy() {
   const game = useGame();
-  const { run, order, placing, inHand, deployed, parked, briefing, advice, coach, ready } = game;
+  const {
+    run,
+    order,
+    placing,
+    inHand,
+    deployed,
+    parked,
+    unwanted,
+    overCap,
+    directiveDue,
+    briefing,
+    advice,
+    coach,
+    ready,
+  } = game;
   const { leaving, through } = useGarageDoor();
   const [pointed, setPointed] = useState<VehicleKind | null>(null);
   /** Vehicles that can hit the balloons under the pointer in the chart. */
@@ -52,7 +66,12 @@ export function Deploy() {
   const first = run.round === 1 && !run.freeplay;
   const welcome = !run.fleet.length && advice.kind === 'buy' ? advice.vehicle : null;
   const checks =
-    !game.launchSeen && (briefing.gaps.length > 0 || parked.length > 0 || game.tooWeak);
+    !game.launchSeen &&
+    (briefing.gaps.length > 0 ||
+      unwanted.length > 0 ||
+      game.tooWeak ||
+      directiveDue ||
+      overCap > 0);
   const mark = !first
     ? null
     : inHand
@@ -69,8 +88,13 @@ export function Deploy() {
   function stateOf(v: OwnedVehicle): FleetState {
     if (v.id === placing) return { text: 'Placing', icon: 'move', tone: 'info' };
     if (!v.placed)
-      return { text: 'Parked', icon: 'alert', tone: 'warn', full: 'Only deployed vehicles fight' };
-    return { text: v.id === game.selected ? band(v) : 'Ready', icon: 'check', tone: 'good' };
+      return {
+        text: 'Parked',
+        icon: unwanted.includes(v) ? 'alert' : 'clock',
+        tone: unwanted.includes(v) ? 'warn' : 'dim',
+        full: unwanted.includes(v) ? 'Only deployed vehicles fight' : 'Parked for Skeleton Crew',
+      };
+    return { text: v.id === game.selected ? band(v, run) : 'Ready', icon: 'check', tone: 'good' };
   }
   function follow() {
     // Upgrades and savings lead to the garage, everything else happens on this floor.
@@ -167,7 +191,7 @@ export function Deploy() {
       ) : (
         <>
           <Dock
-            recommended={welcome}
+            recommended={directiveDue ? null : welcome}
             pointed={pointed}
             onPoint={setPointed}
             onGarage={() => void through((g) => g.openGarage())}
@@ -177,11 +201,24 @@ export function Deploy() {
             size="large"
             trail="play"
             hotkey="Enter"
-            tone={deployed.length && !(advice.fix && advice.label) ? 'gold' : 'blue'}
+            tone={
+              deployed.length && !directiveDue && !overCap && !(advice.fix && advice.label)
+                ? 'gold'
+                : 'blue'
+            }
             disabled={!deployed.length || !ready}
             sub={
               ready || !deployed.length
-                ? startLine({ briefing, deployed, parked, tooWeak: game.tooWeak, advice })
+                ? startLine({
+                    briefing,
+                    deployed,
+                    parked: unwanted,
+                    tooWeak: game.tooWeak,
+                    advice,
+                    pendingDirective: directiveDue,
+                    compactOverCap: overCap,
+                    ctx: run,
+                  })
                 : 'Loading'
             }
             onClick={() => {

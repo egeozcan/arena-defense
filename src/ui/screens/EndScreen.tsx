@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
 import { MODES, VEHICLES } from '../../sim/data';
+import { contractLabel } from '../../sim/strategy';
 import { useGame } from '../game/useGame';
 import { useGarageDoor } from '../game/useGarageDoor';
 import { MODE_NAMES } from '../hud/TopBar';
@@ -89,6 +90,7 @@ function Defeat() {
     [run, summary, comeback, loss],
   );
   const of = run.freeplay ? 'in freeplay' : `of ${MODES[run.mode].rounds}`;
+  const activeContract = run.contract ? contractLabel(run.contract, run) : null;
   return (
     <Screen key="defeat" className="end end-defeat">
       <div className="end-shade" />
@@ -99,6 +101,8 @@ function Defeat() {
         <p className="end-lead from-left num">
           Round {run.round} {of} in the {run.arena}, on {MODE_NAMES[run.mode]}. Your run is safe
           from before this wave.
+          {activeContract &&
+            ` You can also switch off the ${activeContract.name} contract back to Standard on retry.`}
         </p>
         <section
           className="end-loss panel from-left"

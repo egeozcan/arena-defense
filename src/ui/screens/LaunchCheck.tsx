@@ -15,14 +15,34 @@ import { cutAtLabel, launchWords, mergeLanes } from './deploy/words';
 /** Opens when a wave starts with something left to fix. */
 export function LaunchCheck() {
   const game = useGame();
-  const { run, briefing, deployed, parked, advice, power, tooWeak, coach } = game;
+  const {
+    run,
+    briefing,
+    deployed,
+    unwanted,
+    overCap,
+    directiveDue,
+    advice,
+    power,
+    tooWeak,
+    coach,
+  } = game;
   const { through } = useGarageDoor();
   const columns = useMemo(() => waveColumns(run, deployed), [run, deployed]);
   const { title, body } = useMemo(
-    () => launchWords({ briefing, deployed, parked, lives: livesAtStake(run, deployed) }),
-    [run, briefing, deployed, parked],
+    () =>
+      launchWords({
+        briefing,
+        deployed,
+        parked: unwanted,
+        lives: livesAtStake(run, deployed),
+        pendingDirective: directiveDue,
+        compactOverCap: overCap,
+        ctx: run,
+      }),
+    [run, briefing, deployed, unwanted, directiveDue, overCap],
   );
-  const fix = advice.fix && advice.label ? advice : null;
+  const fix = !directiveDue && overCap === 0 && advice.fix && advice.label ? advice : null;
   const helper =
     fix?.kind === 'buy'
       ? fix.vehicle
@@ -47,6 +67,7 @@ export function LaunchCheck() {
     coach.finish('start');
     game.start(true);
   }
+  const hasPrimaryFix = directiveDue || overCap > 0 || (!!fix && !!helper);
   return (
     <Dialog
       title={title}
@@ -58,17 +79,46 @@ export function LaunchCheck() {
     >
       <p className="launch-lead">
         {body}
-        {!fix && ` ${advice.body}`}
+        {!hasPrimaryFix && ` ${advice.body}`}
       </p>
       <ReachChart
         className={`launch-chart ${columns.length > 2 && cutAtLabel(columns) ? 'is-bare' : ''}`}
         columns={mergeLanes(columns)}
         fleet={deployed}
+        ctx={run}
         layers={briefing.layers || undefined}
         height={tooWeak ? 8.5 : 10}
       />
       {tooWeak && <FirepowerMeter level={power.level} gap={briefing.gaps.length > 0} />}
-      {fix && helper ? (
+      {directiveDue ? (
+        <Key
+          tone="gold"
+          className="launch-fix is-start"
+          trail="arrow"
+          hotkey="Enter"
+          data-autofocus
+          onClick={() => {
+            game.closeDialog();
+            game.openDialog('directive');
+          }}
+        >
+          {run.mode === 'easy' ? 'Pick crew perk' : 'Pick directive'}
+        </Key>
+      ) : overCap > 0 ? (
+        <Key
+          tone="gold"
+          className="launch-fix is-start"
+          trail="arrow"
+          hotkey="Enter"
+          data-autofocus
+          onClick={() => {
+            game.setContract(undefined);
+            game.closeDialog();
+          }}
+        >
+          Switch to Standard
+        </Key>
+      ) : fix && helper ? (
         <Key
           tone="gold"
           className="launch-fix"
@@ -100,7 +150,7 @@ export function LaunchCheck() {
         <Key hotkey="Escape" sound="back" onClick={game.closeDialog}>
           Back
         </Key>
-        {fix && <Key onClick={startAnyway}>Start anyway</Key>}
+        {hasPrimaryFix && <Key onClick={startAnyway}>Start anyway</Key>}
       </div>
     </Dialog>
   );

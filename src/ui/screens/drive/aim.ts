@@ -52,19 +52,21 @@ const metres = (gap: number, where: string) =>
  */
 export function readAim(
   v: SimVehicle,
-  sim: Pick<SimView, 'arena' | 'balloons'>,
+  sim: Pick<SimView, 'arena' | 'balloons'> & Partial<Pick<SimView, 'run' | 'tick'>>,
   input: DriverInput,
   next?: Balloon,
 ): Aim {
+  const ctx = sim.run ? { ...sim.run, tick: sim.tick } : undefined;
   const contact = isContactTool(v.kind),
-    { cone } = vehicleTool(v),
-    { range } = vehicleStats(v),
+    { cone } = vehicleTool(v, ctx),
+    { range } = vehicleStats(v, ctx),
     side = driverSide(v, input);
   const touched = driverAreaTargets(
     v,
     sim.balloons,
     contact ? v.angle : driverViewAngle(v, input),
     contact ? side : undefined,
+    ctx,
   );
   const target = next ?? touched[0] ?? driverTarget(v, input, sim.balloons);
   const distance = target ? Math.hypot(target.x - v.x, target.z - v.z) : 0;
@@ -80,8 +82,8 @@ export function readAim(
     return contact
       ? say('idle', 'hit', 'Drive into balloons')
       : say('idle', 'target', 'Aim at a balloon');
-  if (!touched.length && !canTargetBalloon(v, target.y, target.armor)) {
-    const [low, high] = targetHeightRange(v);
+  if (!touched.length && !canTargetBalloon(v, target.y, target.armor, ctx)) {
+    const [low, high] = targetHeightRange(v, ctx);
     if (target.y > high) return say('warn', 'height', metres(target.y - high, 'above'));
     if (target.y < low) return say('warn', 'height', metres(low - target.y, 'below'));
     return say('warn', 'shield', 'Armor needs upgrades');
@@ -97,7 +99,7 @@ export function readAim(
   if (touched.length) return say('ready', 'mouse', hold);
   if (distance > range) return say('idle', 'range', `${Math.ceil(distance - range)} m closer`);
   if (cone) return say('idle', 'target', 'Aim at it');
-  return clearToolPath(sim.arena, v, target)
+  return clearToolPath(sim.arena, v, target, v.x, v.z, ctx)
     ? say('ready', 'mouse', hold)
     : say('warn', 'alert', 'Shot blocked by scenery');
 }

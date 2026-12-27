@@ -1,11 +1,9 @@
 import RAPIER from '@dimforge/rapier3d-deterministic-compat';
 import {
-  ABILITIES,
   BALLOONS,
   LAYER_COLORS,
   MODES,
   VEHICLES,
-  VEHICLE_ABILITIES,
   TARGETS,
   Random,
   arenaFor,
@@ -27,6 +25,25 @@ import {
   type Spawn,
   type TargetMode,
 } from './data';
+import { abilityCooldownTicks, vehicleAbilityCooldownTicks } from './economy';
+import {
+  conditionDriftScale,
+  contractCap,
+  contractDriftScale,
+  contractHpScale,
+  contractLabel,
+  contractReward,
+  crosswindStrength,
+  gustLowerAmount,
+  pitchforkRadius,
+  popCashFactor,
+  popRushConfig,
+  regenIntervalTicks,
+  roundPlan,
+  speedClearDeadline,
+  type ContractId,
+  type RoundPlan,
+} from './strategy';
 import { hayContacts, hayDriveSpeed, hayHandling, hayOnSweep, touchesHay } from './hay';
 import { findPath, pathCosts } from './pathfinding';
 import { canTravel, trafficCells, yieldPath, type TrafficBody } from './traffic';
@@ -75,6 +92,7 @@ import {
   toolIntervalTicks,
   terrainSpeedFactor,
   terrainHandlingFactor,
+  type StrategyContext,
 } from './capabilities';
 import { inWindCone, toolFacing, toolVictims } from './vehicle-tools';
 import {
@@ -250,6 +268,13 @@ export type Command = {
   dz?: number;
   vehicleId?: number;
 };
+export interface ContractResult {
+  id: ContractId;
+  title: string;
+  met: boolean;
+  cash: number;
+  lives: number;
+}
 export interface Summary {
   cleared: boolean;
   reason: 'cleared' | 'timeout' | 'uncovered';
@@ -263,6 +288,7 @@ export interface Summary {
   topVehicle: string;
   bestStreak: number;
   rushes: number;
+  contract?: ContractResult;
 }
 export interface Replay {
   run: Run;
@@ -276,6 +302,9 @@ export class Simulation {
   world: RAPIER.World;
   arena: Arena;
   run: Run;
+  plan: RoundPlan;
+  surgeTick = 0;
+  abilitiesUsed = 0;
   tick = 0;
   balloons: Balloon[] = [];
   vehicles: SimVehicle[] = [];
@@ -283,6 +312,8 @@ export class Simulation {
   hayCrushed = 0;
   hayPushed = 0;
   private pushedHay = new Set<number>();
+  private rawPopCash = 0;
+  private surgeShifted = false;
   events: PopEvent[] = [];
   attacks: AttackEvent[] = [];
   shots: Shot[] = [];
@@ -315,7 +346,7 @@ export class Simulation {
     private readonly looseHay = true,
     surfaces = true,
   ) {
-    const arena = arenaFor(run.arena, run.round, run.seed);
+    const arena = arenaFor(run.arena, run.round, run.seed, run.mode);
     if (!looseHay) arena.obstacles = arena.obstacles.filter((o) => !o.loose);
     if (!surfaces) arena.surfaces = [];
     run = {
@@ -323,9 +354,12 @@ export class Simulation {
       fleet: fitFleet(arena, run.fleet),
     };
     this.run = structuredClone(run);
+    this.plan = roundPlan(this.run);
+    this.surgeTick = this.plan.surgeTick;
     this.arena = arena;
     this.rng = new Random(run.seed + run.round * 331);
-    this.wave = waveFor(run.round, run.seed, run.mode);
+    this.wave = waveFor(run.round, run.seed, run.mode, run.contract);
+    this.rhythm = new PopRhythm(popRushConfig(this.run));
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = 1 / 60;
     const a = this.arena;
@@ -406,6 +440,19 @@ export class Simulation {
   get pending() {
     return this.wave.length - this.spawnIndex + this.deferred.length;
   }
+  get surgeActive() {
+    return this.surgeTick > 0 && this.tick >= this.surgeTick;
+  }
+  private strategyCtx(): StrategyContext {
+    return {
+      mode: this.run.mode,
+      directives: this.run.directives,
+      fleet: this.run.fleet,
+      deployed: this.vehicles,
+      tick: this.tick,
+      contract: this.run.contract,
+    };
+  }
   private spawn(s: Spawn, at?: { x: number; y: number; z: number }) {
     if (this.balloons.length >= 300) {
       this.deferred.push({ s, at });
@@ -428,7 +475,13 @@ export class Simulation {
         z = lanes.find(clearEntry) ?? z;
       }
     }
-    const [minHeight, maxHeight] = balloonHeightRange(s.kind, this.run.round, a);
+    const [minHeight, maxHeight] = balloonHeightRange(
+      s.kind,
+      this.run.round,
+      a,
+      this.plan.conditions,
+      this.run.mode,
+    );
     // Fixed-height armor consumes no random draw, preserving seeded replays.
     let height =
       minHeight === maxHeight ? minHeight : minHeight + this.rng.next() * (maxHeight - minHeight);
@@ -453,7 +506,8 @@ export class Simulation {
       BALLOONS[s.kind].hp *
       (s.kind === 'basic' || s.kind === 'layered'
         ? 1
-        : 1 + Math.max(0, this.run.round - 8) * MODES[this.run.mode].toughGrowth) *
+        : (1 + Math.max(0, this.run.round - 8) * MODES[this.run.mode].toughGrowth) *
+          contractHpScale(this.run.mode, this.run.contract)) *
       (this.run.freeplay
         ? 1 + Math.max(0, this.run.round - MODES[this.run.mode].rounds) * 0.02
         : 1);
@@ -511,11 +565,12 @@ export class Simulation {
   }
   private eligible(v: SimVehicle, b: Balloon, checkBlacklist = true) {
     return (
-      canTargetBalloon(v, b.y, b.armor) && (!checkBlacklist || !(v.blacklist[b.id] > this.tick))
+      canTargetBalloon(v, b.y, b.armor, this.strategyCtx()) &&
+      (!checkBlacklist || !(v.blacklist[b.id] > this.tick))
     );
   }
   private clearToolPosition(v: SimVehicle, b: Balloon, x = v.x, z = v.z) {
-    return clearToolPath(this.arena, v, b, x, z);
+    return clearToolPath(this.arena, v, b, x, z, this.strategyCtx());
   }
   get canFinishEarly() {
     return (
@@ -540,7 +595,7 @@ export class Simulation {
     }
     if (!this.balloons.length) return this.pending ? 'Waiting for balloons' : 'Wave cleared';
     if (this.balloons.some((b) => this.eligible(v, b, false))) return 'Replanning route';
-    const s = vehicleStats(v);
+    const s = vehicleStats(v, this.strategyCtx());
     if (!this.balloons.some((b) => b.y >= s.min - 0.15 && b.y <= s.max + 0.2))
       return `Out of reach · ${s.min}–${s.max} m`;
     return 'Armor needs upgrades';
@@ -589,7 +644,9 @@ export class Simulation {
     }
     if (c.ability === 'vehicle') {
       if (!v || v.upgrades.unique < 3 || v.cooldown > this.tick) return;
-      v.cooldown = this.tick + VEHICLE_ABILITIES[v.kind].cooldown * 60;
+      const ctx = this.strategyCtx();
+      this.abilitiesUsed++;
+      v.cooldown = this.tick + vehicleAbilityCooldownTicks(this.run, v.kind);
       if (v.kind === 'harvester') {
         v.activeUntil = this.tick + 180;
         const eligible = this.balloons.filter((b) => this.eligible(v, b));
@@ -611,7 +668,7 @@ export class Simulation {
           if (b.y < 2 && Math.hypot(b.x - v.x, b.z - v.z) < 4) this.hit(b, 3, v, true);
       if (v.kind === 'crane') {
         const b = this.balloons.find(
-          (b) => Math.hypot(b.x - v.x, b.z - v.z) < vehicleStats(v).range && b.y > 2,
+          (b) => Math.hypot(b.x - v.x, b.z - v.z) < vehicleStats(v, ctx).range && b.y > 2,
         );
         if (b) {
           b.lowerUntil = this.tick + 300;
@@ -630,7 +687,7 @@ export class Simulation {
         if (target) this.prepareShot(v, target, 'barrage');
       }
       if (v.kind === 'blower') {
-        const s = vehicleStats(v);
+        const s = vehicleStats(v, ctx);
         for (const b of this.balloons)
           if (b.y >= s.min && b.y <= s.max && Math.hypot(b.x - v.x, b.z - v.z) <= s.range) {
             b.float = Math.min(b.float, 1.2);
@@ -645,11 +702,11 @@ export class Simulation {
         );
       }
       if (v.kind === 'bulldozer') {
-        const s = vehicleStats(v);
+        const s = vehicleStats(v, ctx);
         const victims = this.balloons.filter(
           (b) =>
             this.eligible(v, b, false) &&
-            inWindCone(b.x - v.x, b.z - v.z, v.angle, s.range + 0.5, vehicleTool(v).cone),
+            inWindCone(b.x - v.x, b.z - v.z, v.angle, s.range + 0.5, vehicleTool(v, ctx).cone),
         );
         v.firedTick = this.tick;
         for (const b of victims) this.hit(b, 3, v);
@@ -662,7 +719,7 @@ export class Simulation {
         );
       }
       if (v.kind === 'mixer') {
-        const s = vehicleStats(v);
+        const s = vehicleStats(v, ctx);
         const target = this.balloons
           .filter((b) => this.eligible(v, b, false) && Math.hypot(b.x - v.x, b.z - v.z) <= s.range)
           .sort(
@@ -688,17 +745,17 @@ export class Simulation {
       i = charges.findIndex((t) => t <= this.tick);
     if (i < 0) return;
     if (c.ability === 'boost' && !v) return;
-    charges[i] =
-      this.tick +
-      ABILITIES[c.ability].cooldown * 60 * (this.run.abilities[c.ability]! >= 1 ? 0.8 : 1);
+    this.abilitiesUsed++;
+    charges[i] = this.tick + abilityCooldownTicks(this.run, c.ability);
     if (c.ability === 'gust') {
       let dx = c.dx ?? 1,
         dz = c.dz ?? 0;
       const len = Math.hypot(dx, dz) || 1;
+      const drop = gustLowerAmount(this.run);
       this.gust = { until: this.tick + 180, dx: dx / len, dz: dz / len };
       for (const b of this.balloons)
         if (b.kind === 'high') {
-          b.float = Math.max(2, b.float - 3);
+          b.float = Math.max(2, b.float - drop);
           b.lowerUntil = this.tick + 600;
         }
     }
@@ -708,18 +765,21 @@ export class Simulation {
       v.path = [];
       v.yieldUntil = 0;
     }
-    if (c.ability === 'pitchfork')
+    if (c.ability === 'pitchfork') {
+      const radius = pitchforkRadius(this.run);
       for (const b of [...this.balloons])
-        if (Math.hypot(b.x - (c.x ?? 0), b.z - (c.z ?? 0)) < 1.5) this.hit(b, 3, undefined, true);
+        if (Math.hypot(b.x - (c.x ?? 0), b.z - (c.z ?? 0)) < radius) this.hit(b, 3, undefined, true);
+    }
   }
   private hit(b: Balloon, amount: number, v?: SimVehicle, bypass = false, source?: Point) {
     if (!this.bodies.has(b.id)) return;
+    const ctx = this.strategyCtx();
     const armored = b.armor;
     let factor = 1;
     if (b.armor && !bypass) {
-      factor = v ? armorDamageFactor(v) : 0;
+      factor = v ? armorDamageFactor(v, ctx) : 0;
       if (v?.kind === 'sprayer' && v.upgrades.unique >= 4) {
-        factor = 1;
+        factor = Math.max(1, factor);
         if (++b.acid >= 3) b.armor = false;
       }
     }
@@ -746,7 +806,8 @@ export class Simulation {
       for (const vehicle of this.vehicles)
         vehicle.attackTick = Math.min(vehicle.attackTick, this.tick + 6);
     }
-    this.popCash += BALLOONS[b.kind].cash;
+    this.rawPopCash += BALLOONS[b.kind].cash;
+    this.popCash = Math.round(this.rawPopCash * popCashFactor(this.run));
     if (v) {
       v.pops++;
       v.overdriveUntil = this.tick + 300;
@@ -797,6 +858,7 @@ export class Simulation {
     v.pendingShots.push({ target: { x: target.x, y: target.y, z: target.z }, mode });
   }
   private releaseShots() {
+    const ctx = this.strategyCtx();
     for (const v of this.vehicles) {
       if (!v.pendingShots.length) continue;
       const { target, mode } = v.pendingShots[0];
@@ -805,8 +867,8 @@ export class Simulation {
       v.pendingShots.shift();
       v.toolAngle = angle;
       v.firedTick = this.tick;
-      const s = vehicleStats(v),
-        tool = vehicleTool(v);
+      const s = vehicleStats(v, ctx),
+        tool = vehicleTool(v, ctx);
       const kind = v.kind === 'baler' ? 'baler' : 'mixer';
       // Motion during a buffered turn cannot extend chassis-based reach.
       const distance = Math.min(s.range, Math.hypot(target.x - v.x, target.z - v.z));
@@ -819,7 +881,7 @@ export class Simulation {
         z: v.z + Math.cos(angle) * distance,
       };
       for (const spread of mode === 'barrage' ? [0, -0.22, 0.22] : [0]) {
-        const path = flight(v, aim, this.arena.ceiling, spread);
+        const path = flight(v, aim, this.arena.ceiling, spread, v.x, v.z, ctx);
         if (!spread) this.recordAttack(v, path.from, path.to, angle, mode === 'barrage');
         const shot: Shot = {
           ...path,
@@ -931,8 +993,9 @@ export class Simulation {
     });
   }
   private blow(v: SimVehicle, target: Pick<Balloon, 'x' | 'z'>) {
-    const s = vehicleStats(v);
-    const halfAngle = vehicleTool(v).cone;
+    const ctx = this.strategyCtx();
+    const s = vehicleStats(v, ctx);
+    const halfAngle = vehicleTool(v, ctx).cone;
     const partner = this.vehicles
       .filter((other) => other.id !== v.id && other.kind !== 'blower')
       .sort(
@@ -943,9 +1006,10 @@ export class Simulation {
       )
       .find(
         (other) =>
-          Math.hypot(other.x - target.x, other.z - target.z) <= vehicleStats(other).range + s.range,
+          Math.hypot(other.x - target.x, other.z - target.z) <=
+          vehicleStats(other, ctx).range + s.range,
       );
-    const reach = partner ? vehicleStats(partner).range * 0.65 : s.range + 2;
+    const reach = partner ? vehicleStats(partner, ctx).range * 0.65 : s.range + 2;
     const angle = partner?.aimAngle ?? v.aimAngle;
     this.winds.push({
       vehicleId: v.id,
@@ -958,10 +1022,10 @@ export class Simulation {
       max: s.max,
       rallyX: (partner?.x ?? v.x) + Math.sin(angle) * reach,
       rallyZ: (partner?.z ?? v.z) + Math.cos(angle) * reach,
-      strength: vehicleTool(v).wind,
+      strength: vehicleTool(v, ctx).wind,
       started: this.tick,
       until: this.tick + 24,
-      vortex: vehicleTool(v).vortex,
+      vortex: vehicleTool(v, ctx).vortex,
     });
   }
   private recordAttack(v: SimVehicle, from: Point, to: Point, angle: number, ability = false) {
@@ -979,14 +1043,16 @@ export class Simulation {
   }
 
   private activate(v: SimVehicle, target: AimPoint | Balloon) {
+    const ctx = this.strategyCtx();
     const miss = !('id' in target);
     if (v.kind === 'baler' || v.kind === 'mixer') {
       this.prepareShot(v, target, miss ? 'miss' : 'aimed');
       return;
     }
-    const s = vehicleStats(v);
+    const s = vehicleStats(v, ctx);
     const rear =
-      vehicleTool(v).rear && Math.cos(Math.atan2(target.x - v.x, target.z - v.z) - v.angle) < 0;
+      vehicleTool(v, ctx).rear &&
+      Math.cos(Math.atan2(target.x - v.x, target.z - v.z) - v.angle) < 0;
     const angle = isContactTool(v.kind) ? v.angle + (rear ? Math.PI : 0) : v.aimAngle;
     const from = toolOrigin(v, angle, rear);
     if (v.kind === 'blower') this.blow(v, target);
@@ -1000,6 +1066,7 @@ export class Simulation {
         v.x,
         v.z,
         isContactTool(v.kind) ? v.angle : angle,
+        ctx,
       );
       for (const b of victims.sort((a, b) => a.id - b.id))
         this.hit(b, s.damage * (v.activeUntil > this.tick ? 2 : 1), v, false, [v.x, from[1], v.z]);
@@ -1011,7 +1078,8 @@ export class Simulation {
     // cooldown made fast tools lose entire upgrades (e.g. 4.4 vs 3.5 ticks).
     // After travelling or turning, start a fresh cooldown instead of banking shots.
     const start = v.attackTick > this.tick - 1 ? v.attackTick : this.tick;
-    v.attackTick = start + toolIntervalTicks(v, this.boosted(v), this.rhythm.active(this.tick));
+    v.attackTick =
+      start + toolIntervalTicks(v, this.boosted(v), this.rhythm.active(this.tick), this.strategyCtx());
   }
   private boosted(v: SimVehicle) {
     return (
@@ -1035,8 +1103,31 @@ export class Simulation {
       const entry = this.deferred.shift()!;
       this.spawn(entry.s, entry.at);
     }
+    // Advance Surge 2 early after a 1.5 s breather if Surge 1 is cleared cleanly.
+    if (
+      !this.surgeShifted &&
+      this.surgeTick > 0 &&
+      this.balloons.length === 0 &&
+      this.deferred.length === 0 &&
+      this.spawnIndex < this.wave.length &&
+      this.wave[this.spawnIndex].tick >= this.surgeTick
+    ) {
+      const shift = this.wave[this.spawnIndex].tick - (this.tick + 90);
+      if (shift > 0) {
+        for (let i = this.spawnIndex; i < this.wave.length; i++) this.wave[i].tick -= shift;
+        this.surgeTick = this.tick + 90;
+      }
+      this.surgeShifted = true;
+    }
     while (this.spawnIndex < this.wave.length && this.wave[this.spawnIndex].tick <= this.tick)
       this.spawn(this.wave[this.spawnIndex++]);
+    const ctx = this.strategyCtx();
+    const waveDrift =
+      MODES[this.run.mode].drift *
+      conditionDriftScale(this.run.mode, this.plan.archetype, this.plan.conditions) *
+      contractDriftScale(this.run.mode, this.run.contract);
+    const ambientWind = crosswindStrength(this.run.mode, this.plan.conditions, this.tick);
+    const regenTicks = regenIntervalTicks(this.run.mode, this.plan.conditions);
     for (const b of this.balloons) {
       b.px = b.x;
       b.py = b.y;
@@ -1054,9 +1145,7 @@ export class Simulation {
         b.lowerUntil = 0;
       }
       const driftSpeed =
-        BALLOONS[b.kind].speed *
-        MODES[this.run.mode].drift *
-        (b.fleeing && b.dodgeUntil > this.tick ? 1.35 : 1);
+        BALLOONS[b.kind].speed * waveDrift * (b.fleeing && b.dodgeUntil > this.tick ? 1.35 : 1);
       let dx = b.dx * driftSpeed,
         dz = b.dz * driftSpeed;
       const slow =
@@ -1069,6 +1158,12 @@ export class Simulation {
       if (this.gust.until > this.tick) {
         dx += this.gust.dx * 2;
         dz += this.gust.dz * 2;
+      }
+      if (ambientWind > 0) {
+        const distDownwind = this.plan.windDir > 0 ? this.arena.width - b.x : b.x;
+        const wallFade = Math.max(0, Math.min(1, (distDownwind - 2.5) / 3.5));
+        const kindWind = b.kind === 'high' ? 1.2 : b.kind === 'armored' ? 0.55 : 1;
+        dx += this.plan.windDir * ambientWind * wallFade * kindWind;
       }
       let windX = 0,
         windZ = 0;
@@ -1104,7 +1199,7 @@ export class Simulation {
           v.kind === 'crane' &&
           v.upgrades.unique >= 4 &&
           b.kind === 'carrier' &&
-          Math.hypot(b.x - v.x, b.z - v.z) <= vehicleStats(v).range
+          Math.hypot(b.x - v.x, b.z - v.z) <= vehicleStats(v, ctx).range
         ) {
           b.slowUntil = Math.max(b.slowUntil, this.tick + 60);
           if (b.baseFloat > 3) {
@@ -1122,7 +1217,7 @@ export class Simulation {
         },
         true,
       );
-      if (b.regen && this.tick - b.hitTick >= 300 && this.tick % 300 === 0) {
+      if (b.regen && this.tick - b.hitTick >= regenTicks && this.tick % regenTicks === 0) {
         if (b.kind === 'layered' && b.layer < b.maxLayer) b.layer++;
         else b.hp = Math.min(b.maxHp, b.hp + 1);
       }
@@ -1185,7 +1280,7 @@ export class Simulation {
       v.pz = v.z;
       beginMotionTick(v);
       v.ptoolAngle = v.toolAngle;
-      const s = vehicleStats(v);
+      const s = vehicleStats(v, ctx);
       if (v.id === this.driverId) {
         this.drivePlayer(
           v,
@@ -1215,7 +1310,7 @@ export class Simulation {
         }
         const costs =
           v.targeting === 'Nearest' && candidates.length > 0 && !local.length
-            ? pathCosts(this.arena, v.x, v.z, s.traction, vehicleRadius(v), v)
+            ? pathCosts(this.arena, v.x, v.z, s.traction, vehicleRadius(v), v, ctx)
             : null;
         // Vehicles need a reachable firing position, not a path onto the balloon's cell.
         const approach = new Map(
@@ -1290,7 +1385,7 @@ export class Simulation {
           const angle = destination
             ? Math.atan2(destination.x - requester.x, destination.z - requester.z)
             : requester.angle;
-          const path = yieldPath(this.arena, body, angle, traffic);
+          const path = yieldPath(this.arena, body, angle, traffic, ctx);
           if (path.length) {
             v.path = path;
             v.yieldUntil = this.tick + 150;
@@ -1309,7 +1404,7 @@ export class Simulation {
           traffic,
           null,
           0,
-          terrainHandlingFactor(v, grip(this.arena, v.x, v.z)),
+          terrainHandlingFactor(v, grip(this.arena, v.x, v.z), ctx),
         );
         continue;
       }
@@ -1335,7 +1430,7 @@ export class Simulation {
       }
       const dist = target ? Math.hypot(target.x - v.x, target.z - v.z) : Infinity;
       const frontTool = v.kind === 'harvester' || v.kind === 'bulldozer';
-      const headerFacing = toolFacing(v, v.aimAngle, v.angle);
+      const headerFacing = toolFacing(v, v.aimAngle, v.angle, ctx);
       const clearShot = !target || this.clearToolPosition(v, target);
       if (
         target &&
@@ -1356,11 +1451,11 @@ export class Simulation {
           traffic,
           null,
           0,
-          terrainHandlingFactor(v, grip(this.arena, v.x, v.z)),
+          terrainHandlingFactor(v, grip(this.arena, v.x, v.z), ctx),
         );
         if (
           this.tick >= v.attackTick &&
-          toolFacing(v, Math.atan2(target.x - v.x, target.z - v.z), v.angle)
+          toolFacing(v, Math.atan2(target.x - v.x, target.z - v.z), v.angle, ctx)
         )
           this.activate(v, target);
       } else {
@@ -1380,6 +1475,7 @@ export class Simulation {
               ? (x, z) => this.clearToolPosition(v, target, x, z)
               : undefined,
             v,
+            ctx,
           );
           v.nextPath = this.tick + 45;
           const end = v.path.at(-1);
@@ -1398,12 +1494,12 @@ export class Simulation {
         const lookahead = Math.max(3, Math.abs(v.speed) * 0.55);
         let routeCost =
           point && this.arena.surfaces?.length
-            ? terrainTravelCost(this.arena, v, v.x, v.z, point[0], point[1])
+            ? terrainTravelCost(this.arena, v, v.x, v.z, point[0], point[1], ctx)
             : 0;
         for (let i = 1; i < v.path.length; i++) {
           const candidate = v.path[i];
           if (Math.hypot(candidate[0] - v.x, candidate[1] - v.z) > lookahead) break;
-          if (!canTravel(this.arena, body, candidate[0], candidate[1], traffic)) break;
+          if (!canTravel(this.arena, body, candidate[0], candidate[1], traffic, ctx)) break;
           if (this.arena.surfaces?.length) {
             const previous = v.path[i - 1];
             routeCost += terrainTravelCost(
@@ -1413,10 +1509,11 @@ export class Simulation {
               previous[1],
               candidate[0],
               candidate[1],
+              ctx,
             );
             // Smoothing must preserve the cheap dry lane selected by A*.
             if (
-              terrainTravelCost(this.arena, v, v.x, v.z, candidate[0], candidate[1]) >
+              terrainTravelCost(this.arena, v, v.x, v.z, candidate[0], candidate[1], ctx) >
               routeCost * 1.05
             )
               break;
@@ -1460,6 +1557,7 @@ export class Simulation {
               speed,
               traction,
               v.driveControl,
+              ctx,
             );
             // Finish cruising arcs, but react sooner while lining up the front cutter.
             v.nextDrivePlan = this.tick + (aligningHeader ? HEADER_PLAN_TICKS : DRIVE_PLAN_TICKS);
@@ -1490,7 +1588,7 @@ export class Simulation {
               v.nextDrivePlan = 0;
               v.driveControl = null;
               this.requestTraffic(v, body, traffic);
-              const escape = yieldPath(this.arena, body, v.angle, traffic);
+              const escape = yieldPath(this.arena, body, v.angle, traffic, ctx);
               if (escape.length) {
                 v.path = escape;
                 v.yieldUntil = this.tick + 150;
@@ -1520,7 +1618,7 @@ export class Simulation {
             traffic,
             null,
             0,
-            terrainHandlingFactor(v, grip(this.arena, v.x, v.z)),
+            terrainHandlingFactor(v, grip(this.arena, v.x, v.z), ctx),
           );
           if (yielding) {
             v.yieldUntil = 0;
@@ -1591,8 +1689,9 @@ export class Simulation {
     traction: number,
     control?: DriveControl,
   ) {
+    const ctx = this.strategyCtx();
     let [dx, dz] = driveVehicle(v, v.kind, goal, speed, traction, control);
-    const handling = hayHandling(v);
+    const handling = hayHandling(v, ctx);
     if (
       handling.mode === 'push' &&
       this.bales.some((b) => touchesHay(b, v.x + dx, v.z + dz, body.radius))
@@ -1604,11 +1703,11 @@ export class Simulation {
       v.vx *= scale;
       v.vz *= scale;
     }
-    let clear = canTravel(this.arena, body, v.x + dx, v.z + dz, traffic);
+    let clear = canTravel(this.arena, body, v.x + dx, v.z + dz, traffic, ctx);
     const contacts = !clear
       ? null
       : hayOnSweep(this.arena, body, v.x + dx, v.z + dz)
-        ? hayContacts(this.arena, body, v.x + dx, v.z + dz, traffic, Math.hypot(dx, dz))
+        ? hayContacts(this.arena, body, v.x + dx, v.z + dz, traffic, Math.hypot(dx, dz), ctx)
         : [];
     if (contacts === null) clear = false;
     let clearing = false;
@@ -1665,6 +1764,7 @@ export class Simulation {
     v.toolAngle = angleDifference(v.toolAngle + Math.max(-step, Math.min(step, turn)), 0);
   }
   private movementStats(v: SimVehicle, body: TrafficBody) {
+    const ctx = this.strategyCtx();
     const terrain = grip(this.arena, v.x, v.z);
     const multiplier = Math.min(
       2.5,
@@ -1672,19 +1772,21 @@ export class Simulation {
         (this.rhythm.active(this.tick) ? POP_RUSH.move : 1),
     );
     return {
-      traction: terrainHandlingFactor(v, terrain),
+      traction: terrainHandlingFactor(v, terrain, ctx),
       speed: hayDriveSpeed(
         this.arena,
         body,
-        vehicleStats(v).speed * multiplier * terrainSpeedFactor(v, terrain),
+        vehicleStats(v, ctx).speed * multiplier * terrainSpeedFactor(v, terrain, ctx),
+        ctx,
       ),
     };
   }
   private drivePlayer(v: SimVehicle, body: TrafficBody, traffic: TrafficBody[]) {
+    const ctx = this.strategyCtx();
     const input = this.driverInput;
     const motion = driverMotionInput(v, input);
     const contactTool = isContactTool(v.kind);
-    const s = vehicleStats(v);
+    const s = vehicleStats(v, ctx);
     const { speed, traction } = this.movementStats(v, body);
     v.aimAngle = angleDifference(driverViewAngle(v, input), 0);
     v.state =
@@ -1697,7 +1799,13 @@ export class Simulation {
     v.wait = clear ? 0 : v.wait + 1;
     if (!clear) v.state = 'stuck';
     v.aimAngle = angleDifference(driverViewAngle(v, input), 0);
-    const areaTarget = driverAreaTargets(v, this.balloons, contactTool ? v.angle : v.aimAngle)[0];
+    const areaTarget = driverAreaTargets(
+      v,
+      this.balloons,
+      contactTool ? v.angle : v.aimAngle,
+      undefined,
+      ctx,
+    )[0];
     if (contactTool) {
       const contact = areaTarget;
       v.target = contact?.id ?? -1;
@@ -1707,7 +1815,7 @@ export class Simulation {
       }
       return;
     }
-    const target = vehicleTool(v).cone ? areaTarget : driverTarget(v, input, this.balloons);
+    const target = vehicleTool(v, ctx).cone ? areaTarget : driverTarget(v, input, this.balloons);
     v.target = target?.id ?? -1;
     if (
       input.fire &&
@@ -1739,11 +1847,12 @@ export class Simulation {
     }
   }
   private requestTraffic(v: SimVehicle, body: TrafficBody, traffic: TrafficBody[]) {
+    const ctx = this.strategyCtx();
     const target = this.balloons.find((b) => b.id === v.target);
     if (target) {
       // Ask parked traffic on the unobstructed attack route to pull aside.
       // Keep the request alive while we make room for it to leave a narrow bay.
-      const s = vehicleStats(v);
+      const s = vehicleStats(v, ctx);
       const route = findPath(
         this.arena,
         v.x,
@@ -1756,6 +1865,7 @@ export class Simulation {
         body.radius,
         undefined,
         v,
+        ctx,
       );
       let from = body;
       for (const [x, z] of route) {
@@ -1763,8 +1873,8 @@ export class Simulation {
         for (const other of traffic) {
           if (
             other.id === v.id ||
-            !canTravel(this.arena, from, x, z, [from]) ||
-            canTravel(this.arena, from, x, z, [from, other])
+            !canTravel(this.arena, from, x, z, [from], ctx) ||
+            canTravel(this.arena, from, x, z, [from, other], ctx)
           )
             continue;
           const blocker = this.vehicles.find((vehicle) => vehicle.id === other.id)!;
@@ -1794,7 +1904,7 @@ export class Simulation {
     }
     if (v.wait >= (v.upgrades.traction >= 4 ? 30 : 60) || v.blockedTicks % 30 === 0) {
       this.requestTraffic(v, body, traffic);
-      const path = yieldPath(this.arena, body, v.angle, traffic);
+      const path = yieldPath(this.arena, body, v.angle, traffic, this.strategyCtx());
       if (path.length) {
         v.path = path;
         v.yieldUntil = this.tick + 150;
@@ -1809,11 +1919,39 @@ export class Simulation {
     }
   }
   private finish(reason: Summary['reason']) {
-    const cleared = reason === 'cleared',
-      bonus = cleared
-        ? Math.min(MODES[this.run.mode].clearBonus, Math.floor(this.secondsLeft * 0.65))
-        : 0,
-      base = 160 + this.run.round * 2;
+    const cleared = reason === 'cleared';
+    const seconds = this.tick / 60;
+    let bonus = cleared
+      ? Math.min(MODES[this.run.mode].clearBonus, Math.floor(this.secondsLeft * 0.65))
+      : 0;
+    const base = 160 + this.run.round * 2;
+    let contract: ContractResult | undefined;
+    if (this.run.contract) {
+      const id = this.run.contract;
+      const deadline = speedClearDeadline(
+        this.run.mode,
+        this.run.arena,
+        this.run.round,
+        this.plan.conditions.includes('ambush'),
+      );
+      const met =
+        cleared &&
+        (id === 'hazard_pay' ||
+          id === 'recovery_order' ||
+          (id === 'speed_clear' && seconds <= deadline) ||
+          (id === 'compact_crew' &&
+            this.vehicles.length <= contractCap(this.run.mode, this.run.round)) ||
+          (id === 'iron_discipline' && this.abilitiesUsed === 0));
+      if (id === 'speed_clear' && !met) bonus = 0;
+      const reward = contractReward(id, this.run.round, this.run.mode);
+      contract = {
+        id,
+        title: contractLabel(id, this.run).name,
+        met,
+        cash: met ? reward.cash : 0,
+        lives: met ? reward.lives : 0,
+      };
+    }
     const best = [...this.vehicles].sort((a, b) => b.pops - a.pops)[0];
     this.summary = {
       reason,
@@ -1822,15 +1960,16 @@ export class Simulation {
       popCash: this.popCash,
       baseIncome: base,
       bonus,
-      earned: this.popCash + base + bonus,
+      earned: this.popCash + base + bonus + (contract?.cash ?? 0),
       livesLost:
         this.balloons.reduce((sum, b) => sum + balloonLives(b), 0) +
         this.deferred.reduce((sum, entry) => sum + balloonLives(entry.s), 0) +
         this.wave.slice(this.spawnIndex).reduce((sum, s) => sum + balloonLives(s), 0),
-      seconds: this.tick / 60,
+      seconds,
       topVehicle: best ? VEHICLES[best.kind].short : 'None',
       bestStreak: this.rhythm.bestStreak,
       rushes: this.rhythm.rushes,
+      ...(contract ? { contract } : {}),
     };
   }
   replay(): Replay {

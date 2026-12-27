@@ -413,12 +413,13 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
       const fade = 1 - age / 0.4;
       if (hit.kind === 'sprayer' || hit.kind === 'blower') {
         const vehicle = sim.vehicles.find((v) => v.id === hit.vehicleId);
-        if (vehicle) drawStreams(hit, vehicle, sim.winds, age, thin < 1 ? sparse : particle);
-        const cone = vehicle ? vehicleTool(vehicle).cone : Math.PI;
+        const ctx = { ...sim.run, tick: sim.tick };
+        if (vehicle) drawStreams(hit, vehicle, sim.winds, age, thin < 1 ? sparse : particle, ctx);
+        const cone = vehicle ? vehicleTool(vehicle, ctx).cone : Math.PI;
         if (vehicle && overview && !hit.ability && cone < 1.4) {
           // Over the floor and under the balloons it lies as one broad fan.
           const water = hit.kind === 'sprayer',
-            range = vehicleStats(vehicle).range,
+            range = vehicleStats(vehicle, ctx).range,
             [cx, cz] = hit.center;
           sprite(
             floor,
@@ -429,7 +430,7 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
             cz + (Math.cos(hit.angle) * range) / 2,
             Math.sin(cone) * range,
             range / 2,
-            water ? (vehicleTool(vehicle).acid ? '#b6f04a' : '#4fd8f2') : '#e6fdff',
+            water ? (vehicleTool(vehicle, ctx).acid ? '#b6f04a' : '#4fd8f2') : '#e6fdff',
             Math.min(1, fade * 1.8),
             jet(cone, age / 0.4),
             0,
@@ -525,7 +526,9 @@ export function CombatEffects({ sim, overview = true }: { sim: SimView; overview
       if (!vehicle || age > 0.26) continue;
       const sweep = Math.min(1, age / 0.15);
       const reach =
-        hit.kind === 'crane' || hit.kind === 'excavator' ? 1.7 : vehicleStats(vehicle).range + 0.5;
+        hit.kind === 'crane' || hit.kind === 'excavator'
+          ? 1.7
+          : vehicleStats(vehicle, { ...sim.run, tick: sim.tick }).range + 0.5;
       const contact = hit.kind === 'crane' || hit.kind === 'excavator';
       sprite(
         // From above the sweep passes under the balloons it has not reached.

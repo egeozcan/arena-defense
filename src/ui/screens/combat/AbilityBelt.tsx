@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { ABILITIES, type AbilityKind } from '../../../sim/data';
 import { abilityCost } from '../../../sim/economy';
+import { gustLowerAmount, pitchforkRadius } from '../../../sim/strategy';
 import { useGame } from '../../game/useGame';
 import { Icon, type IconName } from '../../kit/Icon';
 import { Key } from '../../kit/Key';
@@ -60,6 +61,12 @@ export function AbilityBelt({ called }: { called: AbilityKind | null }) {
               </div>
             );
           }
+          const desc =
+            kind === 'gust'
+              ? `Drag across the arena to push balloons. Pulls high-flyers down ${Number(gustLowerAmount(run).toFixed(1))} m.`
+              : kind === 'pitchfork'
+                ? `Click the arena to deal 3 damage in a ${Number(pitchforkRadius(run).toFixed(1))} m radius.`
+                : ABILITIES[kind].description;
           const ready = charge.ready && active;
           const state = armed === kind ? 'is-armed' : armed ? 'is-dimmed' : '';
           return (
@@ -67,7 +74,7 @@ export function AbilityBelt({ called }: { called: AbilityKind | null }) {
               key={kind}
               className={`ability from-bottom ${state} ${called === kind && !armed ? 'is-called' : ''}`}
               style={stagger}
-              title={ABILITIES[kind].description}
+              title={desc}
             >
               <Key
                 className={`ability-key ${charge.ready ? 'is-ready' : ''}`}
@@ -75,7 +82,7 @@ export function AbilityBelt({ called }: { called: AbilityKind | null }) {
                 hotkey={hotkey}
                 aria-disabled={!ready || undefined}
                 aria-pressed={armed === kind}
-                aria-label={`${ABILITIES[kind].name}, ${charge.ready ? 'ready' : `ready in ${charge.wait} s`}. ${ABILITIES[kind].description}`}
+                aria-label={`${ABILITIES[kind].name}, ${charge.ready ? 'ready' : `ready in ${charge.wait} s`}. ${desc}`}
                 sound={ready ? 'press' : 'refuse'}
                 style={{ '--charge': `${charge.filled * 100}%` } as CSSProperties}
                 onClick={() => ready && arm(kind)}

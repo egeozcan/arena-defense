@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { DIRECTIVES } from '../../../sim/strategy';
 import { useGame, type GarageTab } from '../../game/useGame';
 import { BalloonIcon } from '../../kit/BalloonIcon';
 import { useCashInFlight } from '../../kit/coins';
@@ -24,7 +25,9 @@ const MARK: Record<Verdict, { icon: IconName; says: string }> = {
 /** Tabs, the coming wave in one line, what follows it, and cash. */
 export function Header({ onTab }: { onTab: (tab: GarageTab) => void }) {
   const game = useGame();
-  const { run, tab, briefing, summary, lastRound } = game;
+  const { run, tab, briefing, summary, lastRound, directiveDue } = game;
+  const directives = run.directives ?? [];
+  const directiveTip = directives.map((id) => DIRECTIVES[id].name).join(' · ');
   const flying = useCashInFlight();
   const [open, setOpen] = useState(false);
   const columns = useMemo(() => waveColumns(run), [run]);
@@ -74,6 +77,39 @@ export function Header({ onTab }: { onTab: (tab: GarageTab) => void }) {
         </b>
         <span className="sr-only">cash</span>
       </div>
+      {(directiveDue || directives.length > 0) && (
+        <div className="garage-directives from-top" style={{ '--stagger': '60ms' } as never}>
+          {directiveDue && (
+            <Key
+              tone="gold"
+              size="small"
+              icon="star"
+              onClick={() => game.openDialog('directive')}
+            >
+              {run.mode === 'easy' ? 'Pick crew perk' : 'Pick directive'}
+            </Key>
+          )}
+          {directives.length > 0 && (
+            <span title={directiveTip}>
+              <Key
+                size="small"
+                icon="star"
+                aria-label={`${directives.length} active directives: ${directiveTip}`}
+                onClick={() => game.openDialog('details')}
+              >
+                {directives.length}{' '}
+                {run.mode === 'easy'
+                  ? directives.length === 1
+                    ? 'perk'
+                    : 'perks'
+                  : directives.length === 1
+                    ? 'directive'
+                    : 'directives'}
+              </Key>
+            </span>
+          )}
+        </div>
+      )}
       {next && (
         <p className="garage-ahead plate from-top" style={{ '--stagger': '60ms' } as never}>
           {next.news.type === 'kind' ? (

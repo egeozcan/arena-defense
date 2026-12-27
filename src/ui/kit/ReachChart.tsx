@@ -1,5 +1,6 @@
 import { forwardRef, useState, type CSSProperties } from 'react';
 import { VEHICLES, type OwnedVehicle } from '../../sim/data';
+import type { StrategyContext } from '../../sim/capabilities';
 import { VehicleThumb } from '../VehicleThumb';
 import { fleetReach, openGaps, reachAxis, type ReachColumn, type Verdict } from '../logic/reach';
 import { BalloonIcon } from './BalloonIcon';
@@ -27,6 +28,8 @@ export const ReachChart = forwardRef<
     columns: ReachColumn[];
     /** Vehicles whose combined reach is drawn as a light zone behind the balloons. */
     fleet?: OwnedVehicle[];
+    /** Strategy context so directives like Frontline Sweep expand the reach zone truthfully. */
+    ctx?: StrategyContext;
     /** Height band of one vehicle, drawn as a cream frame across the columns. */
     highlight?: [number, number] | null;
     /** Portraits of the vehicles that can hit each column. On by default. */
@@ -42,6 +45,7 @@ export const ReachChart = forwardRef<
   {
     columns,
     fleet = [],
+    ctx,
     highlight,
     who = true,
     layers = 2,
@@ -51,7 +55,7 @@ export const ReachChart = forwardRef<
   },
   ref,
 ) {
-  const zones = fleetReach(fleet);
+  const zones = fleetReach(fleet, ctx);
   // At least 1.75 rem on the axis, of which the frame of the capsule and the balloon take some.
   const axis = openGaps(
     reachAxis(columns, highlight ?? undefined),

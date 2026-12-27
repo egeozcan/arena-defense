@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ABILITIES, BALLOONS, VEHICLES, VEHICLE_ABILITIES } from '../../sim/data';
 import { vehicleStats } from '../../sim/capabilities';
+import { abilityCooldownTicks, vehicleAbilityCooldownTicks } from '../../sim/economy';
 import type { SimVehicle } from '../../sim/engine';
+import { contractLabel, speedClearDeadline } from '../../sim/strategy';
 import {
   canSwitchDriverSide,
   driverSide,
@@ -72,12 +74,45 @@ function Seat({ sim, v }: { sim: SimView; v: SimVehicle }) {
   }, [guide, finish]);
 
   const seconds = sim.secondsLeft;
+  const contractId = sim.run.contract;
+  const contractInfo = contractId ? contractLabel(contractId, sim.run) : null;
+  const deadline =
+    contractId === 'speed_clear'
+      ? speedClearDeadline(
+          sim.run.mode,
+          sim.run.arena,
+          sim.run.round,
+          sim.plan.conditions.includes('ambush'),
+        )
+      : 0;
+  const elapsedSec = sim.tick / 60;
+  const contractFailed =
+    (contractId === 'speed_clear' && elapsedSec > deadline) ||
+    (contractId === 'iron_discipline' && sim.abilitiesUsed > 0);
   return (
     <Screen className="drive">
       <div className="drive-shade" />
       {sim.rhythm.active(sim.tick) && <RushFrame />}
       <Resources />
-      <TypesLeft />
+      <div className="drive-left-stack">
+        <TypesLeft />
+        {contractInfo && (
+          <div className={`drive-contract plate ${contractFailed ? 'is-missed' : ''}`}>
+            <Icon name={contractFailed ? 'close' : 'star'} size=".8125rem" />
+            <span>
+              {contractId === 'speed_clear'
+                ? contractFailed
+                  ? 'Timed missed'
+                  : `Timed ${clock(Math.max(0, deadline - elapsedSec))}`
+                : contractId === 'iron_discipline'
+                  ? contractFailed
+                    ? 'No Abil. broken'
+                    : 'No Abil. clean'
+                  : contractInfo.pill}
+            </span>
+          </div>
+        )}
+      </div>
       <RoundPlate
         title={
           <span className={seconds <= 10 ? 'drive-last' : seconds <= 30 ? 'drive-late' : ''}>
@@ -240,15 +275,18 @@ function Controls({ v, sim }: { v: SimVehicle; sim: SimView }) {
   const game = useGame();
   const { paused, driverControls } = game;
   const input = driverControls.input.current;
-  const stats = vehicleStats(v),
+  const ctx = { ...sim.run, tick: sim.tick };
+  const stats = vehicleStats(v, ctx),
     tool = toolState(v, sim.tick, input.fire),
     rear = driverSide(v, input) === 'rear';
   // The dials leave a fixed share of the screen, but letters stop shrinking at 13 pixels.
   const tight = game.settings.text > 100 || innerHeight < 830 || innerWidth < 1300;
   const own = VEHICLE_ABILITIES[v.kind],
+    ownWhole = vehicleAbilityCooldownTicks(sim.run, v.kind),
     wait = Math.max(0, v.cooldown - sim.tick),
     unlocked = v.upgrades.unique >= 3;
   const tier = sim.run.abilities.boost,
+    boostWhole = abilityCooldownTicks(sim.run, 'boost', tier ?? 0),
     charges = sim.abilityReady.boost,
     ready = charges.filter((tick) => tick <= sim.tick).length,
     boostWait = Math.max(0, Math.min(...charges) - sim.tick),
@@ -305,7 +343,7 @@ function Controls({ v, sim }: { v: SimVehicle; sim: SimView }) {
             disabled={paused || !unlocked || wait > 0}
             onClick={game.driverAbility}
           >
-            {unlocked && wait > 0 && <Recharge wait={wait} whole={own.cooldown * 60} />}
+            {unlocked && wait > 0 && <Recharge wait={wait} whole={ownWhole} />}
             {own.name}
             {!unlocked && ', tier 3'}
           </Key>
@@ -327,10 +365,7 @@ function Controls({ v, sim }: { v: SimVehicle; sim: SimView }) {
             onClick={game.driverBoost}
           >
             {tier !== undefined && !ready && (
-              <Recharge
-                wait={boostWait}
-                whole={ABILITIES.boost.cooldown * 60 * (tier >= 1 ? 0.8 : 1)}
-              />
+              <Recharge wait={boostWait} whole={boostWhole} />
             )}
             {boosted ? 'Boosted' : 'Boost'}
             {ready > 1 && ' ×2'}

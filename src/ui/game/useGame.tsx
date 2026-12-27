@@ -15,9 +15,9 @@ import {
   canPlace,
   fitFleet,
   newRun,
-  price,
   upgradeAllowed,
   upgradePrice,
+  vehiclePrice,
   type AbilityKind,
   type ArenaKind,
   type Mode,
@@ -29,10 +29,30 @@ import {
 } from '../../sim/data';
 import type { Summary } from '../../sim/engine';
 import { canTargetBalloon } from '../../sim/capabilities';
-import { canBuyAbility, canSellVehicle, purchaseAbility, sellVehicle } from '../../sim/economy';
+import {
+  canBuyAbility,
+  canSellVehicle,
+  purchaseAbility,
+  sellRefund,
+  sellVehicle,
+} from '../../sim/economy';
+import {
+  DIRECTIVES,
+  compactOverCap,
+  contractOffers,
+  directiveChoices,
+  freshSeed,
+  pendingDirective,
+  roundPlan,
+  supplyGrantCash,
+  unwantedParked,
+  type ContractId,
+  type DirectiveId,
+} from '../../sim/strategy';
 import { canSwitchDriverSide, type DriverInput } from '../../sim/vehicle-pilot';
 import { createEngineSound, playPop, playRush } from '../audio';
 import { CombatAudio } from '../combat-audio';
+import { afterDoor } from '../kit/door';
 import { hotkeyOwner } from '../kit/hotkeys';
 import { pressKey } from '../kit/motion';
 import { advise, type Advice } from '../logic/advice';
@@ -63,7 +83,15 @@ export interface GameNotice {
   /** A button beside the text. The notice then stays longer. */
   action?: { label: string; run: () => void };
 }
-export type DialogName = 'pause' | 'new' | 'help' | 'settings' | 'launch' | 'details' | 'quit';
+export type DialogName =
+  | 'pause'
+  | 'new'
+  | 'help'
+  | 'settings'
+  | 'launch'
+  | 'details'
+  | 'quit'
+  | 'directive';
 
 function withVehicle(run: Run, v: OwnedVehicle): Run {
   return { ...run, cash: run.cash - v.spent, fleet: [...run.fleet, v], nextId: run.nextId + 1 };
@@ -112,6 +140,7 @@ export function useGameState() {
   const [notice, setNotice] = useState<GameNotice | null>(null);
   /** Open dialogs, front-most last. A dialog opened from another returns to it. */
   const [dialogs, setDialogs] = useState<DialogName[]>([]);
+  const [pendingAutoDirective, setPendingAutoDirective] = useState(false);
   const [newArena, setNewArena] = useState<ArenaKind>('barn');
   const [newMode, setNewMode] = useState<Mode>('easy');
   const [driverId, setDriverId] = useState<number | null>(null);
@@ -123,8 +152,24 @@ export function useGameState() {
   const lastDriverInput = useRef('');
   const engineVoice = useRef<ReturnType<typeof createEngineSound> | null>(null);
   const lastReplay = useRef<{ round: number; data: ReturnType<SimView['replay']> } | null>(null);
-  const latest = useRef({ phase, speed, paused, driverId, graphics: settings.graphics });
-  latest.current = { phase, speed, paused, driverId, graphics: settings.graphics };
+  const latest = useRef({
+    screen,
+    phase,
+    dialogs,
+    speed,
+    paused,
+    driverId,
+    graphics: settings.graphics,
+  });
+  latest.current = {
+    screen,
+    phase,
+    dialogs,
+    speed,
+    paused,
+    driverId,
+    graphics: settings.graphics,
+  };
   // What was under the pointer is gone with its screen, without a pointerleave.
   useEffect(() => setHovered(null), [phase, screen]);
   useEffect(() => setTurned(null), [placing]);
@@ -151,11 +196,21 @@ export function useGameState() {
   }, [placing, order, run.fleet, turned]);
   const liveVehicle = sim?.vehicles.find((v) => v.id === selected);
   const arena = useMemo(
-    () => arenaFor(run.arena, run.round, run.seed),
-    [run.arena, run.round, run.seed],
+    () => arenaFor(run.arena, run.round, run.seed, run.mode),
+    [run.arena, run.round, run.seed, run.mode],
   );
+  const plan = useMemo(() => roundPlan(run), [run.mode, run.round, run.seed, run.contract]);
   const deployed = useMemo(() => run.fleet.filter((v) => v.placed), [run.fleet]);
   const parked = useMemo(() => run.fleet.filter((v) => !v.placed), [run.fleet]);
+  const unwanted = useMemo(
+    () => unwantedParked(run, deployed.length, parked),
+    [run.mode, run.round, run.contract, deployed.length, parked],
+  );
+  const overCap = useMemo(
+    () => compactOverCap(run, deployed.length),
+    [run.mode, run.round, run.contract, deployed.length],
+  );
+  const directiveDue = useMemo(() => pendingDirective(run), [run]);
   const briefing = useMemo(() => forecast(run), [run]);
   const advice = useMemo(() => advise(run), [run]);
   const power = useMemo(() => firepower(run, deployed), [run, deployed]);
@@ -163,8 +218,11 @@ export function useGameState() {
   const launchKey = [
     run.seed,
     run.round,
+    run.contract ?? '',
+    directiveDue ? 'dir' : '',
+    overCap ? `cap-${overCap}` : '',
     ...briefing.gaps.map((g) => g.key),
-    ...parked.map((v) => v.id),
+    ...unwanted.map((v) => v.id),
     tooWeak && `weak-${deployed.length}`,
   ].join();
   const launchSeen = warned.current === launchKey;
@@ -179,15 +237,20 @@ export function useGameState() {
       ? sim.balloons.filter(
           (b) =>
             !sim.vehicles.some(
-              (v) => canTargetBalloon(v, b.y, b.armor) || canTargetBalloon(v, b.float, b.armor),
+              (v) =>
+                canTargetBalloon(v, b.y, b.armor, sim.run) ||
+                canTargetBalloon(v, b.float, b.armor, sim.run),
             ),
         )
       : [];
   /** An ability that is ready and still gets at them. Ending the wave stays quiet while there is one. */
   const rescue =
     sim && outOfReach.length
-      ? rescueFor(outOfReach, sim.vehicles, (kind) =>
-          sim.abilityReady[kind].some((t) => t <= sim.tick),
+      ? rescueFor(
+          outOfReach,
+          sim.vehicles,
+          (kind) => sim.abilityReady[kind].some((t) => t <= sim.tick),
+          sim.run,
         )
       : null;
   // Until the worker's first snapshot the view is empty, which would read as a finished wave.
@@ -241,6 +304,25 @@ export function useGameState() {
     if ((phase === 'garage' || phase === 'setup') && screen === 'game' && !saveRun(run))
       toast('This browser cannot save your run. Keep this tab open to continue.', true);
   }, [run, phase, screen]);
+  useEffect(() => {
+    if (!pendingAutoDirective) return;
+    let cancelled = false;
+    void afterDoor().then(() => {
+      if (cancelled) return;
+      setPendingAutoDirective(false);
+      const now = latest.current;
+      if (
+        now.screen === 'game' &&
+        !now.dialogs.length &&
+        (now.phase === 'garage' || now.phase === 'setup')
+      ) {
+        setDialogs((open) => [...open.filter((d) => d !== 'directive'), 'directive']);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [pendingAutoDirective]);
   useEffect(() => {
     if (!notice) return;
     const t = setTimeout(() => setNotice(null), notice.action ? 12000 : 4500);
@@ -338,10 +420,15 @@ export function useGameState() {
   /** A wave has ended: pay out, count it, and show the result over the still arena. */
   function settle(view: SimView, result: Summary) {
     const before = view.run;
+    const livesRemaining = Math.max(0, before.lives - result.livesLost);
+    const healedLives =
+      livesRemaining > 0 && result.contract?.lives
+        ? Math.min(MODES[before.mode].lives, livesRemaining + result.contract.lives)
+        : livesRemaining;
     const after = {
       ...before,
       cash: before.cash + result.earned,
-      lives: Math.max(0, before.lives - result.livesLost),
+      lives: healedLives,
       // Targeting can change during the wave.
       fleet: before.fleet.map((v) => ({
         ...v,
@@ -362,6 +449,7 @@ export function useGameState() {
         ? postmortem(
             view.balloons,
             before.fleet.filter((v) => v.placed),
+            before,
           )
         : [],
     );
@@ -377,12 +465,14 @@ export function useGameState() {
   }
   /** The run with the next round's arena, in freeplay once the last round is won. */
   function following(r: Run): Run {
-    return {
+    const next: Run = {
       ...r,
       freeplay: r.freeplay || r.round >= MODES[r.mode].rounds,
       round: r.round + 1,
-      fleet: fitFleet(arenaFor(r.arena, r.round + 1, r.seed), r.fleet),
+      fleet: fitFleet(arenaFor(r.arena, r.round + 1, r.seed, r.mode), r.fleet),
     };
+    delete next.contract;
+    return next;
   }
   function clearSim() {
     simRef.current?.dispose();
@@ -450,6 +540,7 @@ export function useGameState() {
     else if (phase === 'summary' || phase === 'victory')
       setRun(run.lives > 0 ? following(run) : checkpoint.current);
     clearSim();
+    setPendingAutoDirective(false);
     setOrder(null);
     setPhase('setup');
     latest.current.phase = 'setup';
@@ -474,7 +565,7 @@ export function useGameState() {
    * the floor, so Esc costs nothing.
    */
   function buy(kind: VehicleKind, deploy = false) {
-    const cost = price(run, VEHICLES[kind].cost);
+    const cost = vehiclePrice(run, kind);
     if (run.cash < cost)
       return refuse(
         `The ${VEHICLES[kind].short.toLowerCase()} costs $${(cost - run.cash).toLocaleString('en-US')} more than you have.`,
@@ -534,7 +625,7 @@ export function useGameState() {
     if (!owned || phase !== 'garage') return;
     if (!canSellVehicle(run, owned.id))
       return refuse('Keep enough cash to replace your last vehicle.');
-    const refund = Math.floor(owned.spent * 0.7);
+    const refund = sellRefund(run, owned);
     setRun((r) => sellVehicle(r, owned.id));
     setSelected(null);
     toast(`Vehicle sold for $${refund}.`);
@@ -547,18 +638,24 @@ export function useGameState() {
         // The tag at the pointer already says why.
         return playUi('refuse');
       const landed = { ...vehicle, placed: true, x, z };
+      let nextFleet: OwnedVehicle[];
       if (order?.id === vehicle.id) {
+        nextFleet = [...run.fleet, landed];
         setRun((r) => withVehicle(r, landed));
         setOrder(null);
         playUi('buy');
-      } else
+      } else {
+        nextFleet = run.fleet.map((v) => (v.id === vehicle.id ? landed : v));
         setRun((r) => ({ ...r, fleet: r.fleet.map((v) => (v.id === vehicle.id ? landed : v)) }));
-      const next = run.fleet.find((v) => !v.placed && v.id !== vehicle.id);
+      }
+      const nextDeployedCount = nextFleet.filter((v) => v.placed).length;
+      const remainingParked = nextFleet.filter((v) => !v.placed && v.id !== vehicle.id);
+      const next = unwantedParked(run, nextDeployedCount, remainingParked)[0];
       setPlacing(next?.id ?? null);
       if (next) setSelected(next.id);
       playUi('place');
     },
-    [phase, inHand, order, arena, run.fleet],
+    [phase, inHand, order, arena, run],
   );
   function deployVehicle(id: number) {
     setOrder(null);
@@ -592,9 +689,46 @@ export function useGameState() {
   }
   function setup() {
     setPhase('setup');
-    const next = run.fleet.find((v) => !v.placed);
+    const next = unwanted[0];
     setPlacing(next?.id ?? null);
     if (next) setSelected(next.id);
+  }
+  function pickDirective(id: DirectiveId) {
+    if (!pendingDirective(run) || !directiveChoices(run).includes(id)) return;
+    setRun((r) => {
+      if (!pendingDirective(r) || !directiveChoices(r).includes(id)) return r;
+      return { ...r, directives: [...(r.directives ?? []), id] };
+    });
+    setDialogs((open) => open.filter((d) => d !== 'directive'));
+    playUi('install');
+    toast(`${DIRECTIVES[id].name} adopted.`);
+  }
+  function skipDirective() {
+    if (!pendingDirective(run) || run.mode === 'easy') return;
+    const grant = supplyGrantCash(run.round);
+    setRun((r) => {
+      if (!pendingDirective(r) || r.mode === 'easy') return r;
+      return {
+        ...r,
+        cash: r.cash + supplyGrantCash(r.round),
+        skippedDirectives: (r.skippedDirectives ?? 0) + 1,
+      };
+    });
+    setDialogs((open) => open.filter((d) => d !== 'directive'));
+    playUi('buy');
+    toast(`Directive declined. +$${grant} supply grant.`);
+  }
+  function setContract(contract: ContractId | undefined) {
+    if (phase !== 'setup' && phase !== 'garage') return;
+    if (contract && !contractOffers(run, MODES[run.mode].lives).includes(contract)) return;
+    setRun((r) => {
+      if (contract && !contractOffers(r, MODES[r.mode].lives).includes(contract)) return r;
+      const next = { ...r };
+      if (contract) next.contract = contract;
+      else delete next.contract;
+      return next;
+    });
+    playUi('press');
   }
   function openGarage(next: GarageTab = 'shop', vehicleId?: number) {
     if (active || phase === 'countdown' || finished) return;
@@ -650,7 +784,11 @@ export function useGameState() {
   /** Start the wave, or open the launch check when something is left to fix. */
   function start(acceptRisk = false) {
     if (!deployed.length || !ready || phase !== 'setup' || !client.current) return;
-    if (!acceptRisk && !launchSeen && (briefing.gaps.length || parked.length || tooWeak)) {
+    if (
+      !acceptRisk &&
+      !launchSeen &&
+      (briefing.gaps.length || unwanted.length || tooWeak || directiveDue || overCap > 0)
+    ) {
       warned.current = launchKey;
       return openDialog('launch');
     }
@@ -788,13 +926,15 @@ export function useGameState() {
   }
   function advance(to: 'garage' | 'setup') {
     clearSim();
-    setRun(following(run));
+    const next = following(run);
+    setRun(next);
     setPhase(to);
-    setSelected(run.fleet[0]?.id ?? null);
+    setSelected(next.fleet[0]?.id ?? null);
     setPlacing(null);
     setInspect(null);
     setTab('upgrades');
     setArmed(null);
+    if (pendingDirective(next)) setPendingAutoDirective(true);
   }
   function continueFreeplay() {
     if (phase === 'victory') advance('garage');
@@ -803,12 +943,13 @@ export function useGameState() {
   function startRun(mode: Mode, kind: ArenaKind) {
     if (driverId !== null) exitVehicle();
     clearSim();
+    setPendingAutoDirective(false);
     setOrder(null);
-    const fresh = newRun(mode, kind);
+    const fresh = newRun(mode, kind, freshSeed(run.seed));
     markWave(null);
     setRun(fresh);
     checkpoint.current = fresh;
-    // Every new run has the same seed, so the old totals would pass for its own.
+    // Fresh seeds and reset totals start each new run cleanly.
     setStats(emptyStats(fresh));
     saveStats(emptyStats(fresh));
     setPhase('setup');
@@ -932,8 +1073,12 @@ export function useGameState() {
     interrupted: openWave() === run.round,
     lastWave,
     arena,
+    plan,
     deployed,
     parked,
+    unwanted,
+    overCap,
+    directiveDue,
     briefing,
     advice,
     launchSeen,
@@ -1012,6 +1157,9 @@ export function useGameState() {
     cancelCountdown,
     finishWave,
     setup,
+    pickDirective,
+    skipDirective,
+    setContract,
     openGarage,
     followAdvice,
     buy,

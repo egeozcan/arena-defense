@@ -26,7 +26,7 @@ export function OutOfReach({ rescue }: { rescue: Rescue | null }) {
   return (
     <div className="combat-advice plate from-top" role="status">
       <Icon name="alert" className="tone-warn" size="1.25rem" />
-      <span className="num">{strandedText(outOfReach, sim!.vehicles)}</span>
+      <span className="num">{strandedText(outOfReach, sim!.vehicles, sim!.run)}</span>
       {help && (
         <>
           <i />

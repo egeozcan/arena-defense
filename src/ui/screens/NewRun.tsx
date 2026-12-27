@@ -13,9 +13,9 @@ const ARENAS: Record<ArenaKind, { name: string; text: string }> = {
   yard: { name: 'The yard', text: 'Bigger floor, long chases' },
 };
 const FOR: Record<Mode, string> = {
-  easy: 'Learn the vehicles',
-  medium: 'Build a balanced fleet',
-  hard: 'You need every ability',
+  easy: 'Gentle wave twists · upside-only crew perks',
+  medium: 'Themed waves · trade-off doctrines · contracts',
+  hard: 'Dual field hazards · sharp doctrines · high-stakes contracts',
 };
 
 /** Pick an arena and a difficulty. */

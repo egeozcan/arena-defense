@@ -17,8 +17,8 @@ export type View = keyof typeof INSETS;
  * vehicle and no gate that balloons still come through may end up under one.
  */
 const COMBAT_ZONES: ClearZone[] = [
-  // Lives and cash, and under them what is left by type.
-  { edge: 'top', align: 'left', width: 25.75, depth: 9.25 },
+  // Lives and cash, and under them what is left by type plus condition/contract badges.
+  { edge: 'top', align: 'left', width: 25.75, depth: 12.5 },
   // Round, time and chain.
   { edge: 'top', align: 'center', width: 38, depth: 7.5 },
   // The line of advice under it, which may turn up at any moment.

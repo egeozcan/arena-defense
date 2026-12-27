@@ -1,5 +1,5 @@
 import type { OwnedVehicle } from './data';
-import { vehicleStats, vehicleTool } from './capabilities';
+import { vehicleStats, vehicleTool, type StrategyContext } from './capabilities';
 
 export function inWindCone(
   dx: number,
@@ -20,11 +20,18 @@ type ToolTarget = { id: number; x: number; y: number; z: number };
 
 // A rear header is a working tool, including when the only target is behind.
 // Use the same facing rule before braking and immediately before the attack.
-export function toolFacing(v: OwnedVehicle, bearing: number, angle: number) {
+export function toolFacing(
+  v: OwnedVehicle,
+  bearing: number,
+  angle: number,
+  ctx?: StrategyContext,
+) {
   if (v.kind !== 'harvester' && v.kind !== 'bulldozer') return true;
   const difference = Math.abs(Math.atan2(Math.sin(bearing - angle), Math.cos(bearing - angle)));
   const tolerance = v.kind === 'harvester' ? 0.85 : 0.7;
-  return difference <= tolerance || (vehicleTool(v).rear && Math.PI - difference <= tolerance);
+  return (
+    difference <= tolerance || (vehicleTool(v, ctx).rear && Math.PI - difference <= tolerance)
+  );
 }
 
 // Candidates already satisfy height/armor eligibility. Target splash can extend
@@ -36,16 +43,30 @@ export function toolVictims<T extends ToolTarget>(
   x: number,
   z: number,
   angle: number,
+  ctx?: StrategyContext,
 ): T[] {
-  const s = vehicleStats(v),
-    tool = vehicleTool(v);
+  const s = vehicleStats(v, ctx),
+    tool = vehicleTool(v, ctx);
   if (v.kind === 'baler' || v.kind === 'mixer') return [];
-  if (tool.cone)
-    return candidates.filter(
+  if (tool.cone) {
+    const inCone = candidates.filter(
       (b) =>
         inWindCone(b.x - x, b.z - z, angle, s.range, tool.cone) ||
         (tool.rear && inWindCone(b.x - x, b.z - z, angle + Math.PI, s.range, tool.cone)),
     );
+    if (tool.maxVictims > 0 && inCone.length > tool.maxVictims) {
+      return [...inCone]
+        .sort(
+          (a, b) =>
+            Number(b.id === target.id) - Number(a.id === target.id) ||
+            Math.hypot(a.x - target.x, a.z - target.z) -
+              Math.hypot(b.x - target.x, b.z - target.z) ||
+            a.id - b.id,
+        )
+        .slice(0, tool.maxVictims);
+    }
+    return inCone;
+  }
   const centers = [
     target,
     ...candidates.filter(

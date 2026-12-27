@@ -1,6 +1,5 @@
 /** What the combat screen says about a moment of the wave. Pure, so it can be tested without a screen. */
 import {
-  ABILITIES,
   BALLOONS,
   VEHICLES,
   type AbilityKind,
@@ -8,7 +7,8 @@ import {
   type Run,
   type VehicleKind,
 } from '../../../sim/data';
-import { canTargetBalloon } from '../../../sim/capabilities';
+import { canTargetBalloon, type StrategyContext } from '../../../sim/capabilities';
+import { abilityCooldownTicks } from '../../../sim/economy';
 import type { Balloon, PopEvent, SimVehicle } from '../../../sim/engine';
 import type { FleetState } from '../../hud/FleetRail';
 import { BALLOON_NAMES } from '../../logic/reach';
@@ -81,14 +81,18 @@ const short = (kind: VehicleKind) => VEHICLES[kind].short.toLowerCase();
 type Stranded = Pick<Balloon, 'kind' | 'float' | 'armor'>;
 
 /** "22 high-flyers are out of reach" */
-export function strandedText(list: Stranded[], fleet: OwnedVehicle[]) {
+export function strandedText(
+  list: Stranded[],
+  fleet: OwnedVehicle[],
+  ctx?: StrategyContext,
+) {
   const [first] = list;
   const one = list.every((b) => b.kind === first.kind);
   const armored = list.every((b) => b.armor);
   const many = one ? BALLOON_NAMES[first.kind] : 'balloons';
   const name = `${armored && first.kind !== 'armored' ? 'armored ' : ''}${list.length === 1 ? many.slice(0, -1) : many}`;
   const shielded =
-    armored && list.every((b) => fleet.some((v) => canTargetBalloon(v, b.float, false)));
+    armored && list.every((b) => fleet.some((v) => canTargetBalloon(v, b.float, false, ctx)));
   if (shielded) return `Nothing can hurt ${list.length} ${name}`;
   return `${list.length} ${name} ${list.length === 1 ? 'is' : 'are'} out of reach`;
 }
@@ -107,7 +111,7 @@ export function rescueText({ ability, helps }: Rescue, stranded: Stranded[]) {
 /** With no ability ready: which vehicle would have hit most of them, one the player owns first. */
 export function laterText(list: Stranded[], run: Run) {
   const hits = (v: OwnedVehicle) =>
-    list.filter((b) => canTargetBalloon(v, b.float, b.armor)).length;
+    list.filter((b) => canTargetBalloon(v, b.float, b.armor, run)).length;
   const enough = list.length / 2;
   const parked = run.fleet.find((v) => !v.placed && hits(v) >= enough);
   if (parked) return `Your parked ${short(parked.kind)} can hit them. Deploy it after the wave`;
@@ -132,7 +136,7 @@ export interface Charge {
 }
 export function chargeOf(kind: AbilityKind, run: Run, readyAt: number[], tick: number): Charge {
   const tier = run.abilities[kind];
-  const total = ABILITIES[kind].cooldown * 60 * ((tier ?? 0) >= 1 ? 0.8 : 1);
+  const total = abilityCooldownTicks(run, kind, tier ?? 0);
   const charges = readyAt.map((t) => t <= tick);
   const ticks = readyAt.length ? Math.max(0, Math.min(...readyAt) - tick) : 0;
   return {

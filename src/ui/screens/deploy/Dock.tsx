@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { VEHICLES, price, type VehicleKind } from '../../../sim/data';
+import { VEHICLES, vehiclePrice, type VehicleKind } from '../../../sim/data';
 import { useGame } from '../../game/useGame';
 import { Icon } from '../../kit/Icon';
 import { Kbd, Key } from '../../kit/Key';
@@ -34,7 +34,7 @@ export function Dock({
       </Key>
       <div className="dock-tiles">
         {KINDS.map((kind, i) => {
-          const cost = price(run, VEHICLES[kind].cost);
+          const cost = vehiclePrice(run, kind);
           const waiting = parked.filter((v) => v.kind === kind).length;
           const short = waiting ? 0 : Math.max(0, cost - run.cash);
           const name = VEHICLES[kind].short;
@@ -94,7 +94,7 @@ function DockCard({ kind }: { kind: VehicleKind }) {
   const own = parked.find((v) => v.kind === kind);
   const v = own ?? stockVehicle(kind);
   const closes = useMemo(() => closingKinds(run).includes(kind), [run, kind]);
-  const short = own ? 0 : price(run, VEHICLES[kind].cost) - run.cash;
+  const short = own ? 0 : vehiclePrice(run, kind) - run.cash;
   return (
     <aside
       className="dock-card plate"
@@ -108,7 +108,7 @@ function DockCard({ kind }: { kind: VehicleKind }) {
       <p className="dock-chips">
         <span className="chip">
           <Icon name="height" size=".875rem" />
-          {band(v)}
+          {band(v, run)}
         </span>
         {closes && (
           <span className="chip chip-good">
@@ -116,7 +116,7 @@ function DockCard({ kind }: { kind: VehicleKind }) {
             Hits what you miss
           </span>
         )}
-        {cannot(v).map((text) => (
+        {cannot(v, run).map((text) => (
           <span key={text} className="chip dock-cannot">
             <Icon name="close" size=".75rem" />
             {text}

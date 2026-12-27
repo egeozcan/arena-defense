@@ -1,10 +1,17 @@
 import { useMemo, type ReactNode } from 'react';
 import { VEHICLES } from '../../sim/data';
+import {
+  ARCHETYPES,
+  CONDITIONS,
+  DIRECTIVES,
+  conditionBadge,
+  contractLabel,
+} from '../../sim/strategy';
 import { useGame } from '../game/useGame';
 import { BalloonIcon } from '../kit/BalloonIcon';
 import { Dialog } from '../kit/Dialog';
 import { Icon } from '../kit/Icon';
-import { ahead } from '../logic/ahead';
+import { ahead, strategyAhead } from '../logic/ahead';
 import { waveColumns } from '../logic/reach';
 import { VehicleThumb } from '../VehicleThumb';
 import { POWER_NAMES } from './deploy/NextWave';
@@ -67,15 +74,19 @@ function Who({ column }: { column: WaveFact['column'] }) {
 
 /** Everything known about the coming wave. */
 export function WaveDetails() {
-  const { run, arena, deployed, briefing, power, closeDialog } = useGame();
+  const { run, plan, arena, deployed, briefing, power, closeDialog } = useGame();
   const facts = useMemo(
     () => waveFacts(run, waveColumns(run, deployed), briefing.layers),
     [run, deployed, briefing.layers],
   );
   const news = useMemo(() => ahead(run), [run]);
-  const tricks = trickWords(briefing),
+  const stratNews = useMemo(() => strategyAhead(run), [run]);
+  const tricks = trickWords(briefing, run),
     ground = groundWords(arena, briefing);
   const gap = briefing.gaps.length > 0;
+  const archetype = ARCHETYPES[plan.archetype];
+  const contract = run.contract ? contractLabel(run.contract, run) : null;
+  const directives = run.directives ?? [];
   return (
     <Dialog
       title={`Round ${run.round}`}
@@ -89,6 +100,27 @@ export function WaveDetails() {
     >
       <p className="details-lead">{waveIntro(run)}</p>
       <ul>
+        {plan.archetype !== 'standard' && (
+          <Fact icon={<Icon name="flag" />} title={`Wave pattern: ${archetype.name}`}>
+            <p>{archetype.tip}</p>
+          </Fact>
+        )}
+        {plan.conditions.map((id) => (
+          <Fact
+            key={id}
+            icon={<Icon name={id === 'crosswind' ? 'wind' : id === 'updraft' ? 'height' : 'alert'} />}
+            title={conditionBadge(id, plan.windDir)}
+          >
+            <p>{CONDITIONS[id].tip}</p>
+          </Fact>
+        ))}
+        {contract && (
+          <Fact icon={<Icon name="star" />} title={`Contract: ${contract.name}`}>
+            <p>
+              {contract.rule}. Reward: <b>{contract.reward}</b>.
+            </p>
+          </Fact>
+        )}
         {facts.map(({ column, title, habit, notes }) => (
           <Fact
             key={column.kind}
@@ -123,7 +155,26 @@ export function WaveDetails() {
           </Fact>
         )}
       </ul>
-      {news.length > 0 && (
+      {directives.length > 0 && (
+        <>
+          <h2 className="display">
+            {run.mode === 'easy' ? 'Active crew perks' : 'Active yard directives'}
+          </h2>
+          <ul>
+            {directives.map((id) => {
+              const meta = DIRECTIVES[id];
+              const tradeoff = meta.tradeoff[run.mode];
+              return (
+                <Fact key={id} icon={<Icon name="star" />} title={meta.name}>
+                  <p>{meta.upside[run.mode]}</p>
+                  {tradeoff && <p className="label">Trade-off: {tradeoff}</p>}
+                </Fact>
+              );
+            })}
+          </ul>
+        </>
+      )}
+      {(news.length > 0 || stratNews.length > 0) && (
         <>
           <h2 className="display">Coming up</h2>
           <ul>
@@ -148,6 +199,21 @@ export function WaveDetails() {
                     {n.news.type === 'kind' && 'New. '}
                     {n.body}
                   </p>
+                </div>
+              </li>
+            ))}
+            {stratNews.map((s) => (
+              <li key={`strat-${s.round}-${s.title}`} className="details-fact is-ahead">
+                <b className="details-round display num">
+                  <span className="sr-only">Round </span>
+                  {s.round}
+                </b>
+                <span className="details-icon">
+                  <Icon name={s.kind === 'directive' ? 'star' : 'wind'} />
+                </span>
+                <div>
+                  <h3>{s.title}</h3>
+                  <p>{s.body}</p>
                 </div>
               </li>
             ))}

@@ -1,5 +1,11 @@
 import { VEHICLES, type OwnedVehicle, type Run, type VehicleKind } from '../../../sim/data';
-import { armorDamageFactor, vehicleStats, vehicleTool } from '../../../sim/capabilities';
+import {
+  armorDamageFactor,
+  vehicleStats,
+  vehicleTool,
+  type StrategyContext,
+} from '../../../sim/capabilities';
+import { unwantedParked } from '../../../sim/strategy';
 import type { Game } from '../../game/useGame';
 import { threatName } from '../../wave-forecast';
 
@@ -15,16 +21,19 @@ const GOOD_AT: Record<VehicleKind, string> = {
 };
 
 /** What a vehicle is good at, and up to two things it cannot do in its present build. */
-export function traits(v: OwnedVehicle): { good: string; limits: string[] } {
-  const { min, max } = vehicleStats(v),
-    armor = armorDamageFactor(v),
+export function traits(
+  v: OwnedVehicle,
+  ctx?: StrategyContext,
+): { good: string; limits: string[] } {
+  const { min, max } = vehicleStats(v, ctx),
+    armor = armorDamageFactor(v, ctx),
     limits: string[] = [];
   if (min > 0) limits.push(`Misses below ${min} m`);
   // High-flyers start at 6 m.
-  if (max < 6) limits.push(`Stays below ${max} m`);
+  if (max < 6) limits.push(`Stays below ${Number(max.toFixed(2))} m`);
   if (armor === 0) limits.push('Can’t hurt armor yet');
   else if (armor <= 0.5) limits.push('Weak against armor');
-  if (v.kind === 'excavator' && !vehicleTool(v).splash) limits.push('One balloon at a time');
+  if (v.kind === 'excavator' && !vehicleTool(v, ctx).splash) limits.push('One balloon at a time');
   return { good: GOOD_AT[v.kind], limits: limits.slice(0, 2) };
 }
 
@@ -46,7 +55,8 @@ export function stripLine({ run, advice, briefing }: State) {
 
 /** What waits in the arena, under "To the arena". */
 export function forwardLine({ run, advice, briefing, deployed, parked, tooWeak }: State) {
-  if (advice.kind === 'deploy') {
+  const extra = unwantedParked(run, deployed.length, parked);
+  if (advice.kind === 'deploy' && extra.some((v) => v.id === advice.vehicleId)) {
     const name = VEHICLES[kindOf(run, advice.vehicleId)].short.toLowerCase();
     return briefing.gaps.length ? `Deploy ${name} to close the gap` : `Deploy your ${name}`;
   }

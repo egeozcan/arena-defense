@@ -1,5 +1,10 @@
 import { grip, type Arena, type OwnedVehicle, type VehicleKind } from './data';
-import { terrainHandlingFactor, terrainRouteCost, terrainSpeedFactor } from './capabilities';
+import {
+  terrainHandlingFactor,
+  terrainRouteCost,
+  terrainSpeedFactor,
+  type StrategyContext,
+} from './capabilities';
 import { createTravelProbe, type TrafficBody } from './traffic';
 import {
   angleDifference,
@@ -40,13 +45,14 @@ export function terrainTravelCost(
   sz: number,
   tx: number,
   tz: number,
+  ctx?: StrategyContext,
 ) {
   const distance = Math.hypot(tx - sx, tz - sz);
   const samples = Math.max(1, Math.ceil(distance / 0.25));
   let cost = 0;
   for (let i = 0; i < samples; i++) {
     const t = (i + 0.5) / samples;
-    cost += terrainRouteCost(v, grip(arena, sx + (tx - sx) * t, sz + (tz - sz) * t));
+    cost += terrainRouteCost(v, grip(arena, sx + (tx - sx) * t, sz + (tz - sz) * t), ctx);
   }
   return (distance * cost) / samples;
 }
@@ -63,11 +69,12 @@ export function chooseDriveControl(
   speed: number,
   traction: number,
   previous?: DriveControl | null,
+  ctx?: StrategyContext,
 ): DriveControl | null {
-  const canTravel = createTravelProbe(arena, body.radius, traffic);
+  const canTravel = createTravelProbe(arena, body.radius, traffic, ctx);
   const controls: (DriveControl | null)[] = [null];
   const initialSpeedFactor = body.vehicle
-    ? terrainSpeedFactor(body.vehicle, grip(arena, body.x, body.z))
+    ? terrainSpeedFactor(body.vehicle, grip(arena, body.x, body.z), ctx)
     : 1;
   // Arenas have only a few distinct grip values; cache [traction, speed] per value.
   const terrain = new Map<number, [number, number]>();
@@ -77,8 +84,8 @@ export function chooseDriveControl(
     if (!factors) {
       factors = body.vehicle
         ? [
-            terrainHandlingFactor(body.vehicle, surface),
-            (speed * terrainSpeedFactor(body.vehicle, surface)) / initialSpeedFactor,
+            terrainHandlingFactor(body.vehicle, surface, ctx),
+            (speed * terrainSpeedFactor(body.vehicle, surface, ctx)) / initialSpeedFactor,
           ]
         : [traction, speed];
       terrain.set(surface, factors);

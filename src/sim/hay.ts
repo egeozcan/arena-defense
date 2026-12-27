@@ -8,7 +8,8 @@ import {
   type OwnedVehicle,
 } from './data';
 import { clearSweep, sweepsObstacle } from './sweep';
-import { terrainRouteCost } from './capabilities';
+import { terrainRouteCost, type StrategyContext } from './capabilities';
+import { hasDirective } from './strategy';
 export { touchesHay };
 
 export type HayVehicle = Pick<OwnedVehicle, 'kind' | 'upgrades'>;
@@ -20,8 +21,9 @@ export interface HayBody {
   vehicle?: HayVehicle;
 }
 
-export function hayHandling(v: HayVehicle) {
+export function hayHandling(v: HayVehicle, ctx?: StrategyContext) {
   const tier = v.upgrades.traction;
+  const allTerrain = hasDirective(ctx, 'all_terrain');
   const crusher =
     v.kind === 'harvester' ||
     v.kind === 'excavator' ||
@@ -32,13 +34,17 @@ export function hayHandling(v: HayVehicle) {
     Math.min(2, tier) * 0.1 +
     (tier >= 3 ? 0.2 : 0) +
     (tier >= 4 ? 0.1 : 0) +
-    (tier === 5 ? 0.2 : 0);
+    (tier === 5 ? 0.2 : 0) +
+    (allTerrain ? 0.2 : 0);
+  const boost = allTerrain ? 1.6 : 1;
   return {
     mode: crusher ? ('crush' as const) : pusher ? ('push' as const) : ('detour' as const),
     force,
-    pushSpeed: 1.2 + force * 1.6,
+    pushSpeed: (1.2 + force * 1.6) * boost,
     crushRate:
-      (v.kind === 'harvester' ? 1.4 : v.kind === 'bulldozer' ? 1.1 : 0.9) * (1 + tier * 0.12),
+      (v.kind === 'harvester' ? 1.4 : v.kind === 'bulldozer' ? 1.1 : 0.9) *
+      (1 + tier * 0.12) *
+      boost,
   };
 }
 
@@ -121,12 +127,13 @@ export function hayContacts(
   z: number,
   bodies: HayBody[],
   maxPush = Infinity,
+  ctx?: StrategyContext,
 ): HayContact[] | null {
   const contacts: HayContact[] = [];
   const dx = x - self.x,
     dz = z - self.z,
     distance = Math.hypot(dx, dz);
-  const h = self.vehicle && hayHandling(self.vehicle);
+  const h = self.vehicle && hayHandling(self.vehicle, ctx);
   if (!clearSweep(arena, self, x, z)) return null;
   for (const bale of arena.obstacles) {
     if (!bale.loose || !sweepsObstacle(self, x, z, bale)) continue;
@@ -170,22 +177,34 @@ export function hayContacts(
   return contacts;
 }
 
-export function hayDriveSpeed(arena: Arena, self: HayBody, speed: number) {
+export function hayDriveSpeed(
+  arena: Arena,
+  self: HayBody,
+  speed: number,
+  ctx?: StrategyContext,
+) {
   if (!self.vehicle) return speed;
-  const h = hayHandling(self.vehicle);
+  const h = hayHandling(self.vehicle, ctx);
   return h.mode === 'push' &&
     arena.obstacles.some((o) => o.loose && touchesHay(o, self.x, self.z, self.radius + 0.5))
     ? Math.min(speed, h.pushSpeed)
     : speed;
 }
 
-export function hayRouteCost(arena: Arena, v: OwnedVehicle, x: number, z: number, radius: number) {
-  const h = hayHandling(v);
+export function hayRouteCost(
+  arena: Arena,
+  v: OwnedVehicle,
+  x: number,
+  z: number,
+  radius: number,
+  ctx?: StrategyContext,
+) {
+  const h = hayHandling(v, ctx);
   const surface = grip(arena, x, z);
   const contact = arena.obstacles.some((o) => o.loose && touchesHay(o, x, z, radius));
   // Extra time estimates favor an easy detour over clearing an unnecessary bale.
   return (
-    terrainRouteCost(v, surface) +
+    terrainRouteCost(v, surface, ctx) +
     (contact
       ? h.mode === 'crush'
         ? VEHICLES[v.kind].speed / h.crushRate

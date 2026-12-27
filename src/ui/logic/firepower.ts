@@ -16,8 +16,17 @@ import {
   toolIntervalTicks,
   vehicleStats,
   vehicleTool,
+  type StrategyContext,
 } from '../../sim/capabilities';
-import { POP_RUSH } from '../../sim/pop-rush';
+import {
+  conditionDriftScale,
+  contractDriftScale,
+  contractHpScale,
+  hasDirective,
+  popRushConfig,
+  regenIntervalTicks,
+  roundPlan,
+} from '../../sim/strategy';
 
 /**
  * Whether the fleet can clear what it reaches: `strong` clears it all nearly every time, `light`
@@ -73,16 +82,18 @@ interface Group {
 }
 
 /** The wave as groups of equal balloons, cut at the heights where a vehicle's reach ends. */
-function groupsFor(run: Run, fleet: OwnedVehicle[]) {
-  const arena = arenaFor(run.arena, run.round, run.seed);
+function groupsFor(run: Run, fleet: OwnedVehicle[], ctx: StrategyContext) {
+  const plan = roundPlan(run);
+  const arena = arenaFor(run.arena, run.round, run.seed, run.mode);
   const mode = MODES[run.mode];
   const tough =
     (1 + Math.max(0, run.round - 8) * mode.toughGrowth) *
+    contractHpScale(run.mode, run.contract) *
     (run.freeplay ? 1 + Math.max(0, run.round - mode.rounds) * 0.02 : 1);
   const edges = fleet
     // The excavator's shockwave stays below 1 m.
     .flatMap((v) =>
-      vehicleTool(v).shockwave ? [1, ...targetHeightRange(v)] : targetHeightRange(v),
+      vehicleTool(v, ctx).shockwave ? [1, ...targetHeightRange(v, ctx)] : targetHeightRange(v, ctx),
     )
     .sort((a, b) => a - b);
   const groups: Group[] = [];
@@ -118,10 +129,10 @@ function groupsFor(run: Run, fleet: OwnedVehicle[]) {
     groups[at].count += count;
     return at;
   };
-  const wave = waveFor(run.round, run.seed, run.mode);
+  const wave = waveFor(run.round, run.seed, run.mode, run.contract);
   for (const s of wave) {
     const armored = s.armor || s.kind === 'armored';
-    const [min, max] = balloonHeightRange(s.kind, run.round, arena);
+    const [min, max] = balloonHeightRange(s.kind, run.round, arena, plan.conditions, run.mode);
     if (max === min) {
       add(s.kind, s.layer, armored, min, 1);
       continue;
@@ -134,14 +145,31 @@ function groupsFor(run: Run, fleet: OwnedVehicle[]) {
       from = to;
     }
   }
-  const tricks = wave.reduce((n, s) => n + Number(s.fleeing) + Number(s.regen), 0) / wave.length;
-  return { groups, floor: arena.width * arena.depth, tricks };
+  const regenWeight = 300 / regenIntervalTicks(run.mode, plan.conditions);
+  const tricks =
+    wave.reduce((n, s) => n + Number(s.fleeing) + Number(s.regen) * regenWeight, 0) /
+    Math.max(1, wave.length);
+  const driftScale =
+    conditionDriftScale(run.mode, plan.archetype, plan.conditions) *
+    contractDriftScale(run.mode, run.contract);
+  const windPenalty = plan.conditions.includes('crosswind')
+    ? run.mode === 'hard'
+      ? 0.08
+      : run.mode === 'medium'
+        ? 0.06
+        : 0.04
+    : 0;
+  const surfacePenalty =
+    (plan.conditions.includes('slick') ? 0.14 : 0) +
+    (plan.conditions.includes('hayfield') ? 0.08 : 0);
+  const extraDelay = Math.max(0, driftScale - 1) * 0.35 + windPenalty;
+  return { groups, floor: arena.width * arena.depth, tricks, extraDelay, surfacePenalty };
 }
 
 /** Floor one attack covers. Balloons there are hit together with the target. */
-function sweep(v: OwnedVehicle) {
-  const { range } = vehicleStats(v),
-    tool = vehicleTool(v);
+function sweep(v: OwnedVehicle, ctx: StrategyContext) {
+  const { range } = vehicleStats(v, ctx),
+    tool = vehicleTool(v, ctx);
   if (tool.pierce) return range * 2 * (tool.baleRadius + BALLOONS.basic.radius);
   if (tool.cone) return (tool.rear ? 2 : 1) * tool.cone * range ** 2;
   return Math.PI * tool.splash ** 2;
@@ -155,21 +183,27 @@ function sweep(v: OwnedVehicle) {
  * times over the fleet could have done them. Deployed vehicles only, as in the reach chart.
  */
 export function firepower(run: Run, fleet: OwnedVehicle[]): { level: Firepower; share: number } {
-  const { groups, floor, tricks } = groupsFor(run, fleet);
+  const ctx: StrategyContext = { ...run, deployed: fleet };
+  const rushCfg = popRushConfig(ctx);
+  const hasBurst = hasDirective(ctx, 'overclock_burst');
+  const burstFatigueTool = run.mode === 'hard' ? 0.84 : run.mode === 'medium' ? 0.88 : 1;
+  const burstFatigueMove = run.mode === 'hard' ? 0.88 : run.mode === 'medium' ? 0.92 : 1;
+  const { groups, floor, tricks, extraDelay, surfacePenalty } = groupsFor(run, fleet, ctx);
+  const baseFloorGrip = Math.max(0.25, (run.arena === 'barn' ? 0.85 : 0.75) - surfacePenalty);
   const crew = fleet.map((v) => {
-    const { damage, range, speed } = vehicleStats(v),
-      [low, high] = targetHeightRange(v);
+    const { damage, range, speed } = vehicleStats(v, ctx),
+      [low, high] = targetHeightRange(v, ctx);
     const hits = groups.map((g) => {
-      const each = damage * (g.armored ? armorDamageFactor(v) : 1);
+      const each = damage * (g.armored ? armorDamageFactor(v, ctx) : 1);
       return each > 0 && g.height >= low && g.height <= high ? Math.ceil(g.hp / each - 1e-6) : 0;
     });
     return {
       ...FIT.tools[v.kind],
-      tool: vehicleTool(v),
-      area: sweep(v),
+      tool: vehicleTool(v, ctx),
+      area: sweep(v, ctx),
       range,
-      speed: speed * terrainSpeedFactor(v, run.arena === 'barn' ? 0.85 : 0.75),
-      interval: toolIntervalTicks(v) / 60,
+      speed: speed * terrainSpeedFactor(v, baseFloorGrip, ctx),
+      interval: toolIntervalTicks(v, false, false, ctx) / 60,
       overdrive: v.upgrades.speed,
       picky: v.targeting !== 'Nearest',
       /** Hits that pop one of each group. */
@@ -193,11 +227,13 @@ export function firepower(run: Run, fleet: OwnedVehicle[]): { level: Firepower; 
     rate = 0;
   // The first pack needs a moment to float in.
   for (let second = 2; !share && second < SECONDS; second += STEP) {
+    const burstTool = !hasBurst ? 1 : second < 22 ? 1.28 : second >= 40 ? burstFatigueTool : 1;
+    const burstMove = !hasBurst ? 1 : second < 22 ? 1.2 : second >= 40 ? burstFatigueMove : 1;
     const room = Math.min(1, ROOM / count.reduce((sum, n) => sum + n, 0));
-    const charge = rate > 0 ? POP_RUSH.charge / rate : Infinity;
+    const charge = rate > 0 ? rushCfg.charge / rate : Infinity;
     const rushing =
-      charge < (POP_RUSH.chainTicks / 60) * POP_RUSH.charge
-        ? POP_RUSH.durationTicks / (POP_RUSH.durationTicks + charge * 60)
+      charge < (rushCfg.chainTicks / 60) * rushCfg.charge
+        ? rushCfg.durationTicks / (rushCfg.durationTicks + charge * 60)
         : 0;
     const busy = crew.filter((v) => v.prey.some((i) => count[i] > 0));
     const popped = groups.map(() => 0),
@@ -215,18 +251,27 @@ export function firepower(run: Run, fleet: OwnedVehicle[]): { level: Firepower; 
       const near = Math.max(1, targets * room);
       const around = (near / floor) * v.crowd;
       const struck =
-        Math.min(v.tool.pierce || Infinity, 1 + v.area * around) +
+        Math.min(
+          v.tool.pierce || Infinity,
+          v.tool.maxVictims || Infinity,
+          1 + v.area * around,
+        ) +
         Math.PI * v.tool.shockwave ** 2 * around * (low / targets);
       const density = (v.picky ? Math.min(near, FIT.picky) : near) / floor;
       // Chance that no balloon is in range yet.
       const away = Math.exp(-Math.PI * density * v.range ** 2);
       const drive =
-        ((0.5 / Math.sqrt(density)) * FIT.drive) / (v.speed * (1 + (POP_RUSH.move - 1) * rushing));
+        ((0.5 / Math.sqrt(density)) * FIT.drive) /
+        (v.speed * burstMove * (1 + (rushCfg.move - 1) * rushing));
       const overdrive = v.overdrive === 5 ? 2 : v.overdrive === 4 ? 1 + Math.min(1, v.rate * 5) : 1;
-      const tempo = v.pace * Math.min(2.6, overdrive * (1 + (POP_RUSH.tool - 1) * rushing));
+      const tempo =
+        v.pace *
+        burstTool *
+        Math.min(2.6, overdrive * (1 + (rushCfg.tool - 1) * rushing));
       const swings = hits / targets / Math.min(near, struck * v.tool.targets);
       // Several vehicles after the last few balloons get in each other's way.
-      const company = Math.sqrt(near / (near + busy.length - 1)) / (1 + FIT.tricks * tricks);
+      const company =
+        Math.sqrt(near / (near + busy.length - 1)) / (1 + FIT.tricks * tricks + extraDelay);
       v.rate = company / ((v.interval / tempo) * swings + away * (drive + FIT.settle));
       rate += v.rate;
       for (const i of v.prey) {

@@ -1,3 +1,16 @@
+import {
+  ARCHETYPES,
+  hasDirective,
+  hazardExtraFraction,
+  isLeanActive,
+  isLeanOverCap,
+  roundPlanFor,
+  unitCost,
+  type ConditionId,
+  type ContractId,
+  type DirectiveId,
+} from './strategy';
+
 export type VehicleKind =
   'harvester' | 'sprayer' | 'excavator' | 'crane' | 'baler' | 'blower' | 'bulldozer' | 'mixer';
 export type BalloonKind = 'basic' | 'layered' | 'armored' | 'high' | 'carrier';
@@ -263,13 +276,52 @@ export const PATH_COSTS: Record<PathName, number[]> = {
   traction: [0.15, 0.25, 0.5, 0.9, 1.6],
   unique: [0.3, 0.5, 1.2, 2.4, 4.5],
 };
+export function vehiclePrice(
+  run: Pick<Run, 'mode' | 'directives'>,
+  kind: VehicleKind,
+): number {
+  let factor = 1;
+  if (hasDirective(run, 'fleet_logistics')) factor *= 0.8;
+  if (
+    run.mode !== 'easy' &&
+    hasDirective(run, 'air_superiority') &&
+    (kind === 'harvester' || kind === 'bulldozer')
+  )
+    factor *= run.mode === 'hard' ? 1.18 : 1.12;
+  if (
+    run.mode !== 'easy' &&
+    hasDirective(run, 'heavy_artillery') &&
+    (kind === 'baler' || kind === 'mixer' || kind === 'crane')
+  )
+    factor *= run.mode === 'hard' ? 1.15 : 1.1;
+  return price(run, VEHICLES[kind].cost * factor);
+}
 export function upgradePrice(
   run: Run,
   v: OwnedVehicle,
   path: PathName,
   tier = v.upgrades[path] + 1,
 ) {
-  return price(run, VEHICLES[v.kind].cost * PATH_COSTS[path][tier - 1]);
+  let factor = 1;
+  if (isLeanActive(run)) factor *= 0.85;
+  else if (isLeanOverCap(run)) factor *= run.mode === 'hard' ? 1.2 : 1.15;
+  if (hasDirective(run, 'fleet_logistics')) {
+    if (tier <= 3) factor *= 0.85;
+    else if (run.mode !== 'easy') factor *= run.mode === 'hard' ? 1.18 : 1.12;
+  }
+  if (
+    run.mode !== 'easy' &&
+    hasDirective(run, 'air_superiority') &&
+    (v.kind === 'harvester' || v.kind === 'bulldozer')
+  )
+    factor *= run.mode === 'hard' ? 1.18 : 1.12;
+  if (
+    run.mode !== 'easy' &&
+    hasDirective(run, 'heavy_artillery') &&
+    (v.kind === 'baler' || v.kind === 'mixer' || v.kind === 'crane')
+  )
+    factor *= run.mode === 'hard' ? 1.15 : 1.1;
+  return price(run, VEHICLES[v.kind].cost * PATH_COSTS[path][tier - 1] * factor);
 }
 export const SHARED_EFFECTS = {
   attack: [
@@ -405,8 +457,11 @@ export interface Run {
   abilities: Partial<Record<AbilityKind, number>>;
   freeplay: boolean;
   nextId: number;
+  directives?: DirectiveId[];
+  skippedDirectives?: number;
+  contract?: ContractId;
 }
-export function newRun(mode: Mode = 'easy', arena: ArenaKind = 'barn'): Run {
+export function newRun(mode: Mode = 'easy', arena: ArenaKind = 'barn', seed = 73429): Run {
   return {
     version: 1,
     mode,
@@ -414,14 +469,14 @@ export function newRun(mode: Mode = 'easy', arena: ArenaKind = 'barn'): Run {
     round: 1,
     cash: 650,
     lives: MODES[mode].lives,
-    seed: 73429,
+    seed,
     fleet: [],
     abilities: {},
     freeplay: false,
     nextId: 1,
   };
 }
-export function price(run: Run, value: number) {
+export function price(run: Pick<Run, 'mode'>, value: number) {
   return Math.round(value * MODES[run.mode].multiplier);
 }
 export function upgradeAllowed(v: OwnedVehicle, path: PathName) {
@@ -461,7 +516,7 @@ export interface SurfacePatch {
   d: number;
 }
 export const SURFACE_GRIP = { oil: 0.18, rough: 0.32 } as const;
-export function arenaFor(kind: ArenaKind, round = 1, seed = 73429): Arena {
+export function arenaFor(kind: ArenaKind, round = 1, seed = 73429, mode?: Mode): Arena {
   const arena: Arena =
     kind === 'barn'
       ? {
@@ -495,12 +550,20 @@ export function arenaFor(kind: ArenaKind, round = 1, seed = 73429): Arena {
           ],
         };
   // A clear opening, then alternating clear and hay rounds. Keep both gates open.
-  if (round >= 4 && (round - 4) % 3 === 0) {
+  const plan = mode && mode !== 'easy' ? roundPlanFor(mode, round, seed) : null;
+  const hayfield = !!plan?.conditions.includes('hayfield');
+  if ((round >= 4 && (round - 4) % 3 === 0) || hayfield) {
     const rng = new Random(seed + round * 271 + (kind === 'yard' ? 811 : 0));
-    const count = Math.min(8, 4 + Math.floor(round / 12));
+    const count = hayfield
+      ? Math.min(7, 5 + Math.floor(round / 18))
+      : Math.min(8, 4 + Math.floor(round / 12));
     for (let i = 0; i < count; i++) {
-      const x = arena.width * (0.22 + (i % 3) * 0.26) + (rng.next() - 0.5) * 2;
-      const z = arena.depth * (0.4 + Math.floor(i / 3) * 0.18) + (rng.next() - 0.5) * 2;
+      const x = hayfield
+        ? arena.width * (0.28 + (i % 3) * 0.22) + (rng.next() - 0.5) * 1.8
+        : arena.width * (0.22 + (i % 3) * 0.26) + (rng.next() - 0.5) * 2;
+      const z = hayfield
+        ? arena.depth * (0.3 + Math.floor(i / 3) * 0.2) + (rng.next() - 0.5) * 1.8
+        : arena.depth * (0.4 + Math.floor(i / 3) * 0.18) + (rng.next() - 0.5) * 2;
       arena.obstacles.push({
         x,
         z,
@@ -519,17 +582,22 @@ export function arenaFor(kind: ArenaKind, round = 1, seed = 73429): Arena {
   const rough = round >= 5 && round % 5 === 0;
   const oil = round >= 7 && round % 5 === 2;
   const mixed = round >= 12 && round % 5 === 3;
+  const slick = !!plan?.conditions.includes('slick');
   arena.surfaces = [];
-  if (rough || oil || mixed) {
+  if (rough || oil || mixed || slick) {
     const rng = new Random(seed + round * 547 + (kind === 'yard' ? 1297 : 0));
-    const count = mixed ? 4 : 3;
+    const count = mixed || slick ? 4 : 3;
     for (let i = 0; i < count; i++) {
+      const w = 6 + rng.next() * 2,
+        d = 4 + rng.next() * 2;
+      const rawX = arena.width * (0.27 + (i % 2) * 0.43) + (rng.next() - 0.5) * 2;
+      const rawZ = arena.depth * (0.36 + Math.floor(i / 2) * 0.27) + (rng.next() - 0.5) * 2;
       arena.surfaces.push({
-        kind: mixed ? (i % 2 ? 'oil' : 'rough') : oil ? 'oil' : 'rough',
-        x: arena.width * (0.27 + (i % 2) * 0.43) + (rng.next() - 0.5) * 2,
-        z: arena.depth * (0.36 + Math.floor(i / 2) * 0.27) + (rng.next() - 0.5) * 2,
-        w: 6 + rng.next() * 2,
-        d: 4 + rng.next() * 2,
+        kind: mixed || slick ? (i % 2 ? 'oil' : 'rough') : oil ? 'oil' : 'rough',
+        x: Math.max(5.5 + w / 2, Math.min(arena.width - 5.5 - w / 2, rawX)),
+        z: Math.max(5.5 + d / 2, Math.min(arena.depth - 5.5 - d / 2, rawZ)),
+        w,
+        d,
       });
     }
   }
@@ -752,51 +820,206 @@ export interface Spawn {
   regen: boolean;
   armor: boolean;
 }
-export function waveFor(round: number, seed: number, mode: Mode = 'easy'): Spawn[] {
+const ALL_BALLOON_KINDS: readonly BalloonKind[] = ['basic', 'layered', 'armored', 'high', 'carrier'];
+
+export function waveFor(
+  round: number,
+  seed: number,
+  mode: Mode = 'easy',
+  contract?: ContractId,
+): Spawn[] {
   const rng = new Random(seed + round * 919);
   const difficulty = MODES[mode];
-  const entries =
+  const plan = roundPlanFor(mode, round, seed, contract);
+  const baseEntries: [BalloonKind, number][] =
     round <= 20
       ? SCRIPTS[round - 1]
-      : (['basic', 'layered', 'armored', 'high', 'carrier'] as BalloonKind[]).map(
+      : ALL_BALLOON_KINDS.map(
           (k, i) =>
             [k, Math.floor((18 + round * 1.5) * [1.2, 0.8, 0.45, 0.45, 0.18][i])] as [
               BalloonKind,
               number,
             ],
         );
-  const kinds = entries.flatMap(([k, n]) =>
-    Array<BalloonKind>(Math.ceil((round === 1 ? 30 : Math.ceil(n * 1.8)) * difficulty.crowd)).fill(
-      k,
-    ),
-  );
+  const baseCounts = new Map<BalloonKind, number>();
+  for (const [k, n] of baseEntries)
+    baseCounts.set(k, Math.ceil((round === 1 ? 30 : Math.ceil(n * 1.8)) * difficulty.crowd));
+
+  let counts = baseCounts;
+  if (plan.archetype !== 'standard' && round >= 11) {
+    const meta = ARCHETYPES[plan.archetype];
+    const alpha = mode === 'easy' ? 0.55 : 0.75;
+    let baseTotal = 0,
+      baseBudget = 0;
+    for (const [k, n] of baseCounts) {
+      baseTotal += n;
+      baseBudget += n * unitCost(k, round);
+    }
+    const unlocked = (k: BalloonKind) =>
+      k === 'basic' ||
+      (k === 'layered' && round >= 4) ||
+      (k === 'armored' && round >= 6) ||
+      (k === 'high' && round >= 8) ||
+      (k === 'carrier' && round >= 10);
+    const weights: Record<BalloonKind, number> = {
+      basic: 0,
+      layered: 0,
+      armored: 0,
+      high: 0,
+      carrier: 0,
+    };
+    let wSum = 0;
+    for (const k of ALL_BALLOON_KINDS) {
+      if (!unlocked(k)) continue;
+      const baseShare = baseTotal > 0 ? (baseCounts.get(k) ?? 0) / baseTotal : 0;
+      weights[k] = alpha * meta.weights[k] + (1 - alpha) * baseShare;
+      wSum += weights[k];
+    }
+    if (wSum > 0) for (const k of ALL_BALLOON_KINDS) weights[k] /= wSum;
+    let avgCost = 0;
+    for (const k of ALL_BALLOON_KINDS) avgCost += weights[k] * unitCost(k, round);
+    const targetBudget = baseBudget * meta.budgetScale;
+    const totalCount = Math.max(12, Math.round(targetBudget / Math.max(0.5, avgCost)));
+    counts = new Map<BalloonKind, number>();
+    for (const k of ALL_BALLOON_KINDS) {
+      let c = Math.round(totalCount * weights[k]);
+      // Keep high-flyers present on R11+ and carriers on Easy R11/R14 tutorial milestones.
+      if (k === 'high' && round >= 11 && c < 3 && weights[k] > 0) c = 3;
+      if (k === 'carrier' && mode === 'easy' && (round === 11 || round === 14) && c < 4) c = 4;
+      if (c > 0) counts.set(k, c);
+    }
+  }
+
+  if (contract === 'hazard_pay') {
+    const scale = 1 + hazardExtraFraction(mode);
+    const scaled = new Map<BalloonKind, number>();
+    for (const [k, n] of counts) scaled.set(k, Math.max(1, Math.round(n * scale)));
+    counts = scaled;
+  }
+
+  const kinds = [...counts.entries()].flatMap(([k, n]) => Array<BalloonKind>(n).fill(k));
   for (let i = kinds.length - 1; i > 0; i--) {
     const j = Math.floor(rng.next() * (i + 1));
     [kinds[i], kinds[j]] = [kinds[j], kinds[i]];
   }
+  // Carrier Siege pushes half of its carriers into the early packs so hay & cargo pressure starts immediately.
+  if (plan.archetype === 'siege') {
+    const carriers: BalloonKind[] = [];
+    const rest: BalloonKind[] = [];
+    for (const k of kinds) (k === 'carrier' ? carriers : rest).push(k);
+    const early = Math.ceil(carriers.length * 0.55);
+    const front = carriers.slice(0, early);
+    const tail = [...carriers.slice(early), ...rest];
+    for (let i = tail.length - 1; i > 0; i--) {
+      const j = Math.floor(rng.next() * (i + 1));
+      [tail[i], tail[j]] = [tail[j], tail[i]];
+    }
+    kinds.length = 0;
+    const stride = Math.max(2, Math.floor(tail.length / Math.max(1, front.length * 2)));
+    let fi = 0,
+      ti = 0;
+    while (fi < front.length || ti < tail.length) {
+      if (fi < front.length) kinds.push(front[fi++]);
+      for (let s = 0; s < stride && ti < tail.length; s++) kinds.push(tail[ti++]);
+    }
+  }
+
   // Packs create bursts of combat with a short breathing space between entrances.
-  const packSize = Math.round((round < 6 ? 10 : round < 15 ? 13 : 16) * difficulty.packScale);
+  const packMult =
+    plan.archetype === 'stampede' ? 1.35 : plan.archetype === 'cascade' ? 1.25 : 1;
+  const packSize = Math.max(
+    6,
+    Math.round((round < 6 ? 10 : round < 15 ? 13 : 16) * difficulty.packScale * packMult),
+  );
   const packs = Math.ceil(kinds.length / packSize);
-  const duration = Math.min(11, 4.2 + round * 0.17) * difficulty.spawnScale;
+  const baseDuration = Math.min(11, 4.2 + round * 0.17) * difficulty.spawnScale;
+  const duration =
+    plan.archetype === 'stampede'
+      ? baseDuration * 0.65
+      : plan.archetype === 'cascade'
+        ? baseDuration * 1.15
+        : baseDuration;
   const lanes = Array.from({ length: packs }, () =>
     round === 1 ? 0.18 + rng.next() * 0.08 : 0.35 + rng.next() * 0.3,
   );
+  const ambush = plan.conditions.includes('ambush');
+  const regrowth = plan.conditions.includes('regrowth');
+  const surgeSplit = ambush ? Math.ceil(packs * 0.55) : packs;
+  const primaryGate: 0 | 1 = plan.flankGate;
+  const otherGate: 0 | 1 = primaryGate === 0 ? 1 : 0;
+  const fleeChance =
+    round >= difficulty.flee.start
+      ? Math.min(0.75, difficulty.flee.chance + (plan.archetype === 'flank' ? 0.15 : 0))
+      : 0;
+  const regenChance =
+    round >= difficulty.regen.start
+      ? Math.min(
+          0.75,
+          difficulty.regen.chance +
+            (plan.archetype === 'cascade' ? 0.1 : 0) +
+            (regrowth ? (mode === 'hard' ? 0.26 : 0.18) : 0),
+        )
+      : regrowth
+        ? mode === 'hard'
+          ? 0.26
+          : 0.18
+        : 0;
+  const baseArmorChance =
+    round >= difficulty.armor.start
+      ? Math.min(0.7, difficulty.armor.chance + (plan.archetype === 'convoy' ? 0.12 : 0))
+      : 0;
+
   return kinds
     .map((kind, i) => {
       const pack = Math.floor(i / packSize),
         slot = i % packSize;
+      let tick: number;
+      let gate: 0 | 1;
+      if (ambush) {
+        const surge2 = pack >= surgeSplit;
+        if (!surge2) {
+          const frac = surgeSplit > 1 ? pack / (surgeSplit - 1) : 0;
+          tick = Math.floor((frac * Math.min(7, duration) + slot * 0.04) * 60);
+          gate = pack % 4 === 3 ? otherGate : primaryGate;
+        } else {
+          const secondPacks = Math.max(1, packs - surgeSplit);
+          const sp = pack - surgeSplit;
+          const frac = secondPacks > 1 ? sp / (secondPacks - 1) : 0;
+          tick = plan.surgeTick + Math.floor((frac * 6.5 + slot * 0.04) * 60);
+          gate = sp % 4 === 3 ? primaryGate : otherGate;
+        }
+      } else {
+        tick = Math.floor(((pack / Math.max(1, packs - 1)) * duration + slot * 0.04) * 60);
+        if (round === 1) gate = 0;
+        else if (plan.archetype === 'flank') {
+          // 85% through the assaulted flank gate; remaining ~15% keep the other gate honest.
+          gate = i % 7 === 6 ? otherGate : primaryGate;
+        } else {
+          gate = (pack % 2) as 0 | 1;
+        }
+      }
+      const baseLayer = kind === 'layered' ? Math.min(4, 2 + Math.floor(round / 10)) : 1;
+      const layer =
+        kind === 'layered' &&
+        plan.archetype === 'cascade' &&
+        mode !== 'easy' &&
+        baseLayer < 4 &&
+        rng.next() < 0.35
+          ? Math.min(4, baseLayer + 1)
+          : baseLayer;
+      const armorChance =
+        kind === 'high' && plan.archetype === 'skyraid' && mode === 'hard' && round >= 26
+          ? Math.min(0.7, baseArmorChance + 0.05)
+          : baseArmorChance;
       return {
-        tick: Math.floor(((pack / Math.max(1, packs - 1)) * duration + slot * 0.04) * 60),
-        gate: (round === 1 ? 0 : pack % 2) as 0 | 1,
+        tick,
+        gate,
         lane: lanes[pack] + (slot - (packSize - 1) / 2) * 0.02,
         kind,
-        layer: kind === 'layered' ? Math.min(4, 2 + Math.floor(round / 10)) : 1,
-        fleeing: round >= difficulty.flee.start && rng.next() < difficulty.flee.chance,
-        regen: round >= difficulty.regen.start && rng.next() < difficulty.regen.chance,
-        armor:
-          round >= difficulty.armor.start &&
-          kind !== 'armored' &&
-          rng.next() < difficulty.armor.chance,
+        layer,
+        fleeing: fleeChance > 0 && rng.next() < fleeChance,
+        regen: regenChance > 0 && rng.next() < regenChance,
+        armor: armorChance > 0 && kind !== 'armored' && rng.next() < armorChance,
       };
     })
     .sort((a, b) => a.tick - b.tick);
@@ -807,9 +1030,23 @@ export function balloonHeightRange(
   kind: BalloonKind,
   round: number,
   arena: Arena,
+  conditions?: readonly ConditionId[],
+  mode: Mode = 'medium',
 ): [number, number] {
+  const updraft = !!conditions?.includes('updraft');
   if (kind === 'high') return [6, Math.min(arena.ceiling - 0.6, VEHICLES.crane.max - 0.2)];
   if (kind === 'armored') return [0.7, 0.7];
-  if (kind === 'carrier') return [2.5, 3.5];
-  return [0.6, round <= 3 ? 1.2 : 2.8];
+  if (kind === 'carrier') {
+    if (!updraft) return [2.5, 3.5];
+    const lift = mode === 'hard' ? 0.5 : 0.45;
+    return [2.5 + lift, Math.min(arena.ceiling - 0.6, 3.5 + lift)];
+  }
+  const low = 0.6;
+  const high = round <= 3 ? 1.2 : 2.8;
+  if (!updraft) return [low, high];
+  const lift = mode === 'hard' ? 0.95 : 0.65;
+  return [
+    Math.min(arena.ceiling - 1, low + lift),
+    Math.min(arena.ceiling - 0.6, high + lift),
+  ];
 }

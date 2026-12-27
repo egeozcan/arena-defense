@@ -1,5 +1,5 @@
 import { BALLOONS, type BalloonKind, type Arena, type OwnedVehicle, type Obstacle } from './data';
-import { vehicleStats, vehicleTool } from './capabilities';
+import { vehicleStats, vehicleTool, type StrategyContext } from './capabilities';
 
 export type Point = [number, number, number];
 type Target = { x: number; y: number; z: number };
@@ -52,6 +52,7 @@ export function flight(
   spread = 0,
   x = v.x,
   z = v.z,
+  ctx?: StrategyContext,
 ): Flight {
   const angle = Math.atan2(target.x - x, target.z - z);
   const distance = Math.hypot(target.x - x, target.z - z);
@@ -70,9 +71,9 @@ export function flight(
       radius: 0.22,
     };
   }
-  const range = vehicleStats(v).range;
+  const range = vehicleStats(v, ctx).range;
   const reach = pressReach(v.upgrades.unique, distance);
-  const radius = vehicleTool(v).baleRadius;
+  const radius = vehicleTool(v, ctx).baleRadius;
   const from = offsetPoint(x, z, angle, reach, PRESS.height);
   // All three barrage bales clear the same opening before separating.
   const to = offsetPoint(x, z, angle + spread, range, Math.max(radius, target.y));
@@ -171,9 +172,10 @@ export function clearToolPath(
   target: Target & { kind: BalloonKind },
   x = v.x,
   z = v.z,
+  ctx?: StrategyContext,
 ) {
   if (v.kind !== 'baler' && v.kind !== 'mixer') return true;
-  const path = flight(v, target, arena.ceiling, 0, x, z);
+  const path = flight(v, target, arena.ceiling, 0, x, z, ctx);
   if (lineBarrier(arena, [x, path.from[1], z], path.from, path.radius)) return false;
   const barrier = firstBarrier(arena, path, 0, path.level);
   if (!barrier) return true;

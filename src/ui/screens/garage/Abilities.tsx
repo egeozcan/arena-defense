@@ -6,7 +6,8 @@ import {
   type Arena,
   type OwnedVehicle,
 } from '../../../sim/data';
-import { abilityCost, canBuyAbility } from '../../../sim/economy';
+import { abilityCooldownTicks, abilityCost, canBuyAbility } from '../../../sim/economy';
+import { gustLowerAmount, pitchforkRadius } from '../../../sim/strategy';
 import { screenPoint } from '../../../render/screen-point';
 import { useGame } from '../../game/useGame';
 import { payCoins } from '../../kit/coins';
@@ -164,12 +165,22 @@ export function Abilities() {
       KINDS.find((k) => canBuyAbility(run, k)) ??
       'gust',
   );
+  const forkRadius = pitchforkRadius(run);
+  const gustDrop = gustLowerAmount(run);
+  const recharge = (k: AbilityKind, lvl: number) =>
+    Math.round(abilityCooldownTicks(run, k, lvl >= 2 ? 1 : 0) / 60);
+  const textOf = (k: AbilityKind) =>
+    k === 'gust'
+      ? `Pushes every balloon, and pulls high-flyers down ${Number(gustDrop.toFixed(1))} m`
+      : k === 'pitchfork'
+        ? `3 damage in a ${Number(forkRadius.toFixed(1))} m circle, straight through armor`
+        : ABOUT[k].text;
   const about = ABOUT[kind];
   const marks = useMemo(() => {
     const spot = openFloor(arena, run.fleet);
     if (kind === 'pitchfork') {
       return {
-        shapes: [circle(spot.x, spot.z, FORK)],
+        shapes: [circle(spot.x, spot.z, forkRadius)],
         at: [spot.x, spot.z] as const,
         side: 'left' as const,
       };
@@ -186,7 +197,7 @@ export function Abilities() {
       at: [spot.x + 3.5, spot.z + 3.5] as const,
       side: 'below' as const,
     };
-  }, [arena, run.fleet, kind]);
+  }, [arena, run.fleet, kind, forkRadius]);
 
   const level = (run.abilities[kind] ?? -1) + 1;
   const cost = level < 3 ? abilityCost(run, kind) : 0;
@@ -227,7 +238,7 @@ export function Abilities() {
                 </span>
                 <span className="abil-text">
                   <b className="display">{a.name}</b>
-                  <span>{a.text}</span>
+                  <span>{textOf(k)}</span>
                 </span>
                 <span className="abil-level">
                   <span className="label">{has ? `Level ${has} of 3` : 'Not bought'}</span>

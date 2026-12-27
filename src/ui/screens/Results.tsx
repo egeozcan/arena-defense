@@ -14,7 +14,7 @@ import { calm } from '../kit/motion';
 import { plateLanded } from '../kit/ResultPlate';
 import { Screen } from '../kit/Screen';
 import { Stamp } from '../kit/Stamp';
-import { ahead } from '../logic/ahead';
+import { ahead, strategyAhead } from '../logic/ahead';
 import { plural } from './combat/moments';
 import { bestOf, RoundPlates } from './combat/RoundPlates';
 import { useSettled } from './combat/useSettled';
@@ -71,6 +71,17 @@ function Report() {
             {livesLost ? `${plural(livesLost, 'life', 'lives')} lost` : 'Flawless, no lives lost'}
           </b>
         </Stamp>
+        {summary.contract && (
+          <p className={`results-contract plate ${summary.contract.met ? 'is-met' : 'is-missed'}`}>
+            <Icon name={summary.contract.met ? 'star' : 'alert'} size="1rem" />
+            <b>{summary.contract.title}:</b>{' '}
+            {summary.contract.met
+              ? `+$${summary.contract.cash.toLocaleString('en-US')}${
+                  summary.contract.lives ? ` · +${summary.contract.lives} lives restored` : ''
+                }`
+              : 'contract missed'}
+          </p>
+        )}
       </div>
       {plates && <RoundPlates summary={summary} best={best} round={lastRound ?? run.round} />}
       {!livesLost && <Foreman mood="cheer" className="results-foreman from-bottom" />}
@@ -97,9 +108,23 @@ function Report() {
 /** One line for what the next rounds bring. */
 function Coming() {
   const { run, lastWave } = useGame();
-  const news = useMemo(() => ahead(run)[0], [run]);
+  const nextRun = useMemo(() => ({ ...run, contract: undefined }), [run]);
+  const news = useMemo(() => ahead(nextRun)[0], [nextRun]);
+  const strat = useMemo(() => strategyAhead(nextRun)[0], [nextRun]);
   const count = useMemo(() => waveFor(run.round + 1, run.seed, run.mode).length, [run]);
   if (lastWave) return <p className="results-next from-bottom">That was the last round.</p>;
+  if (!news && strat)
+    return (
+      <p className="results-next from-bottom num">
+        <Icon name={strat.kind === 'directive' ? 'star' : 'wind'} size="1.75rem" />
+        <span>
+          <b>
+            Round {strat.round}: {strat.title}.
+          </b>{' '}
+          {strat.body}
+        </span>
+      </p>
+    );
   if (!news)
     return (
       <p className="results-next from-bottom num">

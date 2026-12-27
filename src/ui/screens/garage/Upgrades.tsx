@@ -88,8 +88,9 @@ export function FleetTiles({ onPick }: { onPick: (v: OwnedVehicle) => void }) {
 
 /** What the vehicle does now, with hatched ends where the inspected tier would take it. */
 export function BuildStats({ vehicle, next }: { vehicle: OwnedVehicle; next: OwnedVehicle }) {
-  const now = figures(vehicle),
-    then = figures(next);
+  const { run } = useGame();
+  const now = figures(vehicle, run),
+    then = figures(next, run);
   const bar = (of: (f: typeof now) => number, top: number) => {
     // A build can beat the best stock vehicle. The scale then grows with it.
     const scale = Math.max(top, of(now), of(then));
@@ -273,8 +274,8 @@ export function UpgradeBoard({
       own || shut ? { ...vehicle, upgrades: { ...vehicle.upgrades, [path]: tier - 1 } } : vehicle;
     const after = { ...base, upgrades: { ...base.upgrades, [path]: tier } };
     return {
-      changes: changesBetween(base, after),
-      news: own || shut ? [] : waveNews(game.briefing.threats, vehicle, after),
+      changes: changesBetween(base, after, run),
+      news: own || shut ? [] : waveNews(game.briefing.threats, vehicle, after, run),
       verdict: own || shut ? null : fixesWave(run, vehicle, after),
     };
   }, [run, vehicle, path, tier, own, shut, game.briefing]);
