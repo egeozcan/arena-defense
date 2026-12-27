@@ -63,6 +63,7 @@ import {
 import { parseSavedRun } from '../src/ui/save';
 import { forecast, stockVehicle } from '../src/ui/wave-forecast';
 import { fleetReach, waveColumns } from '../src/ui/logic/reach';
+import { launchWords, startLine } from '../src/ui/screens/deploy/words';
 import { firepower } from '../src/ui/logic/firepower';
 import { advise } from '../src/ui/logic/advice';
 import { strategyAhead } from '../src/ui/logic/ahead';
@@ -627,4 +628,114 @@ test('save.ts preserves valid strategy fields and rejects invalid directives/con
   };
   const afterSell = sellVehicle(withUnique, 2);
   assert.equal(afterSell.contract, undefined, 'selling last ability source clears iron_discipline');
+});
+
+test('F1: armed eligible contracts stay offered and preserved across buys, upgrades, saves, and unrelated sells', () => {
+  // Find a seed/round where eligible expands from 2 to 4 as fleet/abilities grow
+  let tested = 0;
+  for (let seed = 100; seed < 400 && tested < 25; seed++) {
+    const baseRun: Run = {
+      ...newRun('hard', 'barn', seed),
+      round: 12,
+      cash: 2000,
+      nextId: 10,
+      fleet: [makeVehicle('harvester', 1), makeVehicle('sprayer', 2)],
+    };
+    const initial = contractOffers(baseRun, MODES.hard.lives);
+    if (!initial.length) continue;
+    tested++;
+    for (const armed of initial) {
+      const grown: Run = {
+        ...baseRun,
+        contract: armed,
+        abilities: { gust: 0 },
+        fleet: [
+          makeVehicle('harvester', 1, { upgrades: { attack: 0, speed: 0, traction: 0, unique: 3 } }),
+          makeVehicle('sprayer', 2),
+          makeVehicle('excavator', 3),
+          makeVehicle('crane', 4),
+        ],
+      };
+      const offersAfterGrowth = contractOffers(grown, MODES.hard.lives);
+      assert.ok(
+        offersAfterGrowth.includes(armed),
+        `seed=${seed}: armed ${armed} dropped from [${offersAfterGrowth.join(',')}] after fleet/ability growth`,
+      );
+      const reloaded = parseSavedRun(JSON.stringify(grown));
+      assert.equal(reloaded.contract, armed, `seed=${seed}: parseSavedRun stripped armed ${armed}`);
+      // Selling an unrelated vehicle (dropping fleet from 4 to 3 = cap) must preserve armed speed_clear/hazard_pay
+      const afterUnrelatedSell = sellVehicle(grown, 4);
+      assert.equal(
+        afterUnrelatedSell.contract,
+        armed,
+        `seed=${seed}: unrelated sell stripped still-eligible ${armed}`,
+      );
+    }
+  }
+  assert.ok(tested >= 20, 'verified across >= 20 contract seeds');
+});
+
+test('F3 & F7 & F8: Easy copy avoids directive/supply grant wording, baseline arenaFor preserves main surface coords, and hazard_pay/recovery_order settle end-to-end', () => {
+  // F3: Easy copy consistency
+  const easyRun = { ...newRun('easy', 'barn', 73429), round: 5, fleet: [makeVehicle('harvester', 1)] };
+  const brief = forecast(easyRun);
+  const sLine = startLine({
+    briefing: brief,
+    deployed: easyRun.fleet,
+    parked: [],
+    tooWeak: false,
+    advice: { kind: 'ready', title: 'Ready', body: '' },
+    pendingDirective: true,
+    ctx: easyRun,
+  });
+  assert.match(sLine, /Crew perk/i);
+  const lWords = launchWords({
+    briefing: brief,
+    deployed: easyRun.fleet,
+    parked: [],
+    lives: 150,
+    pendingDirective: true,
+    ctx: easyRun,
+  });
+  assert.match(lWords.title, /crew perk/i);
+  assert.doesNotMatch(lWords.body, /supply grant/i);
+  const easyAhead = strategyAhead({ ...easyRun, round: 4 });
+  const perkAhead = easyAhead.find((u) => u.round === 5 && u.kind === 'directive');
+  assert.ok(perkAhead && /Crew perk/i.test(perkAhead.title), 'strategyAhead says Crew perk on Easy');
+
+  // F7: 3-arg arenaFor preserves main surface RNG draw order and coordinates
+  const baselineBarn5 = arenaFor('barn', 5, 73429);
+  assert.equal(baselineBarn5.surfaces?.length, 3);
+  assert.ok(Math.abs(baselineBarn5.surfaces![0].x - 12.706242786757649) < 1e-9);
+  assert.ok(Math.abs(baselineBarn5.surfaces![0].z - 12.480016559865325) < 1e-9);
+  assert.ok(Math.abs(baselineBarn5.surfaces![0].w - 7.2615596409887075) < 1e-9);
+  assert.ok(Math.abs(baselineBarn5.surfaces![0].d - 5.8525148797780275) < 1e-9);
+
+  // F8.5: end-to-end hazard_pay pop-cash damper and recovery_order healing payout
+  const squad = [
+    makeVehicle('harvester', 1, { x: 14, z: 12, upgrades: { attack: 3, speed: 2, traction: 0, unique: 2 } }),
+    makeVehicle('sprayer', 2, { x: 18, z: 12, upgrades: { attack: 3, speed: 0, traction: 0, unique: 2 } }),
+    makeVehicle('excavator', 3, { x: 22, z: 12, upgrades: { attack: 2, speed: 0, traction: 0, unique: 2 } }),
+  ];
+  const hzRun: Run = { ...newRun('medium', 'barn', 73429), round: 6, contract: 'hazard_pay', fleet: squad };
+  const hzSim = new Simulation(hzRun);
+  while (!hzSim.summary) hzSim.step();
+  assert.equal(hzSim.summary.cleared, true);
+  assert.equal(hzSim.summary.contract?.met, true);
+  assert.ok(hzSim.summary.popCash < hzSim.summary.pops * 10, 'hazard_pay dampens per-pop cash');
+  hzSim.dispose();
+
+  const recRun: Run = {
+    ...newRun('medium', 'barn', 73429),
+    round: 6,
+    lives: 80,
+    contract: 'recovery_order',
+    fleet: squad,
+  };
+  const recSim = new Simulation(recRun);
+  while (!recSim.summary) recSim.step();
+  assert.equal(recSim.summary.cleared, true);
+  assert.equal(recSim.summary.contract?.met, true);
+  assert.equal(recSim.summary.contract?.lives, 8);
+  recSim.dispose();
 });

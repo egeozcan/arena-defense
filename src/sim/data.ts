@@ -587,15 +587,20 @@ export function arenaFor(kind: ArenaKind, round = 1, seed = 73429, mode?: Mode):
   if (rough || oil || mixed || slick) {
     const rng = new Random(seed + round * 547 + (kind === 'yard' ? 1297 : 0));
     const count = mixed || slick ? 4 : 3;
+    const slickOnly = slick && !rough && !oil && !mixed;
     for (let i = 0; i < count; i++) {
-      const w = 6 + rng.next() * 2,
-        d = 4 + rng.next() * 2;
       const rawX = arena.width * (0.27 + (i % 2) * 0.43) + (rng.next() - 0.5) * 2;
       const rawZ = arena.depth * (0.36 + Math.floor(i / 2) * 0.27) + (rng.next() - 0.5) * 2;
+      const w = 6 + rng.next() * 2,
+        d = 4 + rng.next() * 2;
       arena.surfaces.push({
         kind: mixed || slick ? (i % 2 ? 'oil' : 'rough') : oil ? 'oil' : 'rough',
-        x: Math.max(5.5 + w / 2, Math.min(arena.width - 5.5 - w / 2, rawX)),
-        z: Math.max(5.5 + d / 2, Math.min(arena.depth - 5.5 - d / 2, rawZ)),
+        x: slickOnly
+          ? Math.max(5.5 + w / 2, Math.min(arena.width - 5.5 - w / 2, rawX))
+          : rawX,
+        z: slickOnly
+          ? Math.max(5.5 + d / 2, Math.min(arena.depth - 5.5 - d / 2, rawZ))
+          : rawZ,
         w,
         d,
       });

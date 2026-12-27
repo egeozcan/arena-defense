@@ -173,7 +173,7 @@ export const ARCHETYPES: Record<WaveArchetype, ArchetypeMeta> = {
     name: 'Carrier siege',
     short: 'Carrier siege',
     tip: 'Carriers enter early, dropping hay and low cargo. Target Most lives and bring hay clearers.',
-    budgetScale: 0.94,
+    budgetScale: 0.96,
     weights: { basic: 0.22, layered: 0.3, armored: 0.14, high: 0.08, carrier: 0.26 },
   },
   flank: {
@@ -929,26 +929,53 @@ export function isContractRound(
   return active(run.round);
 }
 
+export function isContractEligible(
+  run: Pick<Run, 'mode' | 'round' | 'seed' | 'lives' | 'fleet' | 'abilities'>,
+  id: ContractId,
+  maxLives: number,
+): boolean {
+  if (!isContractRound(run, maxLives)) return false;
+  switch (id) {
+    case 'hazard_pay':
+    case 'speed_clear':
+      return true;
+    case 'compact_crew':
+      return run.fleet.length > contractCap(run.mode, run.round);
+    case 'iron_discipline':
+      return (
+        Object.keys(run.abilities).length > 0 || run.fleet.some((v) => v.upgrades.unique >= 3)
+      );
+    case 'recovery_order':
+      return run.lives < maxLives;
+  }
+}
+
 export function contractOffers(
-  run: Pick<Run, 'mode' | 'arena' | 'round' | 'seed' | 'lives' | 'fleet' | 'abilities'>,
+  run: Pick<Run, 'mode' | 'arena' | 'round' | 'seed' | 'lives' | 'fleet' | 'abilities'> &
+    Partial<Pick<Run, 'contract'>>,
   maxLives: number,
 ): ContractId[] {
   if (!isContractRound(run, maxLives)) return [];
-  const cap = contractCap(run.mode, run.round);
   const damaged = run.lives < maxLives;
-  const hasAbility =
-    Object.keys(run.abilities).length > 0 || run.fleet.some((v) => v.upgrades.unique >= 3);
-  const eligible: ContractId[] = ['hazard_pay', 'speed_clear'];
-  if (run.fleet.length > cap) eligible.push('compact_crew');
-  if (hasAbility) eligible.push('iron_discipline');
-  if (damaged) eligible.push('recovery_order');
-  const next = hashRng(run.seed + run.round * 1733 + modeSalt(run.mode) * 307);
-  const chosen: ContractId[] = [];
-  if (damaged) chosen.push('recovery_order');
-  const rest = eligible.filter((c) => !chosen.includes(c));
-  while (chosen.length < 2 && rest.length) {
-    const i = Math.floor(next() * rest.length);
-    chosen.push(rest.splice(i, 1)[0]);
+  const eligible = CONTRACT_IDS.filter((id) => isContractEligible(run, id, maxLives));
+  // Independent per-contract deterministic score so adding/removing another eligible contract
+  // does not reshuffle unrelated offers.
+  const score = (id: ContractId) =>
+    hashRng(
+      run.seed +
+        run.round * 1733 +
+        modeSalt(run.mode) * 307 +
+        (CONTRACT_IDS.indexOf(id) + 1) * 997,
+    )();
+  const ranked = [...eligible].sort((a, b) => {
+    if (a === 'recovery_order') return -1;
+    if (b === 'recovery_order') return 1;
+    return score(a) - score(b);
+  });
+  const chosen = ranked.slice(0, 2);
+  if (run.contract && eligible.includes(run.contract) && !chosen.includes(run.contract)) {
+    if (damaged && chosen[0] === 'recovery_order') return ['recovery_order', run.contract];
+    return chosen.length ? [run.contract, chosen[0]] : [run.contract];
   }
   return chosen;
 }

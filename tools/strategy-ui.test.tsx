@@ -41,6 +41,7 @@ const { LaunchCheck } = await import('../src/ui/screens/LaunchCheck');
 const { WaveDetails } = await import('../src/ui/screens/WaveDetails');
 const { newRun, VEHICLES } = await import('../src/sim/data');
 const { directiveChoices, supplyGrantCash, contractCap } = await import('../src/sim/strategy');
+const { afterDoor, doorWipe } = await import('../src/ui/kit/door');
 
 const SAVE = 'balloon-arena-defense-v1';
 let game: Game;
@@ -118,9 +119,14 @@ test('DirectiveModal does not auto-open on loadRun, allows picking, inspecting, 
   await doing(() => pickBtn!.click());
   assert.ok(game.dialogs.includes('directive'));
 
-  // DirectiveModal shows 3 choices and Decline for supply grant on Medium
+  // DirectiveModal shows 3 choices and Decline for supply grant on Medium; autofocus stays on safe Inspect button
   const choices = directiveChoices(game.run);
   assert.equal(choices.length, 3);
+  const autoFocused = document.querySelector('[role="dialog"] [data-autofocus]');
+  assert.ok(
+    autoFocused && /Inspect arena first/i.test(autoFocused.textContent ?? ''),
+    'DirectiveModal autofocuses safe Inspect button instead of irreversible Choose button',
+  );
   const declineBtn = [...document.querySelectorAll('button')].find((b) =>
     /Decline for \+\$/.test(b.textContent ?? ''),
   );
@@ -250,4 +256,29 @@ test('double-invoking pickDirective or skipDirective in one tick never duplicate
   });
   assert.equal(game.run.skippedDirectives, 1);
   assert.equal(game.run.cash, cashBefore + supplyGrantCash(5));
+});
+
+test('F2: overlapping doorWipe calls during closing still resolve afterDoor()', async () => {
+  let swaps = 0;
+  const origAnimate = HTMLElement.prototype.animate;
+  HTMLElement.prototype.animate = (() => ({ finished: Promise.resolve() })) as never;
+  try {
+    const first = doorWipe(() => {
+      swaps++;
+    }, 'Garage');
+    // Second call joins while door is closing
+    const second = doorWipe(() => {
+      swaps++;
+    }, 'Arena');
+    const after = afterDoor();
+    const resolved = await Promise.race([
+      after.then(() => true),
+      new Promise<boolean>((r) => setTimeout(() => r(false), 1500)),
+    ]);
+    await Promise.all([first, second]);
+    assert.equal(resolved, true, 'afterDoor() must resolve after overlapping doorWipe() calls');
+    assert.equal(swaps, 2);
+  } finally {
+    HTMLElement.prototype.animate = origAnimate;
+  }
 });

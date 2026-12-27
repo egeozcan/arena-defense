@@ -282,6 +282,15 @@
     box-shadow: 0 0.1875rem 0 var(--edge);
     pointer-events: none;
   }
+  .reach-heads > div:first-child:not(:last-child) .reach-tip {
+    left: 0;
+    translate: 0 0;
+  }
+  .reach-heads > div:last-child:not(:first-child) .reach-tip {
+    left: auto;
+    right: 0;
+    translate: 0 0;
+  }
 
   /* FLEET */
   .deploy-actions {

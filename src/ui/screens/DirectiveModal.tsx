@@ -68,7 +68,7 @@ export function DirectiveModal() {
           : 'Pick one doctrine for the rest of this run. Every doctrine reshapes your build with a real trade-off.'}
       </p>
       <div className="directive-cards">
-        {choices.map((id, idx) => {
+        {choices.map((id) => {
           const meta = DIRECTIVES[id];
           const upside = meta.upside[run.mode];
           const tradeoff = meta.tradeoff[run.mode];
@@ -94,12 +94,7 @@ export function DirectiveModal() {
                   <span>No trade-off on Easy.</span>
                 </p>
               )}
-              <Key
-                tone="blue"
-                spends
-                data-autofocus={idx === 0 || undefined}
-                onClick={() => pickDirective(id)}
-              >
+              <Key tone="blue" spends onClick={() => pickDirective(id)}>
                 Choose {meta.name}
               </Key>
             </article>
@@ -107,7 +102,7 @@ export function DirectiveModal() {
         })}
       </div>
       <div className="directive-foot">
-        <Key hotkey="Escape" sound="back" onClick={closeDialog}>
+        <Key hotkey="Escape" sound="back" data-autofocus onClick={closeDialog}>
           Inspect arena first
         </Key>
         {!easy && (

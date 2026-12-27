@@ -3,7 +3,7 @@ import { ABILITIES, BALLOONS, VEHICLES, VEHICLE_ABILITIES } from '../../sim/data
 import { vehicleStats } from '../../sim/capabilities';
 import { abilityCooldownTicks, vehicleAbilityCooldownTicks } from '../../sim/economy';
 import type { SimVehicle } from '../../sim/engine';
-import { contractLabel, speedClearDeadline } from '../../sim/strategy';
+import { contractCap, contractLabel, speedClearDeadline } from '../../sim/strategy';
 import {
   canSwitchDriverSide,
   driverSide,
@@ -88,7 +88,9 @@ function Seat({ sim, v }: { sim: SimView; v: SimVehicle }) {
   const elapsedSec = sim.tick / 60;
   const contractFailed =
     (contractId === 'speed_clear' && elapsedSec > deadline) ||
-    (contractId === 'iron_discipline' && sim.abilitiesUsed > 0);
+    (contractId === 'iron_discipline' && sim.abilitiesUsed > 0) ||
+    (contractId === 'compact_crew' &&
+      sim.vehicles.length > contractCap(sim.run.mode, sim.run.round));
   return (
     <Screen className="drive">
       <div className="drive-shade" />
@@ -108,7 +110,9 @@ function Seat({ sim, v }: { sim: SimView; v: SimVehicle }) {
                   ? contractFailed
                     ? 'No Abil. broken'
                     : 'No Abil. clean'
-                  : contractInfo.pill}
+                  : contractId === 'compact_crew' && contractFailed
+                    ? 'Crew over cap'
+                    : contractInfo.pill}
             </span>
           </div>
         )}

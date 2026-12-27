@@ -112,7 +112,7 @@ export function strategyAhead(run: Run, rounds = 3): StrategyAhead[] {
       list.push({
         round,
         kind: 'directive',
-        title: 'Yard directive',
+        title: run.mode === 'easy' ? 'Crew perk' : 'Yard directive',
         body:
           run.mode === 'easy'
             ? 'Choose one of three permanent crew perks.'

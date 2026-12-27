@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { Arena, Run } from '../sim/data';
 import { crosswindStrength, roundPlan } from '../sim/strategy';
@@ -39,9 +39,10 @@ export function ConditionFx({
   const hasRegrowth = plan.conditions.includes('regrowth');
   const active = hasWind || hasUpdraft || hasRegrowth;
 
+  const windPhase = useRef(0);
   const batches = useMemo(() => {
     const floor = new SpriteBatch(96, 1.4);
-    const air = new SpriteBatch(140, 2.2);
+    const air = new SpriteBatch(240, 2.2);
     if (overview) clearOfVehicles(floor.mesh);
     return { floor, air };
   }, [overview]);
@@ -54,7 +55,7 @@ export function ConditionFx({
     [batches],
   );
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, delta) => {
     const { floor, air } = batches;
     floor.begin();
     air.begin();
@@ -64,6 +65,7 @@ export function ConditionFx({
       return;
     }
     const time = calm ? 0 : clock.elapsedTime;
+    const dt = calm ? 0 : Math.min(delta, 0.1);
     const { width, depth } = arena;
 
     if (hasWind) {
@@ -72,6 +74,7 @@ export function ConditionFx({
       const gusting = sim
         ? crosswindStrength(run.mode, plan.conditions, sim.tick) > 0.05
         : true;
+      windPhase.current = (windPhase.current + dt * (gusting ? 0.28 : 0.09) * dir) % 1;
       const strength = sim ? (gusting ? 0.72 : 0.22) : 0.48;
       const rows = Math.max(2, Math.round((depth / 7.5) * thin));
       const cols = Math.max(2, Math.round((width / 10) * thin));
@@ -80,7 +83,7 @@ export function ConditionFx({
         for (let c = 0; c < cols; c++) {
           const phase = calm
             ? (c + 0.5) / cols
-            : ((c / cols + time * (gusting ? 0.28 : 0.09) * dir) % 1 + 1) % 1;
+            : ((c / cols + windPhase.current) % 1 + 1) % 1;
           const x = 2 + phase * (width - 4);
           const edgeFade = Math.min(1, (x - 1.5) / 2.5, (width - 1.5 - x) / 2.5);
           floor.add(

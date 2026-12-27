@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   conditionBadge,
+  contractCap,
   contractLabel,
   hasDirective,
   overclockPhase,
@@ -49,9 +50,12 @@ export function Combat() {
           conds.includes('ambush'),
         )
       : 0;
+  const activeRun = sim?.run ?? run;
   const contractFailed =
     (contractId === 'speed_clear' && elapsedSec > deadline) ||
-    (contractId === 'iron_discipline' && (sim?.abilitiesUsed ?? 0) > 0);
+    (contractId === 'iron_discipline' && (sim?.abilitiesUsed ?? 0) > 0) ||
+    (contractId === 'compact_crew' &&
+      (sim?.vehicles.length ?? 0) > contractCap(activeRun.mode, activeRun.round));
   const surgePhase = sim && hasDirective(sim.run, 'overclock_burst')
     ? overclockPhase({ ...sim.run, tick: sim.tick })
     : 0;
@@ -89,7 +93,9 @@ export function Combat() {
                       ? contractFailed
                         ? 'No Abil. broken'
                         : 'No Abil. clean'
-                      : contractInfo.pill}
+                      : contractId === 'compact_crew' && contractFailed
+                        ? 'Crew over cap'
+                        : contractInfo.pill}
                 </span>
               )}
               {surgePhase !== 0 && (

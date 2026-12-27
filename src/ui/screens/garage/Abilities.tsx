@@ -47,12 +47,6 @@ const ABOUT: Record<
     ring: 'Its real size on your arena',
   },
 };
-/** Radius of the pitchfork in metres, as in the simulation. */
-const FORK = 1.5;
-
-/** Seconds to recharge with `level` steps bought. The second step takes a fifth off. */
-const recharge = (kind: AbilityKind, level: number) =>
-  Math.round(ABILITIES[kind].cooldown * (level >= 2 ? 0.8 : 1));
 
 /** The most open floor near the middle of the arena, so that nothing hides the ring. */
 export function openFloor(arena: Arena, fleet: OwnedVehicle[]) {

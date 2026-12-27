@@ -120,7 +120,7 @@ export function NextWave({
   );
   const offers = useMemo(
     () => contractOffers(run, MODES[run.mode].lives),
-    [run.mode, run.arena, run.round, run.seed, run.lives, run.fleet, run.abilities],
+    [run.mode, run.arena, run.round, run.seed, run.lives, run.fleet, run.abilities, run.contract],
   );
   const activeContract = run.contract ? contractLabel(run.contract, run) : null;
   const archetype = ARCHETYPES[plan.archetype];
@@ -256,7 +256,11 @@ export function NextWave({
         ) : directiveDue ? (
           <div className="wave-advice is-directive">
             <h3>{run.mode === 'easy' ? 'Crew perk ready' : 'Yard directive ready'}</h3>
-            <p>Pick one build-shaping doctrine before launching this wave.</p>
+            <p>
+              {run.mode === 'easy'
+                ? 'Pick one permanent crew perk before launching this wave.'
+                : 'Pick one build-shaping doctrine before launching this wave.'}
+            </p>
             <Key tone="gold" trail="arrow" onClick={() => openDialog('directive')}>
               {run.mode === 'easy' ? 'Pick crew perk' : 'Pick directive'}
             </Key>

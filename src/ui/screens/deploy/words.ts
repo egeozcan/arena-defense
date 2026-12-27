@@ -100,7 +100,8 @@ export function startLine({
   ctx?: StrategyContext;
 }) {
   if (!deployed.length) return 'Place a vehicle first';
-  if (pendingDirective) return 'Yard directive waiting';
+  if (pendingDirective)
+    return ctx?.mode === 'easy' ? 'Crew perk waiting' : 'Yard directive waiting';
   if (compactOverCap > 0)
     return `Recall ${several(compactOverCap, 'vehicle')} for contract`;
   // The same problem as on the recommendation, when that is about firepower.
@@ -195,10 +196,15 @@ export function launchWords({
   ctx?: StrategyContext;
 }): { title: string; body: string } {
   if (pendingDirective)
-    return {
-      title: 'A yard directive is waiting',
-      body: 'Choose a directive (or decline for a supply grant) before starting the wave.',
-    };
+    return ctx?.mode === 'easy'
+      ? {
+          title: 'A crew perk is waiting',
+          body: 'Choose a permanent crew perk before starting the wave.',
+        }
+      : {
+          title: 'A yard directive is waiting',
+          body: 'Choose a directive (or decline for a supply grant) before starting the wave.',
+        };
   if (compactOverCap > 0)
     return {
       title: `Contract allows ${several(deployed.length - compactOverCap, 'vehicle')}`,

@@ -88,11 +88,7 @@ export async function doorWipe(swap: () => void, sign = 'Garage'): Promise<void>
   }
   if (door) {
     if (door.dataset.state === 'opening') return swap();
-    let doneWipe!: () => void;
-  activeWipe = new Promise<void>((resolve) => {
-    doneWipe = resolve;
-  });
-  waiting.push(swap);
+    waiting.push(swap);
     return shut;
   }
   let doneWipe!: () => void;

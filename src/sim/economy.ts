@@ -12,9 +12,8 @@ import {
 } from './data';
 import {
   abilityCooldownFactor,
-  contractCap,
-  contractOffers,
   hasDirective,
+  isContractEligible,
   sellRefundRate,
   vehicleAbilityCooldownFactor,
   type StrategyContext,
@@ -87,14 +86,7 @@ export function sellVehicle(run: Run, id: number): Run {
     cash: run.cash + sellRefund(run, vehicle),
     fleet,
   };
-  if (
-    next.contract &&
-    ((next.contract === 'compact_crew' && fleet.length <= contractCap(next.mode, next.round)) ||
-      (next.contract === 'iron_discipline' &&
-        !Object.keys(next.abilities).length &&
-        !fleet.some((v) => v.upgrades.unique >= 3)) ||
-      !contractOffers(next, MODES[next.mode].lives).includes(next.contract))
-  ) {
+  if (next.contract && !isContractEligible(next, next.contract, MODES[next.mode].lives)) {
     delete next.contract;
   }
   return next;

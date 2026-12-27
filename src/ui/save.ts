@@ -15,8 +15,8 @@ import {
 import {
   CONTRACT_IDS,
   DIRECTIVE_IDS,
-  contractOffers,
   directivesValid,
+  isContractEligible,
   type ContractId,
   type DirectiveId,
 } from '../sim/strategy';
@@ -133,7 +133,7 @@ export function parseSavedRun(serialized: string | null): Run {
       };
       if (
         repaired.contract &&
-        !contractOffers(repaired, MODES[repaired.mode].lives).includes(repaired.contract)
+        !isContractEligible(repaired, repaired.contract, MODES[repaired.mode].lives)
       ) {
         delete repaired.contract;
       }
