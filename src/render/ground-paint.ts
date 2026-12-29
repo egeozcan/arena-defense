@@ -422,8 +422,8 @@ function nearGround(kind: ArenaKind, w: number, d: number, scale: number) {
 }
 
 /** Everything further out, kept quiet: large, pale, nearly flat shapes. */
-function farGround(kind: ArenaKind, w: number, d: number) {
-  const p = new Painter(LAND, LAND, 2048 / LAND, 4021);
+function farGround(kind: ArenaKind, w: number, d: number, fine: boolean) {
+  const p = new Painter(LAND, LAND, (fine ? 2048 : 1024) / LAND, 4021);
   const { ctx } = p;
   const barn = kind === 'barn';
   p.fill(barn ? '#79b153' : '#86a850');
@@ -540,6 +540,6 @@ function once(key: string, paint: () => Painter) {
 export function groundTextures(kind: ArenaKind, w: number, d: number, fine: boolean) {
   return {
     near: once(`near${kind}${fine}`, () => nearGround(kind, w, d, fine ? 21 : 11)),
-    far: once(`far${kind}`, () => farGround(kind, w, d)),
+    far: once(`far${kind}${fine}`, () => farGround(kind, w, d, fine)),
   };
 }

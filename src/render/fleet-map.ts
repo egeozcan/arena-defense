@@ -63,9 +63,11 @@ export interface Patch {
 export class FleetMap {
   readonly patches: Patch[] = [];
   private readonly owner = new Uint8Array(SIDE * SIDE);
+  private readonly ownerStamp = new Uint16Array(SIDE * SIDE);
   private readonly last = new Uint8Array(SIDE * SIDE);
   private readonly depth = new Float32Array(SIDE * SIDE);
-  private readonly reserved = new Uint8Array(SIDE * SIDE);
+  private readonly reservedStamp = new Uint16Array(SIDE * SIDE);
+  private stamp = 0;
   private viewport?: {
     x: number;
     y: number;
@@ -79,9 +81,12 @@ export class FleetMap {
   begin() {
     this.viewport = undefined;
     this.patches.length = 0;
-    this.owner.fill(0);
-    this.reserved.fill(0);
     this.shared.clear();
+    if (++this.stamp === 0xffff) {
+      this.ownerStamp.fill(0);
+      this.reservedStamp.fill(0);
+      this.stamp = 1;
+    }
   }
 
   /** Pixel position of the arena origin, with pan, zoom and view offset already applied. */
@@ -126,7 +131,8 @@ export class FleetMap {
 
   dot(u: number, v: number, depth = 0) {
     const mine = this.patches.length,
-      patch = this.patches[mine - 1];
+      patch = this.patches[mine - 1],
+      stamp = this.stamp;
     patch.left = Math.min(patch.left, u);
     patch.right = Math.max(patch.right, u);
     patch.bottom = Math.min(patch.bottom, v);
@@ -134,49 +140,62 @@ export class FleetMap {
     // A dot reaches half a cell each way, so that thin booms leave no gaps.
     const x = Math.floor(u / CELL - 0.5),
       y = Math.floor(v / CELL - 0.5);
-    for (let j = y; j <= y + 1; j++)
+    const { owner, ownerStamp, last, depth: depths } = this;
+    for (let j = y; j <= y + 1; j++) {
+      const row = (j & (SIDE - 1)) * SIDE;
       for (let i = x; i <= x + 1; i++) {
-        const cell = (i & (SIDE - 1)) + (j & (SIDE - 1)) * SIDE;
-        const other = this.owner[cell];
+        const cell = (i & (SIDE - 1)) + row;
+        const fresh = ownerStamp[cell] === stamp;
+        const other = fresh ? owner[cell] : 0;
         // Count each shared cell once per vehicle, independent of how finely the
         // two meshes were tessellated. Keep the nearest owner for name pointers.
-        if (other && this.last[cell] !== mine) {
+        if (other && last[cell] !== mine) {
           const pair = other * 256 + mine;
           this.shared.set(pair, (this.shared.get(pair) ?? 0) + 1);
         }
-        this.last[cell] = mine;
-        if (!other || depth > this.depth[cell]) {
-          this.depth[cell] = depth;
-          this.owner[cell] = mine;
+        last[cell] = mine;
+        if (!other || depth > depths[cell]) {
+          depths[cell] = depth;
+          owner[cell] = mine;
+          ownerStamp[cell] = stamp;
         }
       }
+    }
   }
 
   /** Reserve a balloon or a name without making it count as part of a vehicle. */
   reserve(left: number, right: number, bottom: number, top: number) {
     const end = Math.floor(right / CELL),
-      last = Math.floor(top / CELL);
-    for (let y = Math.floor(bottom / CELL); y <= last; y++)
-      for (let x = Math.floor(left / CELL); x <= end; x++)
-        this.reserved[(x & (SIDE - 1)) + (y & (SIDE - 1)) * SIDE] = 1;
+      last = Math.floor(top / CELL),
+      stamp = this.stamp,
+      reserved = this.reservedStamp;
+    for (let y = Math.floor(bottom / CELL); y <= last; y++) {
+      const row = (y & (SIDE - 1)) * SIDE;
+      for (let x = Math.floor(left / CELL); x <= end; x++) reserved[(x & (SIDE - 1)) + row] = stamp;
+    }
   }
 
   /** Include the partial cells on every edge, even for a box smaller than one cell. */
   occupied(left: number, right: number, bottom: number, top: number) {
     if (this.outside(left, right, bottom, top)) return true;
     const end = Math.floor(right / CELL),
-      last = Math.floor(top / CELL);
-    for (let y = Math.floor(bottom / CELL); y <= last; y++)
+      last = Math.floor(top / CELL),
+      stamp = this.stamp,
+      { ownerStamp, reservedStamp } = this;
+    for (let y = Math.floor(bottom / CELL); y <= last; y++) {
+      const row = (y & (SIDE - 1)) * SIDE;
       for (let x = Math.floor(left / CELL); x <= end; x++) {
-        const cell = (x & (SIDE - 1)) + (y & (SIDE - 1)) * SIDE;
-        if (this.owner[cell] || this.reserved[cell]) return true;
+        const cell = (x & (SIDE - 1)) + row;
+        if (ownerStamp[cell] === stamp || reservedStamp[cell] === stamp) return true;
       }
+    }
     return false;
   }
 
   /** The vehicle seen at a point, as an index into `patches`, or -1. */
   at(u: number, v: number) {
-    return this.owner[this.cell(u, v)] - 1;
+    const cell = this.cell(u, v);
+    return this.ownerStamp[cell] === this.stamp ? this.owner[cell] - 1 : -1;
   }
 
   /** Ids of all vehicles whose outline runs into that of another, leaving `but` out of it. */
@@ -194,10 +213,12 @@ export class FleetMap {
    * overlap. The GPU still resolves the precise edges of every solid. */
   inFront(u: number, v: number, depth: number, wide: number, tall: number) {
     let count = 0;
+    const stamp = this.stamp,
+      { ownerStamp, depth: depths } = this;
     for (let dy = -1; dy <= 1; dy++)
       for (let dx = -1; dx <= 1; dx++) {
         const cell = this.cell(u + dx * wide * 0.65, v + dy * tall * 0.65);
-        if (this.owner[cell] && depth > this.depth[cell]) count++;
+        if (ownerStamp[cell] === stamp && depth > depths[cell]) count++;
       }
     return count / 9;
   }

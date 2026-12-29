@@ -37,10 +37,13 @@ const vertexShader = /* glsl */ `
   varying vec3 vKind;
   void main() {
     float kind = aSize.z;
+    float flags = floor(aInner.a + 0.5);
     bool carrier = kind > 2.5 && kind < 3.5;
+    bool wide = (kind > 1.5 && kind < 2.5) || flags >= 1.5;
     // Wings, falling shadows and the fixed-pixel selection stroke all need room, even at birth.
     vec2 pad = vec2(4.0 / (aSize.x * uScale));
-    vec2 low = vec2(-2.2, carrier ? -3.0 : -1.95) - pad, high = vec2(2.3, 2.25) + pad;
+    vec2 low = vec2(wide ? -2.2 : -1.65, carrier ? -3.0 : -1.95) - pad;
+    vec2 high = vec2(wide ? 2.3 : 1.78, carrier ? 2.25 : 1.7) + pad;
     vP = mix(low, high, position.xy * 0.5 + 0.5);
     vBody = aBody;
     vInner = aInner;
@@ -191,6 +194,11 @@ const fragmentShader = /* glsl */ `
 
     // A dark line in the balloon's own hue parts neighbours; a bright one says something.
     float line = css * mix(clamp(0.05 / css, 0.75, 1.3), 3.2, max(chosen, heals * (0.75 - vCrowd.x * 0.45)));
+    float shadow = kind == 2.0 ? max(0.55, vCrowd.x) : vCrowd.x;
+    bool hasShadow = shadow > 0.005;
+    float thrown = hasShadow ? outline(p - vec2(0.1, -0.16), kind, armor, flees) - line : 1.0;
+    bool inBadge = heals > 0.0 && vCrowd.x < 0.4 && abs(p.x - 0.79) < 0.46 && abs(p.y - 0.82) < 0.46;
+    if (whole - line > vKind.y && thrown > 0.42 && !inBadge) discard;
     // Where the sun meets it the line is hardly more than the balloon's own shade.
     float sunward = smoothstep(-0.3, 1.1, p.y - p.x * 0.75);
     vec3 ink = pow(base, vec3(1.6)) * mix(vec3(0.36, 0.26, 0.42), vec3(0.74, 0.62, 0.7), sunward) + vec3(0.03, 0.02, 0.07);
@@ -320,9 +328,7 @@ const fragmentShader = /* glsl */ `
     color = mix(color, min(vec3(1.0), color * 1.2 + vec3(0.32, 0.31, 0.26)), vState.x * fill);
 
     // Each one throws a soft shade on those behind it.
-    float thrown = outline(p - vec2(0.1, -0.16), kind, armor, flees) - line;
-    float shadow = kind == 2.0 ? max(0.55, vCrowd.x) : vCrowd.x;
-    float shade = (1.0 - smoothstep(-0.15, 0.42, thrown)) * shadow * (0.66 - 0.42 * mass);
+    float shade = hasShadow ? (1.0 - smoothstep(-0.15, 0.42, thrown)) * shadow * (0.66 - 0.42 * mass) : 0.0;
     float alpha = all + shade * (1.0 - all);
     vec3 seen = color * all + vec3(0.07, 0.05, 0.16) * (alpha - all);
     // The badge belongs to the same sprite. It turns with it and goes behind the same objects.
@@ -424,21 +430,41 @@ export class BalloonSprites implements BalloonDrawer {
     const [wide, tall] = BUILD[b.kind];
     const kind = plain ? 0 : CODE[b.kind];
     const flags = (b.armor && b.kind !== 'armored' ? 1 : 0) + (b.fleeing ? 2 : 0);
-    // prettier-ignore
-    this.added.set([
-      x, y, z, tilt,
-      width, (height * wide) / tall, kind, b.sortLift ?? 0,
-      ...body, outline,
-      ...inner, flags,
-      flash, dim, regen, seed,
-      tight, shade, veil, 0,
-    ], this.count++ * NAMES.length * 4);
+    const o = this.count++ * NAMES.length * 4;
+    const out = this.added;
+    out[o] = x;
+    out[o + 1] = y;
+    out[o + 2] = z;
+    out[o + 3] = tilt;
+    out[o + 4] = width;
+    out[o + 5] = (height * wide) / tall;
+    out[o + 6] = kind;
+    out[o + 7] = b.sortLift ?? 0;
+    out[o + 8] = body[0];
+    out[o + 9] = body[1];
+    out[o + 10] = body[2];
+    out[o + 11] = outline;
+    out[o + 12] = inner[0];
+    out[o + 13] = inner[1];
+    out[o + 14] = inner[2];
+    out[o + 15] = flags;
+    out[o + 16] = flash;
+    out[o + 17] = dim;
+    out[o + 18] = regen;
+    out[o + 19] = seed;
+    out[o + 20] = tight;
+    out[o + 21] = shade;
+    out[o + 22] = veil;
+    out[o + 23] = 0;
   }
 
   commit(time: number, _width: number, _height: number, camera: OrthographicCamera) {
     const { count, added, depth, order, attributes } = this;
     const step = NAMES.length * 4;
-    const [tx, ty, tz] = camera.matrixWorld.elements.slice(8, 11);
+    const m = camera.matrixWorld.elements;
+    const tx = m[8],
+      ty = m[9],
+      tz = m[10];
     order.length = count;
     for (let i = 0; i < count; i++) {
       order[i] = i;
@@ -447,11 +473,40 @@ export class BalloonSprites implements BalloonDrawer {
       depth[i] = added[base] * tx + added[base + 1] * ty + added[base + 2] * tz + lift;
     }
     order.sort((a, b) => depth[a] - depth[b]);
-    order.forEach((from, to) => {
-      for (let k = 0; k < NAMES.length; k++)
-        for (let c = 0; c < 4; c++)
-          attributes[k].array[to * 4 + c] = added[from * step + k * 4 + c];
-    });
+    const a0 = attributes[0].array,
+      a1 = attributes[1].array,
+      a2 = attributes[2].array,
+      a3 = attributes[3].array,
+      a4 = attributes[4].array,
+      a5 = attributes[5].array;
+    for (let to = 0; to < count; to++) {
+      const src = order[to] * step;
+      const dst = to * 4;
+      a0[dst] = added[src];
+      a0[dst + 1] = added[src + 1];
+      a0[dst + 2] = added[src + 2];
+      a0[dst + 3] = added[src + 3];
+      a1[dst] = added[src + 4];
+      a1[dst + 1] = added[src + 5];
+      a1[dst + 2] = added[src + 6];
+      a1[dst + 3] = added[src + 7];
+      a2[dst] = added[src + 8];
+      a2[dst + 1] = added[src + 9];
+      a2[dst + 2] = added[src + 10];
+      a2[dst + 3] = added[src + 11];
+      a3[dst] = added[src + 12];
+      a3[dst + 1] = added[src + 13];
+      a3[dst + 2] = added[src + 14];
+      a3[dst + 3] = added[src + 15];
+      a4[dst] = added[src + 16];
+      a4[dst + 1] = added[src + 17];
+      a4[dst + 2] = added[src + 18];
+      a4[dst + 3] = added[src + 19];
+      a5[dst] = added[src + 20];
+      a5[dst + 1] = added[src + 21];
+      a5[dst + 2] = added[src + 22];
+      a5[dst + 3] = added[src + 23];
+    }
     const { uniforms } = this.mesh.material;
     uniforms.uTime.value = time;
     uniforms.uScale.value = camera.zoom;

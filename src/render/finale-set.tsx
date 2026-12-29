@@ -33,13 +33,16 @@ export const EDGE = -13;
 
 const cache = new Map<string, CanvasTexture>();
 /** Five metres of floor that repeat without a seam. */
-function floorTexture(kind: ArenaKind) {
-  const known = cache.get(kind);
+function floorTexture(kind: ArenaKind, rich: boolean) {
+  const key = `${kind}${rich}`;
+  const known = cache.get(key);
   if (known) return known;
   const px = 1024,
+    scale = rich ? 1 : 0.5,
     canvas = document.createElement('canvas');
-  canvas.width = canvas.height = px;
+  canvas.width = canvas.height = px * scale;
   const ctx = canvas.getContext('2d')!;
+  if (scale !== 1) ctx.scale(scale, scale);
   const rng = new Random(kind === 'barn' ? 91 : 47);
   const barnFloor = kind === 'barn';
   ctx.fillStyle = barnFloor ? '#d3964f' : '#c9c5b8';
@@ -115,8 +118,8 @@ function floorTexture(kind: ArenaKind) {
   const texture = new CanvasTexture(canvas);
   texture.wrapS = texture.wrapT = RepeatWrapping;
   texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 8;
-  cache.set(kind, texture);
+  texture.anisotropy = rich ? 8 : 2;
+  cache.set(key, texture);
   return texture;
 }
 
@@ -249,16 +252,19 @@ function landHeight(x: number, z: number) {
   return -0.12 + rise ** 1.15 * (9 + near * 25);
 }
 
-let fields: CanvasTexture | undefined;
+const fieldsCache = new Map<boolean, CanvasTexture>();
 /** Patchwork fields with crop rows and hedges, seen across the hills. */
-function fieldTexture() {
-  if (fields) return fields;
+function fieldTexture(rich: boolean) {
+  const cached = fieldsCache.get(rich);
+  if (cached) return cached;
   const w = 2048,
     h = 1024,
+    scale = rich ? 1 : 0.5,
     canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = w * scale;
+  canvas.height = h * scale;
   const ctx = canvas.getContext('2d')!;
+  if (scale !== 1) ctx.scale(scale, scale);
   const rng = new Random(316);
   ctx.fillStyle = '#5f9a3f';
   ctx.fillRect(0, 0, w, h);
@@ -304,10 +310,11 @@ function fieldTexture() {
     }
     y -= tall;
   }
-  fields = new CanvasTexture(canvas);
-  fields.colorSpace = SRGBColorSpace;
-  fields.anisotropy = 8;
-  return fields;
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.anisotropy = rich ? 8 : 2;
+  fieldsCache.set(rich, texture);
+  return texture;
 }
 
 function landGeometry() {
@@ -597,7 +604,7 @@ export function StageSet({ kind, finale }: { kind: ArenaKind; finale: boolean })
     const { kit, grow } = buildStage(kind, finale, EDGE, landHeight);
     plantTrees(grow, finale ? clearFinale : clearTitle);
     const floorMaterial = groundMaterial({
-      map: floorTexture(kind),
+      map: floorTexture(kind, rich),
       bed: kind === 'barn' ? 'earth' : 'concrete',
       rich,
     });
@@ -609,7 +616,7 @@ export function StageSet({ kind, finale }: { kind: ArenaKind; finale: boolean })
       ruts: kind === 'barn' && !finale ? rutGeometry() : null,
       land: landGeometry(),
       floorMaterial,
-      landMaterial: groundMaterial({ map: fieldTexture(), bed: 'land', rich }),
+      landMaterial: groundMaterial({ map: fieldTexture(rich), bed: 'land', rich }),
     };
   }, [kind, finale, rich]);
   useEffect(

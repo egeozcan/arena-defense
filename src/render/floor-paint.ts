@@ -16,7 +16,7 @@ export const PUDDLES: Record<Arena['kind'], Puddle[]> = {
 };
 
 /** Marks on the height of a floor, per metre. */
-const RELIEF = { fine: 40, plain: 24 };
+const RELIEF = { fine: 40, plain: 14 };
 
 /** Where balloons drift in: the middle half of both short sides. */
 export function gateSpan(depth: number): [number, number] {

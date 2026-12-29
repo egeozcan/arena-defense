@@ -26,6 +26,7 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three-stdlib';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { getSettings } from '../ui/logic/settings';
 import { Random, VEHICLES, type VehicleKind } from '../sim/data';
 import { cabVertex } from './cab-depth';
 import { leatherTexture } from './leather';
@@ -178,15 +179,17 @@ function emblem(ctx: CanvasRenderingContext2D, kind: VehicleKind) {
   }
 }
 
-const sheets = new Map<VehicleKind, CanvasTexture>();
+const sheets = new Map<string, CanvasTexture>();
 /** Everything printed inside one cab. The top left corner stays white for plain paint. */
-function decalSheet(kind: VehicleKind) {
-  const known = sheets.get(kind);
+function decalSheet(kind: VehicleKind, rich: boolean) {
+  const key = `${kind}${rich}`;
+  const known = sheets.get(key);
   if (known) return known;
+  const scale = rich ? 2 : 1;
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = SHEET * 2;
+  canvas.width = canvas.height = SHEET * scale;
   const ctx = canvas.getContext('2d')!;
-  ctx.scale(2, 2);
+  if (scale !== 1) ctx.scale(scale, scale);
   const paint = VEHICLES[kind].color;
   const rng = new Random(77);
   ctx.fillStyle = '#ffffff';
@@ -443,8 +446,8 @@ function decalSheet(kind: VehicleKind) {
   });
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 8;
-  sheets.set(kind, texture);
+  texture.anisotropy = rich ? 8 : 2;
+  sheets.set(key, texture);
   return texture;
 }
 
@@ -512,14 +515,16 @@ const cabin = /* glsl */ `
     return min(1.0, front + beside);
   }`;
 
-const materials = new Map<VehicleKind, MeshStandardMaterial>();
+const materials = new Map<string, MeshStandardMaterial>();
 /** One material per cab. Roughness, metal and glow come with each vertex. */
 export function cockpitMaterial(kind: VehicleKind) {
-  let m = materials.get(kind);
+  const rich = getSettings().graphics === 'high';
+  const key = `${kind}${rich}`;
+  let m = materials.get(key);
   if (m) return m;
   m = new MeshStandardMaterial({
     vertexColors: true,
-    map: decalSheet(kind),
+    map: decalSheet(kind, rich),
     envMap: vehicleReflections(),
     envMapIntensity: 0.95,
     roughness: 1,
@@ -535,7 +540,7 @@ export function cockpitMaterial(kind: VehicleKind) {
         '#include <begin_vertex>',
         '#include <begin_vertex>\nvSurf = aSurf; vPart = position; vCab = (uCab * modelMatrix * vec4(position, 1.0)).xyz;',
       );
-    shader.uniforms.uDetail = { value: detailTexture() };
+    shader.uniforms.uDetail = { value: detailTexture(rich) };
     shader.uniforms.uLeather = { value: leatherTexture() };
     Object.assign(shader.uniforms, cabinSun);
     shader.fragmentShader = shader.fragmentShader

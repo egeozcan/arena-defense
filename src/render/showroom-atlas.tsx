@@ -761,15 +761,18 @@ export class PaintedTexture {
   readonly texture: Texture<HTMLCanvasElement>;
   constructor(
     private gl: WebGLRenderer,
-    width: number,
-    height: number,
+    logicalWidth: number,
+    logicalHeight: number,
     private pictures: Picture[],
     tiled = false,
+    private scale = 1,
   ) {
+    const width = Math.max(1, Math.round(logicalWidth * scale));
+    const height = Math.max(1, Math.round(logicalHeight * scale));
     const texture = new Texture({ width, height } as HTMLCanvasElement);
     if (tiled) texture.wrapS = texture.wrapT = RepeatWrapping;
     texture.colorSpace = SRGBColorSpace;
-    texture.anisotropy = 8;
+    texture.anisotropy = scale < 1 ? 2 : 8;
     // Make room for the picture and its mipmaps; there is nothing to copy yet.
     texture.source.dataReady = false;
     texture.needsUpdate = true;
@@ -777,7 +780,7 @@ export class PaintedTexture {
     this.texture = texture;
   }
   *fill(): Work {
-    const { gl, texture } = this;
+    const { gl, texture, scale } = this;
     const strips = this.pictures.flatMap(({ area: [x, y, w, h], paint, rows = h }) =>
       Array.from({ length: Math.ceil(h / rows) }, (_, i) => {
         const top = i * rows;
@@ -785,7 +788,10 @@ export class PaintedTexture {
       }),
     );
     for (const [i, { x, y, w, h, top, height, paint }] of strips.entries()) {
-      const { canvas, ctx } = canvasOf(w, height);
+      const sw = Math.max(1, Math.round(w * scale));
+      const sh = Math.max(1, Math.round(height * scale));
+      const { canvas, ctx } = canvasOf(sw, sh);
+      if (scale !== 1) ctx.scale(scale, scale);
       ctx.translate(0, -top);
       strip = { top, bottom: top + height };
       paint(ctx, w, h);
@@ -800,12 +806,20 @@ export class PaintedTexture {
       context.pixelStorei(context.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       context.pixelStorei(context.UNPACK_ALIGNMENT, 4);
       context.pixelStorei(context.UNPACK_COLORSPACE_CONVERSION_WEBGL, context.NONE);
+      const dstX = Math.round(x * scale);
+      const dstY = Math.max(
+        0,
+        Math.min(
+          texture.image.height - sh,
+          texture.image.height - Math.round((y + top + height) * scale),
+        ),
+      );
       context.texSubImage2D(
         context.TEXTURE_2D,
         0,
-        x,
+        dstX,
         // Textures count from the bottom.
-        texture.image.height - y - top - height,
+        dstY,
         context.RGBA,
         context.UNSIGNED_BYTE,
         canvas,
@@ -827,7 +841,7 @@ export function pictureOf(name: RegionName, scale = 1) {
 }
 
 /** Every label, poster and material swatch of the workshop on one sheet. */
-export function workshopAtlas(gl: WebGLRenderer) {
+export function workshopAtlas(gl: WebGLRenderer, scale = 1) {
   const pictures = Object.entries(SHEET).map(([name, area]) => {
     const [x, y] = area;
     return {
@@ -837,11 +851,11 @@ export function workshopAtlas(gl: WebGLRenderer) {
         PICTURES[name as RegionName](ctx, w, h, new Random(x * 7 + y + 11)),
     };
   });
-  return new PaintedTexture(gl, WIDTH, HEIGHT, pictures);
+  return new PaintedTexture(gl, WIDTH, HEIGHT, pictures, false, scale);
 }
 
 /** Painted brick, 4 by 2 world units to a tile. */
-export function brickTexture(gl: WebGLRenderer) {
+export function brickTexture(gl: WebGLRenderer, scale = 1) {
   const paint = (ctx: Draw) => {
     const rng = new Random(77);
     ctx.fillStyle = '#8d8f98';
@@ -892,11 +906,18 @@ export function brickTexture(gl: WebGLRenderer) {
       ctx.fillRect(x, y, w, h);
     }
   };
-  return new PaintedTexture(gl, 1024, 512, [{ area: [0, 0, 1024, 512], paint, rows: 128 }], true);
+  return new PaintedTexture(
+    gl,
+    1024,
+    512,
+    [{ area: [0, 0, 1024, 512], paint, rows: 128 }],
+    true,
+    scale,
+  );
 }
 
 /** Polished, scuffed concrete with cut joints, 4 by 4 world units to a tile. */
-export function concreteTexture(gl: WebGLRenderer) {
+export function concreteTexture(gl: WebGLRenderer, scale = 1) {
   const wrapped = (x: number, y: number, r: number, draw: (x: number, y: number) => void) => {
     for (const dx of [-1024, 0, 1024])
       for (const dy of [-1024, 0, 1024])
@@ -953,7 +974,14 @@ export function concreteTexture(gl: WebGLRenderer) {
     for (let i = 1; i < 9; i++) ctx.lineTo(512 + i * 26, 700 + Math.sin(i * 2.4) * 16 + i * 9);
     ctx.stroke();
   };
-  return new PaintedTexture(gl, 1024, 1024, [{ area: [0, 0, 1024, 1024], paint, rows: 64 }], true);
+  return new PaintedTexture(
+    gl,
+    1024,
+    1024,
+    [{ area: [0, 0, 1024, 1024], paint, rows: 64 }],
+    true,
+    scale,
+  );
 }
 
 // The scuffs decide how worn the letters look. This seed is the look that was approved.
@@ -962,7 +990,7 @@ const WEAR_SEED = 913 + 45366 * 0x6d2b79f5;
 /** The paint, oil and rubber left on the floor. World rectangle in room space. */
 export const FLOOR_ART = { x: -8, z: -6.2, width: 20, depth: 15 };
 
-export function floorArt(gl: WebGLRenderer, footprints: readonly Rect[]) {
+export function floorArt(gl: WebGLRenderer, footprints: readonly Rect[], texScale = 1) {
   const scale = 102.4;
   const X = (x: number) => (x - FLOOR_ART.x) * scale,
     Z = (z: number) => (z - FLOOR_ART.z) * scale;
@@ -1129,13 +1157,27 @@ export function floorArt(gl: WebGLRenderer, footprints: readonly Rect[]) {
     ctx.fill();
     ctx.restore();
   };
-  return new PaintedTexture(gl, 2048, 1536, [{ area: [0, 0, 2048, 1536], paint, rows: 96 }]);
+  return new PaintedTexture(
+    gl,
+    2048,
+    1536,
+    [{ area: [0, 0, 2048, 1536], paint, rows: 96 }],
+    false,
+    texScale,
+  );
 }
 
 /** Dark plate with a worn gold ring, for the turning part of the stand. Its treads are not drawn here. */
-export function plateTexture(gl: WebGLRenderer) {
+export function plateTexture(gl: WebGLRenderer, scale = 1) {
   const size: Rect = [0, 0, 1024, 1024];
-  return new PaintedTexture(gl, 1024, 1024, [{ area: size, paint: paintPlate, rows: 256 }]);
+  return new PaintedTexture(
+    gl,
+    1024,
+    1024,
+    [{ area: size, paint: paintPlate, rows: 256 }],
+    false,
+    scale,
+  );
 }
 
 function paintPlate(ctx: Draw) {

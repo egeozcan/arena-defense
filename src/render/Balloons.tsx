@@ -194,6 +194,21 @@ export function BalloonInstances({
       right: new Vector3(),
       up: new Vector3(),
       toward: new Vector3(),
+      fleetCache: {
+        sim: null as SimView | null,
+        tick: -1,
+        count: -1,
+        reach: [] as ReturnType<typeof reachOf>[],
+      },
+      look: {
+        kind: 'basic' as BalloonKind,
+        layer: 1,
+        armor: false,
+        fleeing: false,
+        regen: false,
+        heading: 0,
+        sortLift: 0,
+      },
     }),
     [],
   );
@@ -204,7 +219,14 @@ export function BalloonInstances({
     air.begin();
     frame.current++;
     const ease = 1 - Math.exp(-Math.min(delta, 0.1) * 11);
-    const fleet = sim.vehicles.map((v) => reachOf(v, sim.run));
+    const cache = view.fleetCache;
+    if (cache.sim !== sim || cache.tick !== sim.tick || cache.count !== sim.vehicles.length) {
+      cache.sim = sim;
+      cache.tick = sim.tick;
+      cache.count = sim.vehicles.length;
+      cache.reach = sim.vehicles.map((v) => reachOf(v, sim.run));
+    }
+    const fleet = cache.reach;
     const forkRadius = pitchforkRadius(sim.run);
     const chosen = sim.vehicles.findIndex((v) => v.id === highlight);
     const alpha = interpolation.current;
@@ -252,29 +274,47 @@ export function BalloonInstances({
     const draw = (b: Balloon, i: number) => {
       const seat = cab?.of(b.id);
       const armored = b.armor;
-      const reachable = fleet.some((reach) => reaches(reach, b.y, armored));
+      let reachable = false;
+      for (let k = 0; k < fleet.length; k++) {
+        if (reaches(fleet[k], b.y, armored)) {
+          reachable = true;
+          break;
+        }
+      }
       const mine = chosen < 0 || reaches(fleet[chosen], b.y, armored);
-      const goal = {
-        reach: reachable || !overview ? 0 : 1,
-        dim: mine ? 0 : 1,
-        outline: chosen >= 0 && mine ? 1 : 0,
-        tight: overview ? smooth(0.7, 3.4, crowd.near[i]) : 0,
-        // Two that happen to meet stay whole; it takes a crowd to make a mass.
-        shade: overview && !crowd.front[i] ? smooth(0.7, 1.5, crowd.near[i]) * 0.7 : 0,
-        lift: overview ? crowd.lift[i] : 0,
-        veil: 0,
-      };
+      const gReach = reachable || !overview ? 0 : 1;
+      const gDim = mine ? 0 : 1;
+      const gOutline = chosen >= 0 && mine ? 1 : 0;
+      const gTight = overview ? smooth(0.7, 3.4, crowd.near[i]) : 0;
+      // Two that happen to meet stay whole; it takes a crowd to make a mass.
+      const gShade = overview && !crowd.front[i] ? smooth(0.7, 1.5, crowd.near[i]) * 0.7 : 0;
+      const gLift = overview ? crowd.lift[i] : 0;
       let mark = eased.current.get(b.id);
       if (!mark)
-        eased.current.set(b.id, (mark = { ...goal, front: false, lowered: 0, stay: 0, seen: 0 }));
+        eased.current.set(
+          b.id,
+          (mark = {
+            reach: gReach,
+            dim: gDim,
+            outline: gOutline,
+            tight: gTight,
+            shade: gShade,
+            lift: gLift,
+            veil: 0,
+            front: false,
+            lowered: 0,
+            stay: 0,
+            seen: 0,
+          }),
+        );
       // Balloons bob across a height limit; easing keeps their marks from blinking.
-      mark.reach += (goal.reach - mark.reach) * ease;
-      mark.dim += (goal.dim - mark.dim) * ease;
-      mark.outline += (goal.outline - mark.outline) * ease;
-      mark.tight += (goal.tight - mark.tight) * crowdEase;
-      mark.shade += (goal.shade - mark.shade) * crowdEase;
+      mark.reach += (gReach - mark.reach) * ease;
+      mark.dim += (gDim - mark.dim) * ease;
+      mark.outline += (gOutline - mark.outline) * ease;
+      mark.tight += (gTight - mark.tight) * crowdEase;
+      mark.shade += (gShade - mark.shade) * crowdEase;
       mark.front = overview && crowd.front[i] > 0;
-      mark.lift = overview ? mark.lift + (goal.lift - mark.lift) * crowdEase : 0;
+      mark.lift = overview ? mark.lift + (gLift - mark.lift) * crowdEase : 0;
       mark.seen = frame.current;
       // Alone or in the first row a balloon is drawn large to be seen; those behind it shrink
       // to their true size.
@@ -319,8 +359,16 @@ export function BalloonInstances({
           left > 0 ? round : 0,
         );
       }
+      const look = view.look;
+      look.kind = b.kind;
+      look.layer = b.layer;
+      look.armor = b.armor;
+      look.fleeing = b.fleeing;
+      look.regen = b.regen;
+      look.heading = Math.atan2(b.dx, b.dz);
+      look.sortLift = mark.lift;
       balloons.add(
-        { ...b, heading: Math.atan2(b.dx, b.dz), sortLift: mark.lift },
+        look,
         x,
         y,
         z,

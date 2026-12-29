@@ -61,7 +61,8 @@ import { rescueFor } from '../logic/rescue';
 import { useCoach } from '../logic/coach';
 import { postmortem, type Postmortem } from '../logic/postmortem';
 import { countRound, emptyStats, loadStats, saveStats, type RunStats } from '../logic/run-stats';
-import { updateSettings, useSettings } from '../logic/settings';
+import { isIPad } from '../logic/hardware';
+import { hasSavedGraphics, updateSettings, useSettings } from '../logic/settings';
 import { trackRun, type WaveProgress } from '../logic/wave-progress';
 import { SimClient, type SimView } from '../sim-client';
 import { audioContext, playUi } from '../sound';
@@ -84,14 +85,7 @@ export interface GameNotice {
   action?: { label: string; run: () => void };
 }
 export type DialogName =
-  | 'pause'
-  | 'new'
-  | 'help'
-  | 'settings'
-  | 'launch'
-  | 'details'
-  | 'quit'
-  | 'directive';
+  'pause' | 'new' | 'help' | 'settings' | 'launch' | 'details' | 'quit' | 'directive';
 
 function withVehicle(run: Run, v: OwnedVehicle): Run {
   return { ...run, cash: run.cash - v.spent, fleet: [...run.fleet, v], nextId: run.nextId + 1 };
@@ -338,10 +332,18 @@ export function useGameState() {
       slow = { since: 0, frames: 0 };
     function loop(now: number) {
       const dt = last ? Math.min((now - last) / 1000, 0.12) : 0;
-      if (latest.current.phase !== 'round' || latest.current.paused || document.hidden)
-        slow = { since: now, frames: 0 };
-      else if (++slow.frames && now - slow.since > 10_000) {
-        if ((slow.frames * 1000) / (now - slow.since) < 40) offerLowGraphics();
+      const autoFallback = isIPad() && !hasSavedGraphics() && latest.current.graphics === 'high';
+      const watchPhase = autoFallback
+        ? latest.current.phase !== 'garage'
+        : latest.current.phase === 'round';
+      if (!watchPhase || latest.current.paused || document.hidden) slow = { since: now, frames: 0 };
+      else if (!slow.since) slow = { since: now, frames: 1 };
+      else if (++slow.frames && now - slow.since > (autoFallback ? 4_000 : 10_000)) {
+        const fps = (slow.frames * 1000) / (now - slow.since);
+        if (fps < (autoFallback ? 42 : 40)) {
+          if (autoFallback) switchToLowGraphics();
+          else offerLowGraphics();
+        }
         slow = { since: now, frames: 0 };
       }
       last = now;
@@ -482,6 +484,23 @@ export function useGameState() {
   }
   function toast(text: string, bad = false) {
     setNotice({ text, bad, id: performance.now() });
+  }
+  /** On an iPad without a saved choice, step down automatically if high graphics cannot hold frame rate. */
+  function switchToLowGraphics() {
+    if (latest.current.graphics === 'low' || hasSavedGraphics()) return;
+    updateSettings({ graphics: 'low' });
+    setNotice({
+      text: 'Switched to low graphics for smoother play.',
+      bad: false,
+      id: performance.now(),
+      action: {
+        label: 'Keep high',
+        run: () => {
+          updateSettings({ graphics: 'high' });
+          setNotice(null);
+        },
+      },
+    });
   }
   /** Ten slow seconds in a wave. It is offered once per browser and never happens by itself. */
   function offerLowGraphics() {

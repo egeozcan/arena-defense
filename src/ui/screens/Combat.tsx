@@ -7,7 +7,8 @@ import {
   overclockPhase,
   speedClearDeadline,
 } from '../../sim/strategy';
-import { prepareGarage } from '../../render/showroom-prepare';
+import { prepareGarage, releaseGarage } from '../../render/showroom-prepare';
+import { isConstrainedMemory } from '../logic/hardware';
 import { useGame } from '../game/useGame';
 import { Resources, RoundPlate, SystemBar, TypesLeft } from '../hud/TopBar';
 import { WaveBar } from '../hud/WaveBar';
@@ -25,12 +26,15 @@ import { useCoinPops } from './combat/useCoinPops';
 
 /** A running wave seen from above, including its countdown. */
 export function Combat() {
-  const { run, sim, active, progress, rescue, armed } = useGame();
+  const { run, sim, active, progress, rescue, armed, settings } = useGame();
   const [rushTitle, setRushTitle] = useState(false);
   const chain = useChain();
   const stranded = useStranded();
   useCoinPops();
-  useEffect(() => void prepareGarage(), []);
+  useEffect(() => {
+    if (settings.graphics === 'high' && !isConstrainedMemory()) void prepareGarage();
+    else void releaseGarage();
+  }, [settings.graphics]);
   const rush = !!sim && active && sim.rhythm.active(sim.tick);
   const seconds = sim?.secondsLeft ?? 180;
   const late = seconds <= 10 ? 'is-last' : seconds <= 30 ? 'is-late' : '';
@@ -56,9 +60,10 @@ export function Combat() {
     (contractId === 'iron_discipline' && (sim?.abilitiesUsed ?? 0) > 0) ||
     (contractId === 'compact_crew' &&
       (sim?.vehicles.length ?? 0) > contractCap(activeRun.mode, activeRun.round));
-  const surgePhase = sim && hasDirective(sim.run, 'overclock_burst')
-    ? overclockPhase({ ...sim.run, tick: sim.tick })
-    : 0;
+  const surgePhase =
+    sim && hasDirective(sim.run, 'overclock_burst')
+      ? overclockPhase({ ...sim.run, tick: sim.tick })
+      : 0;
   const showStrip = active && (conds.length > 0 || !!contractInfo || surgePhase !== 0);
 
   return (
@@ -75,7 +80,10 @@ export function Combat() {
             <div className="combat-badges" aria-label="Active conditions and contract">
               {conds.map((c) => (
                 <span key={c} className={`combat-badge plate is-${c}`}>
-                  <Icon name={c === 'crosswind' ? 'wind' : c === 'updraft' ? 'height' : 'alert'} size=".8125rem" />
+                  <Icon
+                    name={c === 'crosswind' ? 'wind' : c === 'updraft' ? 'height' : 'alert'}
+                    size=".8125rem"
+                  />
                   {conditionBadge(c, plan?.windDir ?? 1)}
                 </span>
               ))}
@@ -99,7 +107,9 @@ export function Combat() {
                 </span>
               )}
               {surgePhase !== 0 && (
-                <span className={`combat-badge plate ${surgePhase > 0 ? 'is-surge' : 'is-fatigue'}`}>
+                <span
+                  className={`combat-badge plate ${surgePhase > 0 ? 'is-surge' : 'is-fatigue'}`}
+                >
                   <Icon name="boost" size=".8125rem" />
                   {surgePhase > 0
                     ? `Surge ${Math.max(1, Math.ceil((1320 - (sim?.tick ?? 0)) / 60))}s`

@@ -34,7 +34,7 @@ import {
 } from './finale-layout';
 import { EDGE, StageSet } from './finale-set';
 import { VehicleModel } from './models';
-import { useCalm } from './motion';
+import { useCalm, useQuality } from './motion';
 import { Picture, STAGE, type Look } from './Picture';
 import { SkyDome, type SkyMood } from './SkyDome';
 import type { Vec } from './vehicle-parts';
@@ -146,6 +146,7 @@ function StageLight({
   finale: boolean;
   cue: unknown;
 }) {
+  const rich = useQuality() === 'high';
   const sun = useRef<DirectionalLight>(null);
   const [x, y, z] = mood.sun;
   // Higher than the painted sun: shadows stay long without running out of the picture.
@@ -154,8 +155,9 @@ function StageLight({
   const drawn = useRef(0);
   useLayoutEffect(() => {
     drawn.current = 0;
-  }, [cue, reach]);
+  }, [cue, reach, rich]);
   useFrame(() => {
+    if (!rich) return;
     const { shadow } = sun.current!;
     shadow.autoUpdate = !finale;
     shadow.needsUpdate = finale && drawn.current++ < 4;
@@ -171,7 +173,7 @@ function StageLight({
         position={[x * 40 + 14, lift * 40, z * 26]}
         color={finale ? '#ffb765' : '#ffdf9e'}
         intensity={finale ? 4.8 : 5.9}
-        castShadow
+        castShadow={rich}
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-reach}
         // The bales and the duck stand further out on this side.
@@ -415,6 +417,7 @@ export function CinematicStage({
 }
 
 function TitleAir({ lens, sun }: { lens: Lens; sun: Vec }) {
+  const rich = useQuality() === 'high';
   const floaters = useMemo(() => titleBalloons(lens), [lens]);
   const dust = useMemo<Volume>(
     () => ({ min: [lens.x - 3.5, 0.3, -5], size: [8.5, 2.3, lens.z] }),
@@ -424,12 +427,13 @@ function TitleAir({ lens, sun }: { lens: Lens; sun: Vec }) {
     <>
       {/* Their shades would lie about on the ground far from anything that could cast them. */}
       <Balloons floaters={floaters} sun={sun} shadows={false} />
-      <Motes volume={dust} count={46} hue="#ffd98c" />
+      <Motes volume={dust} count={rich ? 46 : 16} hue="#ffd98c" />
     </>
   );
 }
 
 function Festivities({ plan, lens, sun }: { plan: Plan; lens: Lens; sun: Vec }) {
+  const rich = useQuality() === 'high';
   const props = useMemo(() => {
     const xs = plan.points.map((p) => p.x),
       zs = plan.points.map((p) => p.z),
@@ -489,9 +493,9 @@ function Festivities({ plan, lens, sun }: { plan: Plan; lens: Lens; sun: Vec }) 
       </mesh>
       <Bunting lines={props.lines} sun={sun} />
       <Balloons floaters={props.floaters} sun={sun} shadows={false} />
-      <Confetti count={900} volume={props.paper} sun={sun} />
+      <Confetti count={rich ? 900 : 220} volume={props.paper} sun={sun} />
       <Shafts beams={props.beams} hue="#ffcf80" strength={0.12} />
-      <Motes volume={props.paper} count={70} hue="#ffd58a" />
+      <Motes volume={props.paper} count={rich ? 70 : 20} hue="#ffd58a" />
     </>
   );
 }

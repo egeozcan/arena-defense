@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { arenaFor, canPlace, type OwnedVehicle, type Run } from '../../sim/data';
 import { ArenaScene } from '../../render/ArenaScene';
 import { useGame } from '../game/useGame';
@@ -58,6 +58,19 @@ export function World() {
   const safeArea = useMemo(() => safeAreaFor(view, rem), [view, rem]);
   const calm = reducedMotion(game.settings);
   const aiming = game.placing !== null || game.armed !== null;
+  // Keep callback identities stable across the 10 Hz HUD clock ticks so ArenaScene doesn't re-render.
+  const latest = useRef(game);
+  latest.current = game;
+  const handlers = useMemo(
+    () => ({
+      onPlace: (x: number, z: number) => latest.current.place(x, z),
+      onVehicle: (id: number) => latest.current.vehicleClick(id),
+      onVehicleHover: (id: number | null) => latest.current.setHovered(id),
+      onPoint: (x: number, z: number) => latest.current.point(x, z),
+      onGust: (dx: number, dz: number) => latest.current.gust(dx, dz),
+    }),
+    [],
+  );
   return (
     <div
       className={`world ${aiming ? 'is-aiming' : ''} ${phase === 'over' ? 'is-lost' : ''}`}
@@ -87,11 +100,11 @@ export function World() {
         driverId={driverId}
         driverInput={game.driverControls.input}
         driverFocus={game.driverControls.focus}
-        onPlace={game.place}
-        onVehicle={game.vehicleClick}
-        onVehicleHover={(id) => game.setHovered(id)}
-        onPoint={game.point}
-        onGust={game.gust}
+        onPlace={handlers.onPlace}
+        onVehicle={handlers.onVehicle}
+        onVehicleHover={handlers.onVehicleHover}
+        onPoint={handlers.onPoint}
+        onGust={handlers.onGust}
         armed={active ? game.armed : null}
       />
       {!title && driverId === null && <div className="world-vignette" />}

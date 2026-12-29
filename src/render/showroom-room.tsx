@@ -10,6 +10,7 @@ import {
   workshopAtlas,
   type Work,
 } from './showroom-atlas';
+import { useQuality } from './motion';
 import { type Deck, deckMaterial } from './showroom-deck';
 import { Kit, STEEL, workshopMaterial } from './showroom-kit';
 import { lampLight } from './showroom-light';
@@ -101,6 +102,7 @@ export interface Room {
 export function* buildRoom(
   gl: WebGLRenderer,
   keep: <T extends { dispose(): void }>(thing: T) => T,
+  rich = true,
 ): Work<Room> {
   const hard = lampLight(BLOCKERS, false),
     soft = lampLight(BLOCKERS, true);
@@ -115,11 +117,12 @@ export function* buildRoom(
     plinth: keep(yield* plinth().build(hard)),
   };
 
-  const atlas = workshopAtlas(gl),
-    art = floorArt(gl, FOOTPRINTS),
-    brick = brickTexture(gl),
-    concrete = concreteTexture(gl),
-    plate = plateTexture(gl);
+  const scale = rich ? 1 : 0.5;
+  const atlas = workshopAtlas(gl, scale),
+    art = floorArt(gl, FOOTPRINTS, scale),
+    brick = brickTexture(gl, scale),
+    concrete = concreteTexture(gl, scale),
+    plate = plateTexture(gl, scale);
   const paintings = [atlas, art, brick, concrete, plate];
   for (const { texture } of paintings) keep(texture);
   yield;
@@ -149,8 +152,9 @@ export function* buildRoom(
 
 /** The disc that turns under the vehicle. Its top is y = 0. */
 export function Plate({ texture, deck }: { texture: Texture; deck: Deck }) {
+  const rich = useQuality() === 'high';
   const bolts = useRef<InstancedMesh>(null);
-  const material = useMemo(() => deckMaterial(texture, deck), [texture, deck]);
+  const material = useMemo(() => deckMaterial(texture, deck, rich), [texture, deck, rich]);
   useEffect(() => () => material.dispose(), [material]);
   useLayoutEffect(() => {
     const dummy = new Object3D();

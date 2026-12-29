@@ -25,9 +25,10 @@ const OFFSTAGE: View = { kind: 'harvester', working: false, still: true, drop: f
  */
 export class Studio {
   /** Builds the garage. Run it in slices, or `enter` does the rest. */
-  readonly work = new Slicer(this.build());
+  readonly work: Slicer;
   /** Freed, or its graphics context was lost. */
   closed = false;
+  readonly rich: boolean;
   private canvas = document.createElement('canvas');
   private root = createRoot(this.canvas);
   private room: Room | null = null;
@@ -42,7 +43,9 @@ export class Studio {
   private hurry = false;
   private still = false;
 
-  constructor() {
+  constructor(rich = true) {
+    this.rich = rich;
+    this.work = new Slicer(this.build());
     this.canvas.style.display = 'block';
     // The room's pictures exist on the graphics card only, so a lost context means a new garage.
     this.canvas.addEventListener('webglcontextrestored', this.renew);
@@ -110,8 +113,8 @@ export class Studio {
     const area = this.host?.getBoundingClientRect();
     this.root
       .configure({
-        shadows: 'percentage',
-        dpr: [1, 1.5],
+        shadows: this.rich ? 'percentage' : false,
+        dpr: this.rich ? [1, 1.5] : 1,
         // Keeps the paint's colour in bright light, where the usual curve turns it pale.
         gl: { antialias: true, toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 0.92 },
         frameloop: !this.host ? 'never' : this.still ? 'demand' : 'always',
@@ -161,14 +164,15 @@ export class Studio {
     this.programs = gl.info.programs as Program[];
     yield;
     const inTime = lettered;
-    const room = (this.room = yield* buildRoom(gl, (thing) => this.own(thing)));
+    const room = (this.room = yield* buildRoom(gl, (thing) => this.own(thing), this.rich));
     if (!inTime) void letteringReady.then(() => this.letter(room));
 
     // What is left warms up the graphics card. In a hurry the first real frame does that.
     const known = new Set<THREE.Object3D>();
+    const offstage: View = { ...OFFSTAGE, quality: this.rich ? 'high' : 'low' };
     for (const [i, piece] of [<group key="room" />, ...REHEARSAL].entries()) {
       if (this.hurry) return;
-      flushSync(() => this.render(OFFSTAGE, piece));
+      flushSync(() => this.render(offstage, piece));
       yield;
       const drawn: Drawable[] = [];
       store.getState().scene.traverseVisible((object: Drawable) => {
@@ -193,7 +197,7 @@ export class Studio {
       if (this.hurry) return;
       gl.compile(object, camera, scene);
       yield* this.settle(gl);
-      if (object.isMesh && object.castShadow) {
+      if (this.rich && object.isMesh && object.castShadow) {
         this.compileShadow(object as THREE.Mesh, state);
         yield* this.settle(gl);
       }
@@ -305,8 +309,12 @@ function caughtUp(gl: THREE.WebGLRenderer, programs: Program[] = []) {
 let studio: Studio | null = null;
 
 /** The one studio, new if there is none. */
-export function openStudio() {
-  if (!studio || studio.closed) studio = new Studio();
+export function openStudio(rich = true) {
+  if (studio && !studio.closed && !studio.onScreen && studio.rich !== rich) {
+    studio.close();
+    studio = null;
+  }
+  if (!studio || studio.closed) studio = new Studio(rich);
   return studio;
 }
 

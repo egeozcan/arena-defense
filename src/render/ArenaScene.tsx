@@ -1,4 +1,4 @@
-import { Suspense, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, Suspense, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { Group, Object3D, OrthographicCamera, Plane, Vector2, Vector3 } from 'three';
@@ -321,6 +321,7 @@ function ActiveVehicle({
   interpolation,
   cockpit,
   overview,
+  rich,
   scales,
   outline,
   input,
@@ -328,6 +329,7 @@ function ActiveVehicle({
 }: {
   /** Seen from above, where broad shapes read better than fine ones. */
   overview: boolean;
+  rich: boolean;
   outline: FleetOutline;
   scales: VehicleScales;
   input: { current: DriverInput };
@@ -396,18 +398,21 @@ function ActiveVehicle({
             mark={markOf(sim.vehicles, id)}
           />
         </group>
-        <CloseUp shown={!overview}>
-          {(!cockpit || switches) && (
-            <VehicleModel
-              kind={v.kind}
-              vehicle={v}
-              sim={sim}
-              interpolation={interpolation}
-              cockpit={cockpit}
-              scales={!overview && !cockpit ? scales : undefined}
-            />
-          )}
-        </CloseUp>
+        {(!overview || rich) && (
+          <CloseUp shown={!overview}>
+            {(!cockpit || switches) && (
+              <VehicleModel
+                kind={v.kind}
+                vehicle={v}
+                sim={sim}
+                interpolation={interpolation}
+                cockpit={cockpit}
+                active={!overview}
+                scales={!overview && !cockpit ? scales : undefined}
+              />
+            )}
+          </CloseUp>
+        )}
       </group>
       {cockpit && (
         <group ref={cab}>
@@ -632,9 +637,11 @@ function Scene(props: Props) {
                       mark={markOf(shown, v.id)}
                     />
                   </Sized>
-                  <CloseUp shown={false}>
-                    <VehicleModel kind={v.kind} upgrades={v.upgrades} />
-                  </CloseUp>
+                  {rich && (
+                    <CloseUp shown={false}>
+                      <VehicleModel kind={v.kind} upgrades={v.upgrades} active={false} />
+                    </CloseUp>
+                  )}
                   {v.id === selected && <Selection range={vehicleStats(v, run).range} />}
                 </group>
               );
@@ -686,6 +693,7 @@ function Scene(props: Props) {
                 through={armed === 'pitchfork' || armed === 'gust'}
                 cockpit={props.driverId === v.id}
                 overview={overview}
+                rich={rich}
                 scales={scales}
                 outline={outline}
                 input={props.driverInput}
@@ -778,7 +786,7 @@ function Scene(props: Props) {
     </>
   );
 }
-export function ArenaScene(props: Props) {
+export const ArenaScene = memo(function ArenaScene(props: Props) {
   return (
     <Canvas
       frameloop={props.frozen ? 'never' : 'always'}
@@ -805,4 +813,4 @@ export function ArenaScene(props: Props) {
       </Suspense>
     </Canvas>
   );
-}
+});

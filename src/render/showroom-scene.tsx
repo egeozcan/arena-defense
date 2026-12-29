@@ -4,7 +4,7 @@ import { PerspectiveCamera } from '@react-three/drei';
 import { Fog, type Group, type SpotLight } from 'three';
 import { type PathName, PATHS, type VehicleKind } from '../sim/data';
 import { VehicleModel } from './models';
-import { QualityContext, type Quality } from './motion';
+import { QualityContext, useQuality, type Quality } from './motion';
 import { GARAGE, Picture, type Look } from './Picture';
 import { DustPuff, LightShafts, Motes, Puffs, Vignette } from './showroom-air';
 import { glowTexture } from './showroom-atlas';
@@ -157,6 +157,7 @@ function VehicleStand({
  * cool rim from the door and a warm kick opposite.
  */
 function Lights({ stage }: { stage: RefObject<Stage> }) {
+  const rich = useQuality() === 'high';
   const lights = useRef<Group>(null);
   const lit = useRef<Float32Array>(null);
   // The beams open just far enough for the vehicle: a crane needs far more than
@@ -188,7 +189,7 @@ function Lights({ stage }: { stage: RefObject<Stage> }) {
           decay={0}
           intensity={10.4}
           color="#ffe9c6"
-          castShadow
+          castShadow={rich}
           shadow-mapSize={[2048, 2048]}
           shadow-bias={-0.0002}
           shadow-normalBias={0.02}

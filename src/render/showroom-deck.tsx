@@ -169,7 +169,7 @@ const reflection = /* glsl */ `
   }`;
 
 /** Dark polished tread plate: it takes the shade of the vehicle and holds a picture of its foot. */
-export function deckMaterial(map: Texture, deck: Deck) {
+export function deckMaterial(map: Texture, deck: Deck, rich = true) {
   const material = new MeshStandardMaterial({
     map,
     // Oiled steel under warm lamps: cool enough that they do not turn it brown, and just pale
@@ -200,13 +200,17 @@ export function deckMaterial(map: Texture, deck: Deck) {
         `#include <common>
         varying vec2 vDeck; varying vec3 vDeckW, vAcross, vDown;
         uniform sampler2D uUnder; uniform float uGrounded;
-        uniform sampler2D uMirror; uniform highp sampler2D uMirrorDepth;
-        uniform mat4 uMirrorPlace, uMirrorBack; uniform float uMirrorOn;
+        ${
+          rich
+            ? `uniform sampler2D uMirror; uniform highp sampler2D uMirrorDepth;
+        uniform mat4 uMirrorPlace, uMirrorBack; uniform float uMirrorOn;`
+            : ''
+        }
         ${treads}`,
       )
       .replace(
         '#include <shadowmap_pars_fragment>',
-        `#include <shadowmap_pars_fragment>\n${softBox}\n${reflection}`,
+        `#include <shadowmap_pars_fragment>\n${rich ? `${softBox}\n${reflection}` : 'float keyLight = 1.0;'}`,
       )
       .replace(
         '#include <map_fragment>',
@@ -222,15 +226,16 @@ export function deckMaterial(map: Texture, deck: Deck) {
         float open = mix(1.0, texture2D(uUnder, vDeck / ${(SPAN * 2).toFixed(1)} + 0.5).r, uGrounded);
         // Shade is never plain black: it leans to blue, and light creeps in from its edge.
         diffuseColor.rgb *= mix(vec3(0.035, 0.045, 0.085), vec3(1.0), open);
-        keyLight = softShade();`,
+        ${rich ? 'keyLight = softShade();' : ''}`,
       )
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
         normal = normalize(normal - plain * 0.55 * (tread.y * normalize(vAcross) + tread.z * normalize(vDown)));`,
       )
-      .replace('#include <lights_fragment_begin>', keyed)
-      .replace(
+      .replace('#include <lights_fragment_begin>', keyed);
+    if (rich)
+      shader.fragmentShader = shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `if (uMirrorOn > 0.0) {
           vec4 place = uMirrorPlace * vec4(vDeckW, 1.0);
@@ -248,7 +253,7 @@ export function deckMaterial(map: Texture, deck: Deck) {
         #include <opaque_fragment>`,
       );
   };
-  material.customProgramCacheKey = () => 'deck';
+  material.customProgramCacheKey = () => `deck${rich}`;
   return material;
 }
 
@@ -280,8 +285,12 @@ const height = () =>
  */
 const RINGS = 13,
   SPOKES = 11;
-const openness = () =>
-  new ShaderMaterial({
+const openness = (rich: boolean) => {
+  const rings = rich ? RINGS : 8;
+  const spokes = rich ? SPOKES : 7;
+  const seamSamples = rich ? 18 : 8;
+  const grow = rich ? 1.36 : 1.62;
+  return new ShaderMaterial({
     depthTest: false,
     depthWrite: false,
     uniforms: { uLow: { value: null as Texture | null } },
@@ -293,51 +302,56 @@ const openness = () =>
       void main() {
         float kept = 0.0, inner = 0.0, outer = 0.05;
         float turn = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) * 6.2832;
-        for (int ring = 0; ring < ${RINGS}; ring++) {
+        for (int ring = 0; ring < ${rings}; ring++) {
           float d = (inner + outer) * 0.5;
-          float area = 3.14159 * (outer * outer - inner * inner) / ${SPOKES}.0;
-          for (int i = 0; i < ${SPOKES}; i++) {
-            float a = turn + float(ring) * 0.9 + float(i) * ${((Math.PI * 2) / SPOKES).toFixed(5)};
+          float area = 3.14159 * (outer * outer - inner * inner) / ${spokes}.0;
+          for (int i = 0; i < ${spokes}; i++) {
+            float a = turn + float(ring) * 0.9 + float(i) * ${((Math.PI * 2) / spokes).toFixed(5)};
             vec4 part = texture2D(uLow, vUv + vec2(cos(a), sin(a)) * d / ${(SPAN * 2).toFixed(1)});
             float h = max(part.r, 0.06), r2 = h * h + d * d;
             // Shade a little deeper than true: high parts still count for something.
             kept += part.a * min(area * h * h / (3.14159 * r2 * r2), 0.12) * 2.2;
           }
           inner = outer;
-          outer *= 1.36;
+          outer *= ${grow};
         }
         // Where something stands on the deck a dark seam holds the two together.
         float seam = 0.0;
-        for (int i = 0; i < 18; i++) {
+        for (int i = 0; i < ${seamSamples}; i++) {
           float a = turn + float(i) * 2.39996, d = 0.028 * sqrt(float(i) + 0.5);
           vec4 part = texture2D(uLow, vUv + vec2(cos(a), sin(a)) * d / ${(SPAN * 2).toFixed(1)});
-          seam += part.a * exp(-part.r * part.r * 60.0) / 18.0;
+          seam += part.a * exp(-part.r * part.r * 60.0) / ${seamSamples}.0;
         }
         gl_FragColor = vec4(vec3(pow(clamp(1.0 - kept, 0.0, 1.0), 2.7) * (1.0 - 0.96 * min(seam * 2.4, 1.0))), 1.0);
       }`,
   });
+};
 
 /** Looks at the vehicle from under the deck, once for every change to it. */
 class Underside {
-  private readonly low = new WebGLRenderTarget(512, 512, {
-    type: HalfFloatType,
-    minFilter: LinearFilter,
-    magFilter: LinearFilter,
-  });
-  readonly open = new WebGLRenderTarget(512, 512, {
-    depthBuffer: false,
-    generateMipmaps: true,
-    minFilter: LinearMipmapLinearFilter,
-    magFilter: LinearFilter,
-  });
+  private readonly low: WebGLRenderTarget;
+  readonly open: WebGLRenderTarget;
   private readonly height = height();
-  private readonly weigh = openness();
+  private readonly weigh: ShaderMaterial;
   private readonly camera = new OrthographicCamera(-SPAN, SPAN, SPAN, -SPAN, 0, 8);
   private readonly scene = new Scene();
   private readonly flat = new Scene();
   private readonly quad: Mesh;
 
-  constructor() {
+  constructor(rich = true) {
+    const res = rich ? 512 : 256;
+    this.low = new WebGLRenderTarget(res, res, {
+      type: HalfFloatType,
+      minFilter: LinearFilter,
+      magFilter: LinearFilter,
+    });
+    this.open = new WebGLRenderTarget(res, res, {
+      depthBuffer: false,
+      generateMipmaps: true,
+      minFilter: LinearMipmapLinearFilter,
+      magFilter: LinearFilter,
+    });
+    this.weigh = openness(rich);
     this.scene.overrideMaterial = this.height;
     this.scene.matrixWorldAutoUpdate = false;
     const cover = new BufferGeometry();
@@ -473,15 +487,15 @@ export function Grounding({
   hull: () => unknown;
 }) {
   const rich = useQuality() === 'high';
-  const under = useMemo(() => new Underside(), []),
-    mirror = useMemo(() => new Mirror(), []);
-  const seen = useMemo<{ hull: unknown }>(() => ({ hull: null }), [vehicle]);
+  const under = useMemo(() => new Underside(rich), [rich]),
+    mirror = useMemo(() => (rich ? new Mirror() : null), [rich]);
+  const seen = useMemo<{ hull: unknown }>(() => ({ hull: null }), [vehicle, rich]);
   useEffect(
     () => () => {
       deck.uUnder.value = deck.uMirror.value = deck.uMirrorDepth.value = null;
       deck.uGrounded.value = deck.uMirrorOn.value = 0;
       under.dispose();
-      mirror.dispose();
+      mirror?.dispose();
     },
     [deck, under, mirror],
   );
@@ -498,12 +512,12 @@ export function Grounding({
       under.take(gl, body);
       body.position.y = y;
       body.updateWorldMatrix(true, true);
-      body.traverse((o) => o.layers.enable(MIRRORED));
+      if (rich) body.traverse((o) => o.layers.enable(MIRRORED));
       deck.uUnder.value = under.open.texture;
     }
     deck.uGrounded.value = Math.exp(-body.position.y * 2.6);
     deck.uMirrorOn.value = rich ? 1 : 0;
-    if (!rich) return;
+    if (!rich || !mirror) return;
     mirror.film(gl, scene, camera, deck.uMirrorPlace.value);
     deck.uMirrorBack.value.copy(deck.uMirrorPlace.value).invert();
     deck.uMirror.value = mirror.picture.texture;

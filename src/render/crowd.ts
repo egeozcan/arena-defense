@@ -44,7 +44,9 @@ export class Crowd {
   private readonly at: Float32Array;
   private readonly next: Int32Array;
   private readonly order: number[] = [];
-  private readonly cells = new Int32Array(COLUMNS * COLUMNS);
+  private readonly cells = new Int32Array(COLUMNS * COLUMNS).fill(-1);
+  private readonly usedCells: Int32Array;
+  private usedCount = 0;
   private count = 0;
   private widest = 0;
 
@@ -55,12 +57,15 @@ export class Crowd {
     this.lift = new Float32Array(limit);
     this.at = new Float32Array(limit * 6);
     this.next = new Int32Array(limit);
+    this.usedCells = new Int32Array(limit);
   }
 
   begin() {
     this.count = 0;
     this.widest = 0;
-    this.cells.fill(-1);
+    const { cells, usedCells, usedCount } = this;
+    for (let i = 0; i < usedCount; i++) cells[usedCells[i]] = -1;
+    this.usedCount = 0;
   }
 
   /**
@@ -90,6 +95,7 @@ export class Crowd {
     at[i * 6 + 4] = flying ? 1 : 0;
     at[i * 6 + 5] = rank;
     const cell = this.cell(at[i * 6], at[i * 6 + 1]);
+    if (this.cells[cell] === -1) this.usedCells[this.usedCount++] = cell;
     this.next[i] = this.cells[cell];
     this.cells[cell] = i;
   }
@@ -102,6 +108,7 @@ export class Crowd {
 
   measure() {
     const { at, near, under, next, cells } = this;
+    const reachSq = REACH * REACH;
     for (let i = 0; i < this.count; i++) {
       const u = at[i * 6],
         v = at[i * 6 + 1],
@@ -111,15 +118,24 @@ export class Crowd {
       let company = 0,
         covered = 0;
       const span = Math.ceil(Math.max(REACH, r + this.widest) / CELL);
-      for (let du = -span; du <= span; du++)
-        for (let dv = -span; dv <= span; dv++)
-          for (let j = cells[this.cell(u, v, du, dv)]; j >= 0; j = next[j]) {
+      const cu = Math.floor(u / CELL),
+        cv = Math.floor(v / CELL);
+      for (let dv = -span; dv <= span; dv++) {
+        const row = ((cv + dv) & (COLUMNS - 1)) * COLUMNS;
+        for (let du = -span; du <= span; du++)
+          for (let j = cells[((cu + du) & (COLUMNS - 1)) + row]; j >= 0; j = next[j]) {
             if (j === i) continue;
-            const d = Math.hypot(at[j * 6] - u, at[j * 6 + 1] - v);
-            if (d < REACH && at[j * 6 + 4] === flying) company += 1 - d / REACH;
+            const dx = at[j * 6] - u,
+              dy = at[j * 6 + 1] - v;
+            const d2 = dx * dx + dy * dy;
             const touch = r + at[j * 6 + 3];
+            const touchSq = touch * touch;
+            if (d2 >= reachSq && d2 >= touchSq) continue;
+            const d = Math.sqrt(d2);
+            if (d < REACH && at[j * 6 + 4] === flying) company += 1 - d / REACH;
             if (at[j * 6 + 2] > w && d < touch) covered += 1 - d / touch;
           }
+      }
       near[i] = company;
       under[i] = covered;
     }
@@ -132,34 +148,58 @@ export class Crowd {
     for (let i = 0; i < this.count; i++) order[i] = i;
     const nearness = (i: number) => at[i * 6 + 2] + Math.max(0, at[i * 6 + 5]) * LOYALTY;
     order.sort((a, b) => nearness(b) - nearness(a));
-    const around = (i: number, visit: (j: number, apart: number, touch: number) => void) => {
-      const span = Math.ceil(((at[i * 6 + 3] + this.widest) * 1.4) / CELL);
-      for (let du = -span; du <= span; du++)
-        for (let dv = -span; dv <= span; dv++)
-          for (let j = cells[this.cell(at[i * 6], at[i * 6 + 1], du, dv)]; j >= 0; j = next[j])
-            if (j !== i)
-              visit(
-                j,
-                Math.hypot(at[j * 6] - at[i * 6], at[j * 6 + 1] - at[i * 6 + 1]),
-                at[i * 6 + 3] + at[j * 6 + 3],
-              );
-    };
     front.fill(0);
-    for (const i of order) {
+    for (let oi = 0; oi < this.count; oi++) {
+      const i = order[oi];
       let free = at[i * 6 + 5] >= 0;
-      around(i, (j, apart, touch) => {
-        if (front[j] && apart < touch * APART) free = false;
-      });
+      if (free) {
+        const u = at[i * 6],
+          v = at[i * 6 + 1],
+          r = at[i * 6 + 3];
+        const span = Math.ceil(((r + this.widest) * APART) / CELL);
+        const cu = Math.floor(u / CELL),
+          cv = Math.floor(v / CELL);
+        outer: for (let dv = -span; dv <= span; dv++) {
+          const row = ((cv + dv) & (COLUMNS - 1)) * COLUMNS;
+          for (let du = -span; du <= span; du++)
+            for (let j = cells[((cu + du) & (COLUMNS - 1)) + row]; j >= 0; j = next[j]) {
+              if (j === i || !front[j]) continue;
+              const dx = at[j * 6] - u,
+                dy = at[j * 6 + 1] - v;
+              const lim = (r + at[j * 6 + 3]) * APART;
+              if (dx * dx + dy * dy < lim * lim) {
+                free = false;
+                break outer;
+              }
+            }
+        }
+      }
       front[i] = +free;
     }
-    for (const i of order) {
+    for (let oi = 0; oi < this.count; oi++) {
+      const i = order[oi];
       lift[i] = 0;
-      if (front[i])
-        around(i, (j, apart, touch) => {
-          const nearer = at[j * 6 + 2] - at[i * 6 + 2];
-          if (!front[j] && apart < touch * 1.4 && nearer > 0)
-            lift[i] = Math.max(lift[i], nearer + 0.1);
-        });
+      if (!front[i]) continue;
+      const u = at[i * 6],
+        v = at[i * 6 + 1],
+        w = at[i * 6 + 2],
+        r = at[i * 6 + 3];
+      const span = Math.ceil(((r + this.widest) * 1.4) / CELL);
+      const cu = Math.floor(u / CELL),
+        cv = Math.floor(v / CELL);
+      for (let dv = -span; dv <= span; dv++) {
+        const row = ((cv + dv) & (COLUMNS - 1)) * COLUMNS;
+        for (let du = -span; du <= span; du++)
+          for (let j = cells[((cu + du) & (COLUMNS - 1)) + row]; j >= 0; j = next[j]) {
+            if (j === i || front[j]) continue;
+            const nearer = at[j * 6 + 2] - w;
+            if (nearer <= 0) continue;
+            const dx = at[j * 6] - u,
+              dy = at[j * 6 + 1] - v;
+            const lim = (r + at[j * 6 + 3]) * 1.4;
+            if (dx * dx + dy * dy < lim * lim) lift[i] = Math.max(lift[i], nearer + 0.1);
+          }
+      }
     }
   }
 }

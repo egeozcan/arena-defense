@@ -11,6 +11,7 @@ import {
   SRGBColorSpace,
   WebGLCubeRenderTarget,
 } from 'three';
+import { useQuality } from './motion';
 
 /** What stands still around the arena, as seen from its middle. For mirrors and puddles. */
 export const surroundings = {
@@ -27,8 +28,9 @@ const SIZE = 512;
  * Vehicles and balloons stay out of the picture, or their ghosts would stay in it.
  */
 export function Surroundings({ height = 2.4 }: { height?: number }) {
+  const size = useQuality() === 'high' ? SIZE : SIZE / 2;
   const camera = useMemo(() => {
-    const target = new WebGLCubeRenderTarget(SIZE, {
+    const target = new WebGLCubeRenderTarget(size, {
       minFilter: LinearMipmapLinearFilter,
       magFilter: LinearFilter,
       generateMipmaps: true,
@@ -40,7 +42,7 @@ export function Surroundings({ height = 2.4 }: { height?: number }) {
     const cube = new CubeCamera(0.3, 320, target);
     cube.position.set(0, height, 0);
     return cube;
-  }, [height]);
+  }, [height, size]);
   const progress = useMemo(() => ({ frame: -4 }), [camera]);
   useEffect(() => {
     surroundings.ready.value = 0;

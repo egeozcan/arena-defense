@@ -46,6 +46,7 @@ export const VehicleModel = memo(function VehicleModel({
   cockpit = false,
   scales,
   onShow = !vehicle,
+  active = true,
 }: {
   kind: VehicleKind;
   upgrades?: VehicleUpgrades;
@@ -60,6 +61,8 @@ export const VehicleModel = memo(function VehicleModel({
   scales?: VehicleScales;
   /** It stands still to be looked at. Without a vehicle in play that is what it is for. */
   onShow?: boolean;
+  /** False while tucked away inside `CloseUp`: skips per-frame rig animation. */
+  active?: boolean;
 }) {
   const lastTime = useRef<number | null>(null);
   const rotor = useRef({ speed: 0, angle: 0 });
@@ -115,6 +118,7 @@ export const VehicleModel = memo(function VehicleModel({
     if (cockpit && root.current) return rearView(root.current);
   }, deps);
   useFrame(({ clock, frameloop }) => {
+    if (!active) return;
     const alpha = interpolation?.current ?? 1;
     const t = sim ? sim.effectTick / 60 : frameloop === 'demand' ? 0 : clock.elapsedTime;
     const cycle = kind === 'baler' ? 45 : kind === 'sprayer' ? 20 : 60;

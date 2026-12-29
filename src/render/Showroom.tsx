@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } fro
 import type { VehicleKind } from '../sim/data';
 import type { Quality } from './motion';
 import type { FreeArea } from './showroom-camera';
-import { openStudio, type Studio } from './showroom-studio';
+import { isConstrainedMemory } from '../ui/logic/hardware';
+import { closeStudio, openStudio, type Studio } from './showroom-studio';
 import type { VehicleUpgrades } from './vehicle-appearance';
 
 export type { FreeArea } from './showroom-camera';
@@ -54,17 +55,21 @@ export function Showroom({
   const [swapped, setSwapped] = useState(false);
   if (!swapped && first.current !== kind) setSwapped(true);
 
+  const rich = quality !== 'low';
   const [life, renew] = useReducer((count: number) => count + 1, 0);
   useLayoutEffect(() => {
     const element = host.current!;
-    const garage = openStudio();
+    const garage = openStudio(rich);
     garage.enter(element, renew);
     studio.current = garage;
     return () => {
       garage.leave(element);
       studio.current = null;
+      // On low quality or memory-constrained devices (e.g. iPads), free the second WebGL context
+      // immediately when leaving the garage instead of keeping ~80 MB resident during combat.
+      if (!rich || isConstrainedMemory()) closeStudio();
     };
-  }, [life]);
+  }, [life, rich]);
   useLayoutEffect(() => {
     studio.current?.show({
       kind,

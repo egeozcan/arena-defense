@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { OwnedVehicle, VehicleKind } from '../../sim/data';
 import { footprint } from '../../sim/data';
-import { prepareGarage } from '../../render/showroom-prepare';
+import { prepareGarage, releaseGarage } from '../../render/showroom-prepare';
 import { screenPoint } from '../../render/screen-point';
+import { isConstrainedMemory } from '../logic/hardware';
 import { useGame } from '../game/useGame';
 import { FleetRail, GoesFor, type FleetState } from '../hud/FleetRail';
 import { ARENA_NAMES, MODE_NAMES, Resources, RoundPlate, SystemBar } from '../hud/TopBar';
@@ -42,7 +43,10 @@ export function Deploy() {
   /** Below 960 px the two side panels share the screen. */
   const [side, setSide] = useState<'wave' | 'fleet' | null>('wave');
 
-  useEffect(() => void prepareGarage(), []);
+  useEffect(() => {
+    if (game.settings.graphics === 'high' && !isConstrainedMemory()) void prepareGarage();
+    else void releaseGarage();
+  }, [game.settings.graphics]);
 
   // The coins fly once the vehicle stands on the floor.
   const bought = useRef<OwnedVehicle | null>(null);

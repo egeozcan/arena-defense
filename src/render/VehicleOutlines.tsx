@@ -234,15 +234,49 @@ export class FleetOutline {
     toward.crossVectors(right, up);
     group.updateWorldMatrix(true, false);
     corner.setFromMatrixPosition(group.matrixWorld);
+    const rx = right.x,
+      ry = right.y,
+      rz = right.z;
+    const ux = up.x,
+      uy = up.y,
+      uz = up.z;
+    const tx = toward.x,
+      ty = toward.y,
+      tz = toward.z;
+    const cx = corner.x,
+      cy = corner.y,
+      cz = corner.z;
     for (const [id, { parts, model }] of this.ringed) {
       // The renderer has not walked the scene yet. Use this frame's bones for both passes.
       model.updateWorldMatrix(true, true);
       map.vehicle(id);
       for (const part of parts) {
         const dots = surfaceDots(part.geometry);
+        const e = part.matrixWorld.elements;
+        const m0 = e[0],
+          m1 = e[1],
+          m2 = e[2],
+          m4 = e[4],
+          m5 = e[5],
+          m6 = e[6],
+          m8 = e[8],
+          m9 = e[9],
+          m10 = e[10],
+          m12 = e[12] - cx,
+          m13 = e[13] - cy,
+          m14 = e[14] - cz;
         for (let i = 0; i < dots.length; i += 3) {
-          centre.fromArray(dots, i).applyMatrix4(part.matrixWorld).sub(corner);
-          map.dot(centre.dot(right), centre.dot(up), centre.dot(toward));
+          const x = dots[i],
+            y = dots[i + 1],
+            z = dots[i + 2];
+          const wx = m0 * x + m4 * y + m8 * z + m12;
+          const wy = m1 * x + m5 * y + m9 * z + m13;
+          const wz = m2 * x + m6 * y + m10 * z + m14;
+          map.dot(
+            wx * rx + wy * ry + wz * rz,
+            wx * ux + wy * uy + wz * uz,
+            wx * tx + wy * ty + wz * tz,
+          );
         }
       }
     }
@@ -256,8 +290,7 @@ export class FleetOutline {
     this.texture.dispose();
   }
 }
-const centre = new Vector3(),
-  corner = new Vector3(),
+const corner = new Vector3(),
   right = new Vector3(),
   up = new Vector3(),
   toward = new Vector3();

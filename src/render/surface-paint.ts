@@ -86,61 +86,66 @@ export function grains(size: number, count: number, low: number, high: number, s
   return f.map((value) => Math.min(1, Math.max(0, 0.5 + value / wide)));
 }
 
-let detail: DataTexture | undefined;
+const details = new Map<boolean, DataTexture>();
 /**
  * Four seamless reliefs in one picture, two metres wide: timber grain, straw, mineral and worn
  * metal. The shader reads one of them for both the tint and the bumps.
  */
-export function detailTexture() {
+export function detailTexture(rich = true) {
+  let detail = details.get(rich);
   if (detail) return detail;
-  const pixels = new Uint8Array(SIZE * SIZE * 4);
+  const size = rich ? SIZE : SIZE / 2;
+  const scale = size / SIZE;
+  const pixels = new Uint8Array(size * size * 4);
   const fine = lattice(8, 128, 3),
     fibre = lattice(16, 256, 5),
     warp = lattice(4, 6, 7),
     blotch = lattice(9, 9, 11),
     mottle = lattice(31, 31, 13),
-    grit = grains(SIZE, 30000, 1.6, 6, 17),
-    lumps = grains(SIZE, 2600, 5, 22, 18),
+    grit = grains(size, Math.round(30000 * scale * scale), Math.max(1, 1.6 * scale), 6 * scale, 17),
+    lumps = grains(size, Math.round(2600 * scale * scale), 5 * scale, 22 * scale, 18),
     scratch = lattice(6, 220, 19);
   // Straw is laid stalk by stalk: every stalk covers what is under it, lit along its back.
-  const straw = new Float32Array(SIZE * SIZE).fill(0.12),
+  const straw = new Float32Array(size * size).fill(0.12),
     rng = new Random(29);
-  for (let n = 0; n < 5200; n++) {
-    const [x, y] = [rng.next() * SIZE, rng.next() * SIZE],
-      long = 26 + rng.next() * 74,
+  const stalks = Math.round(5200 * scale * scale);
+  for (let n = 0; n < stalks; n++) {
+    const [x, y] = [rng.next() * size, rng.next() * size],
+      long = (26 + rng.next() * 74) * scale,
       lean = (rng.next() - 0.5) * (rng.next() < 0.2 ? 2.4 : 0.62),
-      wide = 1.1 + rng.next() * 1.5,
-      depth = 0.25 + 0.75 * (n / 5200),
+      wide = (1.1 + rng.next() * 1.5) * scale,
+      depth = 0.25 + 0.75 * (n / stalks),
       shade = 0.62 + rng.next() * 0.38;
     for (let s = 0; s < long; s += 0.8)
       for (let w = -wide; w <= wide; w += 0.8) {
-        const px = Math.floor(x + s * Math.cos(lean) - w * Math.sin(lean)) & (SIZE - 1),
-          py = Math.floor(y + s * Math.sin(lean) + w * Math.cos(lean)) & (SIZE - 1);
-        straw[py * SIZE + px] = depth * shade * (1 - 0.55 * Math.abs(w / wide) ** 2);
+        const px = Math.floor(x + s * Math.cos(lean) - w * Math.sin(lean)) & (size - 1),
+          py = Math.floor(y + s * Math.sin(lean) + w * Math.cos(lean)) & (size - 1);
+        straw[py * size + px] = depth * shade * (1 - 0.55 * Math.abs(w / wide) ** 2);
       }
   }
-  for (let y = 0; y < SIZE; y++)
-    for (let x = 0; x < SIZE; x++) {
-      const [u, v] = [x / SIZE, y / SIZE],
-        i = (y * SIZE + x) * 4;
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const [u, v] = [x / size, y / size],
+        i = (y * size + x) * 4;
       const bend = warp(u, v) * 0.12;
       const rings = 0.5 + 0.5 * Math.sin((v + bend) * Math.PI * 2 * 14);
       const crack = Math.max(0, fibre(u, v + bend * 0.3) - 0.8) * 3.4;
       const wood = 0.3 * rings + 0.42 * fine(u, v + bend) + 0.32 * fibre(u, v + bend) - crack;
-      const rough = 0.34 * blotch(u, v) + 0.33 * lumps[y * SIZE + x] + 0.33 * grit[y * SIZE + x];
-      const pit = Math.max(0, 0.24 - lumps[x * SIZE + y]) * 1.5;
+      const rough = 0.34 * blotch(u, v) + 0.33 * lumps[y * size + x] + 0.33 * grit[y * size + x];
+      const pit = Math.max(0, 0.24 - lumps[x * size + y]) * 1.5;
       const wear = 0.55 * blotch(v, u) + 0.25 * scratch(u, v) + 0.2 * mottle(u + 0.5, v);
-      [wood, straw[y * SIZE + x], rough - pit, wear].forEach((value, k) => {
+      [wood, straw[y * size + x], rough - pit, wear].forEach((value, k) => {
         pixels[i + k] = Math.min(255, Math.max(0, value * 255));
       });
     }
-  detail = new DataTexture(pixels, SIZE, SIZE, RGBAFormat);
+  detail = new DataTexture(pixels, size, size, RGBAFormat);
   detail.wrapS = detail.wrapT = RepeatWrapping;
   detail.minFilter = LinearMipmapLinearFilter;
   detail.magFilter = LinearFilter;
   detail.generateMipmaps = true;
-  detail.anisotropy = 8;
+  detail.anisotropy = rich ? 8 : 2;
   detail.needsUpdate = true;
+  details.set(rich, detail);
   return detail;
 }
 
@@ -190,10 +195,14 @@ const tint = /* glsl */ `
     vec4 near4 = texture2D(uDetail, at);
     vec4 wide4 = texture2D(uDetail, at * 0.23 + 0.37);
     float grain = dot(near4, mask);
-    vec2 along = dFdx(at), down = dFdy(at);
-    vec2 climb = vec2(
-      dot(textureGrad(uDetail, at + along, along, down), mask),
-      dot(textureGrad(uDetail, at + down, along, down), mask)) - grain;
+    #ifdef RICH_SURFACE
+      vec2 along = dFdx(at), down = dFdy(at);
+      vec2 climb = vec2(
+        dot(textureGrad(uDetail, at + along, along, down), mask),
+        dot(textureGrad(uDetail, at + down, along, down), mask)) - grain;
+    #else
+      vec2 climb = vec2(0.0);
+    #endif
     float broad = wide4.b;
     vec3 base = diffuseColor.rgb;
     // How close the nearest rim of a board or block is, in metres.
@@ -216,7 +225,11 @@ const tint = /* glsl */ `
       surfaceGloss = 0.22 * (1.0 - flake);
     } else if (isSurface(3.0)) {
       // Stalks over tufts of stalks, so it is straw from across the yard as well.
-      float tuft = textureGrad(uDetail, at * 0.4 + 0.21, along * 0.4, down * 0.4).g;
+      #ifdef RICH_SURFACE
+        float tuft = textureGrad(uDetail, at * 0.4 + 0.21, along * 0.4, down * 0.4).g;
+      #else
+        float tuft = texture2D(uDetail, at * 0.4 + 0.21).g;
+      #endif
       float stalks = grain * 0.6 + tuft * 0.4;
       vec3 under = base * vec3(0.4, 0.31, 0.22);
       base = mix(under, base * vec3(1.2, 1.17, 1.02), smoothstep(0.16, 0.66, stalks));
@@ -278,12 +291,15 @@ export function propMaterial(rich: boolean) {
     ? new MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 })
     : new MeshLambertMaterial({ vertexColors: true });
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uDetail = { value: detailTexture() };
+    shader.uniforms.uDetail = { value: detailTexture(rich) };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>${vertexHead}`)
       .replace('#include <project_vertex>', `${vertexBody}\n#include <project_vertex>`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>${fragmentHead}`)
+      .replace(
+        '#include <common>',
+        `#include <common>\n${rich ? '#define RICH_SURFACE' : ''}${fragmentHead}`,
+      )
       .replace('#include <color_fragment>', `#include <color_fragment>${tint}`);
     if (rich)
       shader.fragmentShader = shader.fragmentShader

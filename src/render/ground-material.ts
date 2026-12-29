@@ -21,11 +21,12 @@ const SIZE = 512;
 const TILE = 2.8;
 
 type Field = Float32Array;
-const field = (value: number) => new Float32Array(SIZE * SIZE).fill(value);
+const field = (size: number, value: number) => new Float32Array(size * size).fill(value);
 
 /** Drops a rounded stone on a field that wraps around. */
 function stone(
   f: Field,
+  size: number,
   x: number,
   y: number,
   r: number,
@@ -42,20 +43,30 @@ function stone(
       // Flat on top, steep at the side: a pebble, not a ball.
       const out = u * u * u * u + v * v * v * v + u * u * v * v;
       if (out >= 1) continue;
-      const i = ((y + dy) & (SIZE - 1)) * SIZE + ((x + dx) & (SIZE - 1));
+      const i = ((y + dy) & (size - 1)) * size + ((x + dx) & (size - 1));
       f[i] = Math.max(f[i], top * (0.35 + 0.65 * Math.sqrt(1 - out)));
     }
 }
-function pebbles(count: number, low: number, high: number, seed: number, bed: number) {
-  const f = field(bed),
+function pebbles(
+  size: number,
+  count: number,
+  low: number,
+  high: number,
+  seed: number,
+  bed: number,
+) {
+  const f = field(size, bed),
     rng = new Random(seed);
-  for (let n = 0; n < count; n++) {
+  const scale = size / SIZE;
+  const total = Math.max(1, Math.round(count * scale * scale));
+  for (let n = 0; n < total; n++) {
     // Small ones first, so that the large ones lie on top.
-    const r = low + (high - low) * (n / count) ** 2.2 * (0.7 + rng.next() * 0.5);
+    const r = (low + (high - low) * (n / total) ** 2.2 * (0.7 + rng.next() * 0.5)) * scale;
     stone(
       f,
-      Math.floor(rng.next() * SIZE),
-      Math.floor(rng.next() * SIZE),
+      size,
+      Math.floor(rng.next() * size),
+      Math.floor(rng.next() * size),
       r,
       0.6 + rng.next() * 0.4,
       rng.next() * 3.14,
@@ -65,48 +76,59 @@ function pebbles(count: number, low: number, high: number, seed: number, bed: nu
   return f;
 }
 /** A mown lawn from above: blade over blade, dark between the tufts. */
-function turf() {
-  const f = field(0.06),
+function turf(size: number) {
+  const f = field(size, 0.06),
     rng = new Random(61),
     clump = lattice(7, 7, 67);
-  for (let n = 0; n < 9000; n++) {
-    const [x, y] = [rng.next() * SIZE, rng.next() * SIZE],
-      tuft = clump(x / SIZE, y / SIZE),
-      long = 10 + rng.next() * 22,
+  const scale = size / SIZE;
+  const total = Math.round(9000 * scale * scale);
+  for (let n = 0; n < total; n++) {
+    const [x, y] = [rng.next() * size, rng.next() * size],
+      tuft = clump(x / size, y / size),
+      long = (10 + rng.next() * 22) * scale,
       turn = tuft * 9 + rng.next() * 2.2,
-      tip = (0.3 + 0.7 * (n / 9000)) * (0.55 + tuft * 0.6);
+      tip = (0.3 + 0.7 * (n / total)) * (0.55 + tuft * 0.6);
     for (let s = 0; s < long; s += 0.7) {
       const t = s / long,
-        half = 1.7 * (1 - t);
+        half = 1.7 * scale * (1 - t);
       for (let w = -half; w <= half; w += 0.8) {
-        const px = Math.floor(x + s * Math.cos(turn) - w * Math.sin(turn)) & (SIZE - 1),
-          py = Math.floor(y + s * Math.sin(turn) + w * Math.cos(turn)) & (SIZE - 1);
-        f[py * SIZE + px] = tip * (0.35 + 0.65 * t);
+        const px = Math.floor(x + s * Math.cos(turn) - w * Math.sin(turn)) & (size - 1),
+          py = Math.floor(y + s * Math.sin(turn) + w * Math.cos(turn)) & (size - 1);
+        f[py * size + px] = tip * (0.35 + 0.65 * t);
       }
     }
   }
   return f;
 }
 
-let relief: DataTexture | undefined;
+const reliefs = new Map<boolean, DataTexture>();
 /** Trodden earth, poured concrete, loose stones and lawn, one in each channel. */
-function groundRelief() {
+function groundRelief(rich: boolean) {
+  let relief = reliefs.get(rich);
   if (relief) return relief;
-  const pixels = new Uint8Array(SIZE * SIZE * 4);
+  const size = rich ? SIZE : SIZE / 2;
+  const scale = size / SIZE;
+  const pixels = new Uint8Array(size * size * 4);
   const lump = lattice(12, 12, 5),
-    crumb = grains(SIZE, 5200, 4, 15, 7),
-    grit = grains(SIZE, 36000, 1.4, 4.4, 9),
+    crumb = grains(size, Math.round(5200 * scale * scale), 4 * scale, 15 * scale, 7),
+    grit = grains(
+      size,
+      Math.round(36000 * scale * scale),
+      Math.max(1, 1.4 * scale),
+      4.4 * scale,
+      9,
+    ),
     swell = lattice(5, 5, 21),
-    pore = grains(SIZE, 9000, 2, 8, 23),
+    pore = grains(size, Math.round(9000 * scale * scale), 2 * scale, 8 * scale, 23),
     sweep = lattice(3, 40, 25);
-  const loose = pebbles(190, 3, 11, 31, 0),
-    gravel = pebbles(4200, 5, 17, 33, 0.08),
-    lawn = turf();
-  for (let y = 0; y < SIZE; y++)
-    for (let x = 0; x < SIZE; x++) {
-      const [u, v] = [x / SIZE, y / SIZE],
-        i = y * SIZE + x,
-        j = x * SIZE + y;
+  const loose = pebbles(size, 190, 3, 11, 31, 0),
+    gravel = pebbles(size, 4200, 5, 17, 33, 0.08),
+    lawn = turf(size);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const [u, v] = [x / size, y / size],
+        i = y * size + x,
+        j = x * size + y;
       const clods = Math.max(0, lump(u, v) * 0.6 + crumb[i] * 0.4 - 0.42) * 1.5;
       const earth = 0.2 + 0.24 * crumb[j] + 0.2 * grit[i] + clods * 0.5;
       const poured =
@@ -116,13 +138,14 @@ function groundRelief() {
         pixels[i * 4 + k] = Math.min(255, Math.max(0, value * 255));
       });
     }
-  relief = new DataTexture(pixels, SIZE, SIZE, RGBAFormat);
+  relief = new DataTexture(pixels, size, size, RGBAFormat);
   relief.wrapS = relief.wrapT = RepeatWrapping;
   relief.minFilter = LinearMipmapLinearFilter;
   relief.magFilter = LinearFilter;
   relief.generateMipmaps = true;
-  relief.anisotropy = 16;
+  relief.anisotropy = rich ? 8 : 2;
   relief.needsUpdate = true;
+  reliefs.set(rich, relief);
   return relief;
 }
 
@@ -141,8 +164,12 @@ const head = /* glsl */ `
   /** Two scales, turned against each other, so that no copy shows. */
   vec4 reliefAt(vec2 p) {
     vec4 small = texture2D(uRelief, p / ${TILE.toFixed(2)});
-    vec4 large = texture2D(uRelief, vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) / ${(TILE * 2.6).toFixed(2)} + 0.31);
-    return small * 0.68 + large * 0.32;
+    #ifdef RICH_GROUND
+      vec4 large = texture2D(uRelief, vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) / ${(TILE * 2.6).toFixed(2)} + 0.31);
+      return small * 0.68 + large * 0.32;
+    #else
+      return small;
+    #endif
   }
   /** Earth, concrete, stones and lawn, then straw and tarmac: how much of each lies here. */
   vec4 groundKind = vec4(0.0);
@@ -245,15 +272,19 @@ const lay = /* glsl */ `
       vec3 here = texture2D(uLay, groundUv).rgb;
       // Cracks wander a little, or they would show the grid they are painted on.
       vec2 stray = (vec2(h.g, chips.b) + vec2(chips.g, h.b) - 1.0) * texel * 1.9;
-      float e = texture2D(uLay, groundUv + vec2(texel.x, 0.0)).r, w = texture2D(uLay, groundUv - vec2(texel.x, 0.0)).r;
-      float n = texture2D(uLay, groundUv + vec2(0.0, texel.y)).r, s = texture2D(uLay, groundUv - vec2(0.0, texel.y)).r;
-      groundLean = vec2(e - w, s - n) / (2.0 * texel * uSize) * ${DEEP.toFixed(2)};
-      // Read wide, or the steps of the painting show along every crack.
-      float line = 0.0;
-      for (int i = 0; i < 8; i++) {
-        float a = float(i) * 0.785;
-        line += texture2D(uLay, groundUv + stray + vec2(cos(a), sin(a)) * texel * (i % 2 == 0 ? 0.55 : 1.15)).g * 0.125;
-      }
+      #ifdef RICH_GROUND
+        float e = texture2D(uLay, groundUv + vec2(texel.x, 0.0)).r, w = texture2D(uLay, groundUv - vec2(texel.x, 0.0)).r;
+        float n = texture2D(uLay, groundUv + vec2(0.0, texel.y)).r, s = texture2D(uLay, groundUv - vec2(0.0, texel.y)).r;
+        groundLean = vec2(e - w, s - n) / (2.0 * texel * uSize) * ${DEEP.toFixed(2)};
+        // Read wide, or the steps of the painting show along every crack.
+        float line = 0.0;
+        for (int i = 0; i < 8; i++) {
+          float a = float(i) * 0.785;
+          line += texture2D(uLay, groundUv + stray + vec2(cos(a), sin(a)) * texel * (i % 2 == 0 ? 0.55 : 1.15)).g * 0.125;
+        }
+      #else
+        float line = texture2D(uLay, groundUv + stray).g;
+      #endif
       // Hollows lie in their own shade and hold the damp; rims are dry and pale.
       float around = texture2D(uLay, groundUv, 3.5).r;
       float cavity = clamp((here.r - around) * 3.6, -1.0, 1.0);
@@ -350,8 +381,8 @@ export function groundMaterial({
         : 'mix(vec3(1.0), vec3(1.07, 0.98, 0.86), earth) * mix(vec3(1.0), vec3(0.95, 0.94, 0.96), poured)';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, lookup?.uniforms, raised, {
-      uRelief: { value: groundRelief() },
-      uStraw: { value: detailTexture() },
+      uRelief: { value: groundRelief(rich) },
+      uStraw: { value: detailTexture(rich) },
       uMatter: { value: matter ?? null },
       uLay: { value: relief ?? null },
       uSize: { value: size ?? [1, 1] },
