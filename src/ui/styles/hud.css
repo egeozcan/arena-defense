@@ -77,6 +77,14 @@
     align-items: center;
     gap: 0.375rem;
   }
+  /* Five counts can include three digits each. Leave room for the clock and its advice. */
+  .types-left:has(li:nth-child(6)) {
+    gap: 0.5rem;
+    padding-inline: 0.5625rem;
+  }
+  .types-left:has(li:nth-child(6)) li {
+    gap: 0.25rem;
+  }
   .types-left b {
     font-size: 1.1875rem;
   }
@@ -342,7 +350,7 @@
   .notices {
     position: fixed;
     left: 50%;
-    bottom: 11.5rem;
+    bottom: 12.25rem;
     translate: -50% 0;
     z-index: 70;
     display: grid;
@@ -359,12 +367,22 @@
     font-weight: 600;
     pointer-events: auto;
   }
-  /* One that waits for an answer stays out of the fight. */
-  .notice.has-action {
-    position: fixed;
-    left: calc(var(--gap) - 50vw);
-    bottom: calc(var(--gap) - 11.5rem);
-    white-space: nowrap;
+  /* A notice can outlive a wave. Only the overhead fight has a free bottom corner. */
+  .combat:not(.is-leaving) ~ .notices:has(.has-action) {
+    left: var(--gap);
+    bottom: var(--gap);
+    translate: none;
+  }
+  .garage ~ .notices {
+    left: var(--gap);
+    translate: none;
+  }
+  .garage-upgrades ~ .notices {
+    bottom: 16.5rem;
+  }
+  :is(.results, .end) ~ .notices {
+    inset: var(--gap) var(--gap) auto auto;
+    translate: none;
   }
   .notice .icon {
     color: var(--good);

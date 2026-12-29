@@ -195,7 +195,7 @@ a changed fleet asks again.
   foot of the rail. A star marks any vehicle whose ability is ready; a small label shows Goes for when it is not
   Nearest.
 - **Bottom centre:** three abilities at 88 px, key, name, radial recharge with seconds, a second pip when
-  a second charge is owned. Not owned: the name with a lock and its price in the garage on hover; the row is not there at all until one is owned. Arming one dims the others, and a plate above the belt says what to do, with "Esc cancels". **Gust:** "Drag where the wind should blow", an arrow on the floor follows the drag. **Boost:** "Click a vehicle", the vehicles that can take it get a pulsing outline. **Pitchfork:** "Click where it should land", a circle in its real size (1.5 m) follows the pointer and turns mint over balloons.
+  a second charge is owned. Not owned: the name with a lock and its price in the garage on hover; the row is not there at all until one is owned. Arming one dims the others and replaces the advice under the clock with aiming instructions and a Cancel button (Esc). **Gust:** "Drag where the wind should blow", an arrow on the floor follows the drag. **Boost:** "Click a vehicle", the vehicles that can take it get a pulsing outline. **Pitchfork:** "Click where it should land", a circle in its real size (1.5 m) follows the pointer and turns mint over balloons.
 - **Under the top plate:** a single live line when it matters, and it says **what helps now**: "22 high-flyers are out of reach. Gust brings 20 of them down for 10 s (Q)" (the count comes from the reach of the fleet), with a ring around that key in the belt. If Gust would not bring them low enough,
   or is spent, Pitchfork, which pops at any height. Only with nothing ready does it say what to buy after the wave (`logic/rescue.ts`, tested).
 - **Bottom right:** 1×, 2×, 3×, always. When the rest is out of reach, "End wave now, costs 44 lives" appears
@@ -296,8 +296,8 @@ Play, then three hints from the foreman tied to state, never blocking, one at a 
 reaches them" on the harvester in the dock; "Put it on the floor. Click a free spot"; "Your harvester drives itself. Pop them all
 in 3 minutes. Any left cost lives." on Start wave. Before a wave, cream chevrons on the floor show the gates balloons
 really use, with a few balloons of the right kinds waiting there. Each leaves when done and never returns. The first
-drive gets one more. A gap, the chain and an armed ability need none: the advice card, the chain panel and the plate above the
-abilities already say in words what to do.
+drive gets one more. A gap, the chain and an armed ability need none: the advice card, the chain panel and the instructions under the
+clock already say in words what to do.
 
 **Settled after the last review.** These points override the frames where they differ.
 

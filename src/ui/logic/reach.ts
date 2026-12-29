@@ -152,6 +152,21 @@ export function reachColumns(
     .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
 }
 
+/**
+ * Plain and armored balloons of a kind share one capsule where the fleet treats them alike, so that
+ * two capsules side by side always mean a difference.
+ */
+export function mergeLanes(columns: ReachColumn[]): ReachColumn[] {
+  const verdicts = (l: Lane) =>
+    l.segments.map((s) => `${s.min}-${s.max}-${s.verdict}`).join();
+  return columns.map((c) => {
+    const [plain, armored, ...rest] = c.lanes.filter((l) => !l.cargo);
+    if (!plain || !armored || rest.length || verdicts(plain) !== verdicts(armored)) return c;
+    const both = { ...plain, count: plain.count + armored.count };
+    return { ...c, lanes: [both, ...c.lanes.filter((l) => l.cargo)] };
+  });
+}
+
 /** Heights at least one vehicle of the fleet can work at, merged where they touch. */
 export function fleetReach(fleet: OwnedVehicle[], ctx?: StrategyContext): [number, number][] {
   const zones: [number, number][] = [];

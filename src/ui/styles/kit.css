@@ -712,6 +712,9 @@
   .reach-chart {
     padding: 0.5rem 0.25rem 0.625rem 2.875rem;
   }
+  .reach-heads {
+    position: relative;
+  }
   .reach-heads,
   .reach-who {
     display: grid;
@@ -731,18 +734,30 @@
     font: 600 var(--t-small) / 1.3 var(--body);
     color: var(--fog);
   }
+  .reach-legend {
+    position: absolute;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    font: 600 var(--t-small) / 1 var(--body);
+    color: #a9f3cd;
+    pointer-events: none;
+  }
+  .reach-legend::before {
+    content: '';
+    width: 1.5rem;
+    height: 0.6875rem;
+  }
+  .reach-legend::before,
+  .reach-zone {
+    border-block: 0.125rem dashed #8df5c08c;
+    background: linear-gradient(#8df5c01f, #8df5c01f), var(--well, #0d1530);
+  }
   .reach-zone {
     position: absolute;
     left: -0.25rem;
     right: 0;
-    border-block: 0.125rem dashed #8df5c08c;
-    background: linear-gradient(#8df5c01f, #8df5c01f), var(--well, #0d1530);
-    font: 600 normal var(--t-small) / 1.2 var(--body);
-    color: #a9f3cd;
-    padding: 0.0625rem 0.25rem;
-  }
-  .reach-zone.is-right {
-    text-align: right;
   }
   .reach-balloon {
     position: absolute;
@@ -756,7 +771,7 @@
     display: flex;
     align-items: center;
     gap: 0.1875rem;
-    min-height: 0.9375rem;
+    min-height: max(0.9375rem, var(--t-small));
     font: 600 var(--t-small) / 1 var(--body);
     color: var(--steel);
   }
@@ -805,6 +820,8 @@
     display: flex;
     justify-content: center;
     gap: 0.25rem;
+    /* Scale the markers, never the text, when the plot is short. */
+    font-size: clamp(0.75rem, var(--plot) / 7, 1rem);
   }
   .reach-column:hover {
     background: #ffffff0d;
@@ -818,16 +835,23 @@
   .is-crowded .reach-lane {
     width: 2.25rem;
   }
-  .reach-lane.is-split {
+  .reach-column.is-split .reach-lane:not(.is-cargo) {
     width: 1.5rem;
   }
-  .is-crowded .reach-lane.is-split {
+  .is-crowded .reach-column.is-split .reach-lane:not(.is-cargo) {
     width: 1.125rem;
+  }
+  /* Cargo floats below its carrier in the same column, regardless of lane order. */
+  .reach-lane.is-cargo {
+    position: absolute;
+    left: 50%;
+    width: 1.625em;
+    translate: -50% 0;
   }
   /* As tall as the band its balloons fly in, but never too flat to hold one. It grows around the
      middle of the band and never into the ground. */
   .capsule {
-    --high: max(var(--tall), var(--least, 2.375rem));
+    --high: max(var(--tall), var(--least, 2.375em));
     position: absolute;
     left: 0;
     right: 0;
@@ -845,7 +869,7 @@
     border-radius: 0.5rem;
   }
   .is-cargo .capsule {
-    --least: 1.5rem;
+    --least: 1.5em;
   }
   .capsule .icon {
     position: absolute;

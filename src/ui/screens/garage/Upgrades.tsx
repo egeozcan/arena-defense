@@ -318,7 +318,7 @@ export function UpgradeBoard({
       </div>
       <div className={`board-card path-${path}`}>
         <UpgradeStepArt kind={kind} path={path} tier={tier} className="board-big" />
-        <div className="board-about">
+        <div className="board-about" key={`${vehicle.id}-${path}-${tier}-${reading}`}>
           <span className="board-which">
             {name}, {steps > 1 && !shut ? `tiers ${fitted + 1} to ${tier}` : `tier ${tier}`}
             {path === 'unique' && tier >= 3 && fitted < 3 && !shut && (

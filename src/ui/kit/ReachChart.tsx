@@ -2,7 +2,14 @@ import { forwardRef, useState, type CSSProperties } from 'react';
 import { VEHICLES, type OwnedVehicle } from '../../sim/data';
 import type { StrategyContext } from '../../sim/capabilities';
 import { VehicleThumb } from '../VehicleThumb';
-import { fleetReach, openGaps, reachAxis, type ReachColumn, type Verdict } from '../logic/reach';
+import {
+  fleetReach,
+  mergeLanes,
+  openGaps,
+  reachAxis,
+  type ReachColumn,
+  type Verdict,
+} from '../logic/reach';
 import { BalloonIcon } from './BalloonIcon';
 import { Icon, type IconName } from './Icon';
 
@@ -68,8 +75,8 @@ export const ReachChart = forwardRef<
     1.75 / height,
   );
   const crowded = columns.length > 3;
-  // The first capsule may reach up into the name of the zone. On the right the last one may not.
-  const right = zones.length > 0 && (columns.at(-1)?.min ?? 0) >= zones[0][1];
+  // Keep the key in the spare shield row, clear of the flight bands even on a short plot.
+  const legend = zones.length > 0 && !crowded && columns.every((c) => !c.shielded);
   /** Column under the pointer. Where there is no room for names, only this one shows its own. */
   const [over, setOver] = useState<ReachColumn | null>(null);
   const hover = (c: ReachColumn | null) => {
@@ -86,6 +93,7 @@ export const ReachChart = forwardRef<
       style={{ '--columns': columns.length, '--plot': `${height}rem` } as CSSProperties}
     >
       <div className="reach-heads" aria-hidden="true">
+        {legend && <span className="reach-legend">Your reach</span>}
         {columns.map((c) => (
           <div
             key={c.kind}
@@ -116,14 +124,12 @@ export const ReachChart = forwardRef<
             {m} m
           </span>
         ))}
-        {zones.map(([low, high], i) => (
+        {zones.map(([low, high]) => (
           <i
             key={low}
-            className={`reach-zone ${right ? 'is-right' : ''}`}
+            className="reach-zone"
             style={{ bottom: pct(low), height: span(low, high) }}
-          >
-            {i === 0 && !crowded && 'Your reach'}
-          </i>
+          />
         ))}
         {highlight && (
           <i
@@ -135,17 +141,17 @@ export const ReachChart = forwardRef<
           />
         )}
         <div className="reach-columns">
-          {columns.map((c) => (
+          {mergeLanes(columns).map((c) => (
             <div
               key={c.kind}
-              className="reach-column"
+              className={`reach-column ${c.lanes.filter((lane) => !lane.cargo).length > 1 ? 'is-split' : ''}`}
               onPointerEnter={() => hover(c)}
               onPointerLeave={() => hover(null)}
             >
               {c.lanes.map((lane) => (
                 <div
                   key={lane.key}
-                  className={`reach-lane ${lane.cargo ? 'is-cargo' : ''} ${c.lanes.length > 1 ? 'is-split' : ''}`}
+                  className={`reach-lane ${lane.cargo ? 'is-cargo' : ''}`}
                   title={`${lane.count} ${lane.cargo ? 'dropped as cargo' : lane.armored && c.kind !== 'armored' ? 'with armor' : c.name}`}
                 >
                   {lane.segments.map((s, i) => (
@@ -163,17 +169,20 @@ export const ReachChart = forwardRef<
                     </span>
                   ))}
                   {lane.cargo && (
-                    <span className="reach-balloon is-cargo" style={{ bottom: pct(0.8) }}>
-                      <BalloonIcon kind="basic" size="1.125rem" />
+                    <span
+                      className="reach-balloon is-cargo"
+                      style={{ bottom: `max(.75em, ${pct(0.8)})` }}
+                    >
+                      <BalloonIcon kind="basic" size="1.125em" />
                     </span>
                   )}
                 </div>
               ))}
               <span
                 className="reach-balloon"
-                style={{ bottom: `max(1.1875rem, ${pct((c.min + c.max) / 2)})` }}
+                style={{ bottom: `max(1.1875em, ${pct((c.min + c.max) / 2)})` }}
               >
-                <BalloonIcon kind={c.kind} layer={layers} size={crowded ? '1.625rem' : '2rem'} />
+                <BalloonIcon kind={c.kind} layer={layers} size={crowded ? '1.625em' : '2em'} />
               </span>
             </div>
           ))}

@@ -10,7 +10,7 @@ import { waveColumns } from '../logic/reach';
 import { VehicleThumb } from '../VehicleThumb';
 import { POWER_NAMES } from './deploy/NextWave';
 import { useGarageDoor } from '../game/useGarageDoor';
-import { cutAtLabel, launchWords, mergeLanes } from './deploy/words';
+import { launchWords } from './deploy/words';
 
 /** Opens when a wave starts with something left to fix. */
 export function LaunchCheck() {
@@ -82,8 +82,8 @@ export function LaunchCheck() {
         {!hasPrimaryFix && ` ${advice.body}`}
       </p>
       <ReachChart
-        className={`launch-chart ${columns.length > 2 && cutAtLabel(columns) ? 'is-bare' : ''}`}
-        columns={mergeLanes(columns)}
+        className="launch-chart"
+        columns={columns}
         fleet={deployed}
         ctx={run}
         layers={briefing.layers || undefined}

@@ -3,6 +3,7 @@ import { screenPoint } from '../../../render/screen-point';
 import { useGame } from '../../game/useGame';
 import { Headline } from '../../kit/Headline';
 import { Kbd } from '../../kit/Key';
+import { rushBounds } from '../../logic/layout';
 import { freeSpot } from './moments';
 
 type Word = 'ready' | 'pop' | 'rush';
@@ -13,12 +14,7 @@ const RUSH_SIZE = { width: 32, height: 10.5 };
 /** Puts the title of the Rush on the floor where it hides the fewest balloons and vehicles. */
 function rushSpot(things: { x: number; y?: number; z: number }[]) {
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-  const free = {
-    left: 3 * rem,
-    top: 10 * rem,
-    width: window.innerWidth - 24 * rem,
-    height: window.innerHeight - 20.5 * rem,
-  };
+  const free = rushBounds(window.innerWidth, window.innerHeight, rem);
   return freeSpot(
     things.flatMap((t) => screenPoint(t.x, t.y ?? 0.8, t.z) ?? []),
     free,

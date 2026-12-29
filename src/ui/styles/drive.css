@@ -431,11 +431,11 @@
   .is-tight .drive-row {
     gap: 0.5rem;
   }
-  .is-tight .key {
+  .drive-plate.is-tight .key {
     padding-inline: 0.5rem;
   }
-  /* The label and the key say enough. */
-  .is-tight .key:enabled > .icon,
+  /* Keep locks, but don't add the decorative icons back when pausing. */
+  .drive-plate.is-tight .key > .icon:not(.icon-lock),
   .is-tight .drive-extra {
     display: none;
   }
@@ -444,6 +444,22 @@
   }
   .is-tight .drive-tool > span::first-letter {
     text-transform: uppercase;
+  }
+  /* The rear header adds a fourth control. Put the keycaps on the lip so both
+     cooldowns fit without widening the plate over the dials. */
+  .drive-keys:has(> :nth-child(4)) {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    margin-top: 1.25rem;
+  }
+  .drive-keys:has(> :nth-child(4)) .key {
+    width: 100%;
+    padding: 0.875rem 0.5rem 0.5rem;
+  }
+  .drive-keys:has(> :nth-child(4)) .kbd {
+    position: absolute;
+    top: -0.875rem;
+    right: 0.375rem;
   }
 
   .drive-recharge {
