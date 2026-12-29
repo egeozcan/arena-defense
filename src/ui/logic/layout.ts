@@ -12,6 +12,20 @@ const INSETS = {
 } satisfies Record<string, SafeArea>;
 export type View = keyof typeof INSETS;
 
+const ADVICE_DEPTH = 12.5;
+
+/** Search area for the first Pop Rush title, in screen pixels. */
+export function rushBounds(width: number, height: number, rem: number) {
+  // Advice or aiming instructions can appear while the title is already on screen.
+  const top = (ADVICE_DEPTH + 1) * rem;
+  return {
+    left: 3 * rem,
+    top,
+    width: width - 24 * rem,
+    height: height - top - 10.5 * rem,
+  };
+}
+
 /**
  * The panels of the combat screen, in rem. The arena runs on beneath them, but no balloon, no
  * vehicle and no gate that balloons still come through may end up under one.
@@ -22,7 +36,7 @@ const COMBAT_ZONES: ClearZone[] = [
   // Round, time and chain.
   { edge: 'top', align: 'center', width: 38, depth: 7.5 },
   // The line of advice under it, which may turn up at any moment.
-  { edge: 'top', align: 'center', width: 43.25, depth: 12.5 },
+  { edge: 'top', align: 'center', width: 43.25, depth: ADVICE_DEPTH },
   // The ability keys and their names.
   { edge: 'bottom', align: 'center', width: 20.25, depth: 9.1 },
   // View buttons, fleet rail, early finish and speed fill this side from top to bottom.

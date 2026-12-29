@@ -96,16 +96,13 @@ export function ShopTiles() {
   );
 }
 
-/** Height of the chart in rem. It takes what the rest of the panel leaves above "To the arena". */
-const PLOT = { least: 5, most: 10.5 };
-
 /** What the chosen vehicle would do for the coming wave, and the button that buys it. */
 export function ShopPanel({ gold }: { gold: boolean }) {
   const game = useGame();
   const { through } = useGarageDoor();
-  const { rem, tall } = useRem();
+  const { rem } = useRem();
   const panel = useRef<HTMLElement>(null);
-  const [plot, setPlot] = useState(PLOT.most);
+  const [plot, setPlot] = useState<number>();
   const { run, briefing, deployed, parked, shopKind } = game;
   const [reading, setReading] = useState(false);
   const word = VEHICLES[shopKind].short.toLowerCase();
@@ -127,14 +124,16 @@ export function ShopPanel({ gold }: { gold: boolean }) {
       power: firepower(previewRun, fleet).level,
     };
   }, [previewRun, deployed, waiting, stock]);
-  // The words grow with the text setting, so the room for the chart has to be measured.
+  // The plot takes the space left by the controls. Its axis needs the actual height in rem.
   useLayoutEffect(() => {
     const chart = panel.current?.querySelector<HTMLElement>('.reach-plot');
-    if (!panel.current || !chart) return;
-    const rest = (panel.current.offsetHeight - chart.offsetHeight) / rem;
-    const room = tall - panel.current.offsetTop / rem - rest - 8.25;
-    setPlot(Math.max(PLOT.least, Math.min(PLOT.most, Math.floor(room * 4) / 4)));
-  }, [rem, tall, game.settings.text, waiting, reading, lack > 0]);
+    if (!chart) return;
+    const fit = () => setPlot(chart.offsetHeight / rem);
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(chart);
+    return () => observer.disconnect();
+  }, [rem, reading]);
   const f = figures(waiting ?? stock, { ...previewRun, deployed: shown.fleet });
   const guide = VEHICLE_GUIDES[shopKind];
   function buy() {
@@ -168,7 +167,7 @@ export function ShopPanel({ gold }: { gold: boolean }) {
         {reading ? VEHICLES[shopKind].short : `With this ${word}`}
       </Sign>
       {reading ? (
-        <div className="shop-guide">
+        <div className="shop-guide" key={shopKind}>
           <p className="shop-role">{VEHICLES[shopKind].role}</p>
           <h3 className="is-good">
             <Icon name="check" size="1rem" /> Strengths

@@ -11,6 +11,12 @@
   .combat-clock {
     transition: color 200ms;
   }
+  /* The letters drop in from above their final bounds. Keep them behind the HUD. */
+  .combat .round-plate,
+  .combat-left-stack,
+  .combat-advice {
+    z-index: 1;
+  }
   .combat-clock.is-late {
     color: var(--warn);
   }
@@ -125,17 +131,12 @@
     gap: 0.75rem;
     width: max-content;
     /* Never as far as the fleet or the left condition/contract badges. */
-    max-width: min(43rem, calc(100vw - 39rem));
+    max-width: min(43rem, calc(100vw - 50rem));
     padding: 0.5rem 1rem 0.75rem;
     border-radius: 0.75rem;
     translate: -50% 0;
     font-weight: 600;
     line-height: 1.2;
-  }
-  @media (max-width: 1400px) {
-    .combat-advice {
-      max-width: min(43rem, calc(100vw - 47rem));
-    }
   }
   .combat-advice > i {
     align-self: stretch;
@@ -238,16 +239,11 @@
   }
 
   /* ABILITIES */
-  .ability-dock {
+  .ability-belt {
     position: absolute;
     left: 50%;
     bottom: 1.25rem;
     translate: -50% 0;
-    display: grid;
-    justify-items: center;
-    gap: 1.25rem;
-  }
-  .ability-belt {
     display: flex;
     align-items: flex-end;
     gap: 1.5rem;
@@ -369,11 +365,7 @@
   }
   /* What to do with the armed ability. The floor under it can still be clicked. */
   .ability-aim {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.5rem 0.625rem 0.75rem 1rem;
-    white-space: nowrap;
+    padding-right: 0.625rem;
     font: 600 var(--t-large) / 1.2 var(--body);
     animation: ability-aim 200ms ease-out both;
   }
@@ -430,11 +422,10 @@
   .combat-surge-banner {
     position: absolute;
     left: 50%;
-    top: 10.5rem;
+    top: 13.5rem;
     translate: -50% 0;
     --headline: 4.5rem;
     pointer-events: none;
-    z-index: 6;
   }
 
   /* RESULTS */

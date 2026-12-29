@@ -60,25 +60,6 @@ export function untouched(threats: Threat[], fleet: OwnedVehicle[], ctx?: Strate
 }
 const count = (threats: Threat[]) => threats.reduce((n, t) => n + t.count, 0);
 
-/**
- * Plain and armored balloons of a kind share one capsule where the fleet treats them alike, so that
- * two capsules side by side always mean a difference.
- */
-export function mergeLanes(columns: ReachColumn[]): ReachColumn[] {
-  const verdicts = (l: ReachColumn['lanes'][number]) =>
-    l.segments.map((s) => `${s.min}-${s.max}-${s.verdict}`).join();
-  return columns.map((c) => {
-    const [plain, armored, ...rest] = c.lanes.filter((l) => !l.cargo);
-    if (!plain || !armored || rest.length || verdicts(plain) !== verdicts(armored)) return c;
-    const both = { ...plain, count: plain.count + armored.count };
-    return { ...c, lanes: [both, ...c.lanes.filter((l) => l.cargo)] };
-  });
-}
-
-/** The top of the fleet's reach cuts through the first column, where the chart would name it. */
-export const cutAtLabel = ([first]: ReachColumn[]) =>
-  !!first && first.responders.length > 0 && first.verdict !== 'ok';
-
 /** Second line of Start wave: what is wrong in plain words, or what is about to happen. */
 export function startLine({
   briefing,

@@ -3,12 +3,11 @@ import assert from 'node:assert/strict';
 import { arenaFor, canPlace, newRun, type OwnedVehicle, type Run } from '../src/sim/data';
 import { advise, livesAtStake } from '../src/ui/logic/advice';
 import { firepower } from '../src/ui/logic/firepower';
-import { waveColumns } from '../src/ui/logic/reach';
+import { mergeLanes, waveColumns } from '../src/ui/logic/reach';
 import { forecast, stockVehicle } from '../src/ui/wave-forecast';
 import {
   band,
   launchWords,
-  mergeLanes,
   startLine,
   waveFacts,
   waveIntro,

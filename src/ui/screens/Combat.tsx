@@ -25,7 +25,7 @@ import { useCoinPops } from './combat/useCoinPops';
 
 /** A running wave seen from above, including its countdown. */
 export function Combat() {
-  const { run, sim, active, progress, rescue } = useGame();
+  const { run, sim, active, progress, rescue, armed } = useGame();
   const [rushTitle, setRushTitle] = useState(false);
   const chain = useChain();
   const stranded = useStranded();
@@ -117,7 +117,7 @@ export function Combat() {
       >
         <WaveBar />
       </RoundPlate>
-      {stranded && <OutOfReach rescue={rescue} />}
+      {stranded && !armed && <OutOfReach rescue={rescue} />}
       <SystemBar />
       <LiveFleet />
       {ending && <EndWave hopeless={!rescue} />}

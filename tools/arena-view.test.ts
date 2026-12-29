@@ -14,7 +14,7 @@ import {
   type Stage,
   lopsided,
 } from '../src/render/follow-camera';
-import { safeAreaFor } from '../src/ui/logic/layout';
+import { rushBounds, safeAreaFor } from '../src/ui/logic/layout';
 import { Crowd, LEAD, PopRanks } from '../src/render/crowd';
 import { HUSH_TICKS, PopWords } from '../src/render/pop-words';
 import { OVERVIEW_SCALE, roomFor } from '../src/render/vehicle-scale';
@@ -53,6 +53,22 @@ const shows = (c: FollowCamera, action: Action) => {
   const heights = clearHeights(action, stage, c.zoom.value, c.right.value, 0);
   return !!heights && c.up.value >= heights[0] && c.up.value <= heights[1];
 };
+
+test('Pop Rush leaves room for advice, abilities and fleet even if the player arms mid-title', () => {
+  for (const [width, height, unit] of [
+    [1280, 720, 14],
+    [1440, 900, 16],
+    [1920, 1080, 19.2],
+  ]) {
+    const area = rushBounds(width, height, unit);
+    assert.ok(area.width >= 32 * unit && area.height >= 10.5 * unit);
+    for (const zone of safeAreaFor('combat', unit).zones!) {
+      if (zone.align === 'right') assert.ok(area.left + area.width <= width - zone.width);
+      else if (zone.edge === 'top') assert.ok(area.top >= zone.depth);
+      else assert.ok(area.top + area.height <= height - zone.depth);
+    }
+  }
+});
 
 test('the camera leans toward a fight without overshoot and keeps all of it in view', () => {
   const camera = new FollowCamera(),

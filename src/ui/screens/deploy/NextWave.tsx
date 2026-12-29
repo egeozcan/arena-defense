@@ -17,7 +17,7 @@ import { Sign } from '../../kit/Sign';
 import type { Advice } from '../../logic/advice';
 import { firepower, type Firepower } from '../../logic/firepower';
 import { waveColumns } from '../../logic/reach';
-import { cutAtLabel, mergeLanes, withThisLine } from './words';
+import { withThisLine } from './words';
 
 export const POWER_NAMES: Record<Firepower, string> = {
   light: 'Too weak',
@@ -200,8 +200,8 @@ export function NextWave({
           </div>
         )}
         <ReachChart
-          className={`wave-chart ${height < 7 || cutAtLabel(columns) ? 'is-bare' : ''}`}
-          columns={mergeLanes(columns)}
+          className="wave-chart"
+          columns={columns}
           fleet={others}
           ctx={previewRun}
           highlight={highlight ? targetHeightRange(highlight, previewRun) : null}

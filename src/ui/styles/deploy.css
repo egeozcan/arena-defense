@@ -237,19 +237,6 @@
     gap: 0.5rem;
     margin-top: 0.8125rem;
   }
-  /* What a carrier drops floats under it, not beside it. */
-  :is(.wave-chart, .launch-chart) .reach-lane.is-cargo {
-    position: absolute;
-    left: 50%;
-    width: 1.625rem;
-    translate: -50% 0;
-  }
-  :is(.wave-chart, .launch-chart) .reach-lane.is-split:first-of-type:has(+ .is-cargo) {
-    width: 3rem;
-  }
-  :is(.wave-chart, .launch-chart).is-crowded .reach-lane.is-split:first-of-type:has(+ .is-cargo) {
-    width: 2.25rem;
-  }
   .wave-panel:not([data-tight='0']) .wave-why:has(+ .wave-step),
   .wave-panel:is([data-tight='2'], [data-tight='3']) .wave-also,
   .wave-panel:is([data-tight='2'], [data-tight='3']) .wave-contract-note,
@@ -259,10 +246,6 @@
   .deploy:has(.coach-buy) .wave-panel {
     /* Room for the foreman. */
     max-height: calc(100vh - 5.75rem - var(--dock) - 9.125rem);
-  }
-  /* No room for "Your reach" beside the first capsule. */
-  .is-bare .reach-zone {
-    font-size: 0;
   }
   .reach-heads > div {
     position: relative;

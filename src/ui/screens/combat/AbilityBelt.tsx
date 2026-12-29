@@ -32,9 +32,9 @@ export function AbilityBelt({ called }: { called: AbilityKind | null }) {
   if (!Object.keys(run.abilities).length) return null;
   const aiming = armed ? abilityOf(armed) : null;
   return (
-    <div className="ability-dock">
+    <>
       {aiming && (
-        <div className="ability-aim plate" key={aiming.kind} role="status">
+        <div className="combat-advice ability-aim plate" key={aiming.kind} role="status">
           <Icon name={aiming.icon} size="1.5rem" />
           <b>{aiming.aim}</b>
           <Key size="small" hotkey="Escape" sound="back" onClick={() => setArmed(null)}>
@@ -108,6 +108,6 @@ export function AbilityBelt({ called }: { called: AbilityKind | null }) {
           );
         })}
       </div>
-    </div>
+    </>
   );
 }

@@ -31,6 +31,7 @@ export function Header({ onTab }: { onTab: (tab: GarageTab) => void }) {
   const flying = useCashInFlight();
   const [open, setOpen] = useState(false);
   const columns = useMemo(() => waveColumns(run), [run]);
+  const recommendation = stripLine(game);
   const next = useMemo(() => {
     const news = ahead(run);
     return news.find((n) => n.news.type === 'kind') ?? news[0];
@@ -55,7 +56,7 @@ export function Header({ onTab }: { onTab: (tab: GarageTab) => void }) {
         onClick={() => game.openDialog('details')}
         aria-label={`Round ${run.round}. ${columns
           .map((c) => `${c.count} ${c.name}, ${MARK[c.verdict].says}`)
-          .join('. ')}. ${stripLine(game)}. Details`}
+          .join('. ')}. ${recommendation}. Details`}
       >
         <b className="display num">Round {run.round}</b>
         {columns.map((c) => (
@@ -65,7 +66,9 @@ export function Header({ onTab }: { onTab: (tab: GarageTab) => void }) {
             <Icon name={MARK[c.verdict].icon} size={c.verdict === 'ok' ? '.75rem' : '.9375rem'} />
           </span>
         ))}
-        <span className="garage-says">{stripLine(game)}</span>
+        <span className="garage-says" title={recommendation}>
+          {recommendation}
+        </span>
         <span className="garage-more">
           Details <Icon name="arrow" size=".75rem" />
         </span>
